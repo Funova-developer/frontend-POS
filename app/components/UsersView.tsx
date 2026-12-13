@@ -1,0 +1,1016 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  FaDownload,
+  FaHistory,
+  FaKey,
+  FaLockOpen,
+  FaPlus,
+  FaShieldAlt,
+  FaTrash,
+  FaUserCheck,
+  FaUserSlash,
+  FaUsers,
+} from "react-icons/fa";
+import { useAuth } from "../context/AuthContext";
+import { orgApi } from "../lib/api/orgApi";
+import {
+  AuditHistoryEntry,
+  ExportFormat,
+  IdentityUser,
+  OffboardingPreview,
+  Outlet,
+  PendingEmailChange,
+  Role,
+  RoleAssignment,
+  ScopeType,
+  UserSession,
+  UserStatus,
+} from "../lib/api/types";
+import { usersApi } from "../lib/api/usersApi";
+import { ApiError } from "../lib/apiClient";
+
+export default function UsersView({ searchQuery }: { searchQuery: string }) {
+  const { isAuthenticated } = useAuth();
+  const [users, setUsers] = useState<IdentityUser[]>([]);
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [outlets, setOutlets] = useState<Outlet[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<UserStatus | "all">("all");
+  const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Create modal
+  const [showCreate, setShowCreate] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [newRoleId, setNewRoleId] = useState("");
+
+  // Detail modal
+  const [activeUser, setActiveUser] = useState<IdentityUser | null>(null);
+  const [detailTab, setDetailTab] = useState<
+    "overview" | "credentials" | "assignments" | "sessions" | "history"
+  >("overview");
+  const [assignments, setAssignments] = useState<RoleAssignment[]>([]);
+  const [sessions, setSessions] = useState<UserSession[]>([]);
+  const [history, setHistory] = useState<AuditHistoryEntry[]>([]);
+  const [offboarding, setOffboarding] = useState<OffboardingPreview | null>(null);
+  const [pendingEmail, setPendingEmail] = useState<PendingEmailChange | null>(null);
+
+  // Sub-forms inside detail modal
+  const [adminPassword, setAdminPassword] = useState("");
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [assignRoleId, setAssignRoleId] = useState("");
+  const [assignScopeType, setAssignScopeType] = useState<ScopeType>("outlet");
+  const [assignScopeId, setAssignScopeId] = useState("");
+  const [transferFrom, setTransferFrom] = useState("");
+  const [transferTo, setTransferTo] = useState("");
+  const [targetNewEmail, setTargetNewEmail] = useState("");
+  const [bulkAction, setBulkAction] = useState<
+    "disable" | "archive" | "assign_role" | "end_access" | "transfer"
+  >("disable");
+
+  const notify = (type: "ok" | "err", text: string) => {
+    setFeedback({ type, text });
+    setTimeout(() => setFeedback(null), 3500);
+  };
+
+  const loadUsers = useCallback(async () => {
+    if (!isAuthenticated) return;
+    setLoading(true);
+    try {
+      const [res, rolesRes, outletsRes] = await Promise.allSettled([
+        usersApi.listUsers({
+          page,
+          limit: 15,
+          search: searchQuery.trim() || undefined,
+          status: statusFilter,
+        }),
+        orgApi.listRoles(),
+        orgApi.listOutlets(),
+      ]);
+      if (res.status === "fulfilled") {
+        const list = Array.isArray(res.value)
+          ? res.value
+          : res.value.data || res.value.items || [];
+        setUsers(list);
+      } else {
+        throw res.reason;
+      }
+      if (rolesRes.status === "fulfilled") setRoles(rolesRes.value);
+      if (outletsRes.status === "fulfilled") setOutlets(outletsRes.value);
+    } catch (err) {
+      notify("err", err instanceof ApiError ? err.message : "Failed to load users.");
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthenticated, page, searchQuery, statusFilter]);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      void loadUsers();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [loadUsers]);
+
+  const openUserDetail = async (user: IdentityUser) => {
+    setActiveUser(user);
+    setEditName(user.name);
+    setEditPhone(user.phone || "");
+    setDetailTab("overview");
+    setOffboarding(null);
+    try {
+      const [full, assignRes, sessRes, histRes, emailRes] = await Promise.allSettled([
+        usersApi.getUser(user.id),
+        usersApi.getUserAssignments(user.id),
+        usersApi.getUserSessions(user.id),
+        usersApi.getUserHistory(user.id, { limit: 20 }),
+        usersApi.getUserEmailChange(user.id),
+      ]);
+      if (full.status === "fulfilled") {
+        setActiveUser(full.value);
+        setEditName(full.value.name);
+        setEditPhone(full.value.phone || "");
+      }
+      if (assignRes.status === "fulfilled") {
+        setAssignments(
+          Array.isArray(assignRes.value)
+            ? assignRes.value
+            : assignRes.value.data || assignRes.value.items || []
+        );
+      }
+      if (sessRes.status === "fulfilled") {
+        setSessions(
+          Array.isArray(sessRes.value)
+            ? sessRes.value
+            : sessRes.value.sessions || []
+        );
+      }
+      if (histRes.status === "fulfilled") {
+        setHistory(
+          Array.isArray(histRes.value)
+            ? histRes.value
+            : histRes.value.data || histRes.value.items || []
+        );
+      }
+      if (emailRes.status === "fulfilled") {
+        setPendingEmail(emailRes.value);
+      }
+    } catch {
+      // Partial failures handled
+    }
+  };
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await usersApi.createUser({
+        name: newName.trim(),
+        email: newEmail.trim() || undefined,
+        phone: newPhone.trim() || undefined,
+        password: newPassword || undefined,
+        pin: newPin || undefined,
+        must_change_password: Boolean(newPassword),
+        assignment: newRoleId.trim()
+          ? { role_id: newRoleId.trim(), scope_type: "tenant" }
+          : undefined,
+      });
+      setShowCreate(false);
+      setNewName("");
+      setNewEmail("");
+      setNewPhone("");
+      setNewPassword("");
+      setNewPin("");
+      setNewRoleId("");
+      notify("ok", "Staff user created.");
+      await loadUsers();
+    } catch (err) {
+      notify("err", err instanceof ApiError ? err.message : "Could not create user.");
+    }
+  };
+
+  const handleExport = async (format: ExportFormat) => {
+    try {
+      await usersApi.exportUsers({
+        search: searchQuery.trim() || undefined,
+        status: statusFilter,
+        format,
+      });
+    } catch (err) {
+      notify("err", err instanceof ApiError ? err.message : "Export failed.");
+    }
+  };
+
+  const handleBulkAction = async () => {
+    if (selectedIds.length === 0) return;
+    try {
+      await usersApi.bulkUsers({
+        action: bulkAction,
+        user_ids: selectedIds,
+        password: bulkAction === "archive" ? adminPassword || undefined : undefined,
+      });
+      setSelectedIds([]);
+      notify("ok", `Bulk action "${bulkAction}" executed.`);
+      await loadUsers();
+    } catch (err) {
+      notify("err", err instanceof ApiError ? err.message : "Bulk action failed.");
+    }
+  };
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  if (!isAuthenticated) {
+    return (
+      <div className="pos-surface p-5 text-center">
+        <FaUsers size={32} style={{ color: "var(--accent)" }} className="mb-3" />
+        <h2 className="h5 fw-bold mb-2">Staff &amp; User Directory</h2>
+        <p className="mb-0" style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}>
+          Sign in to your FoodPilot backend at <code>http://localhost:4000</code> to manage tenant users, roles, sessions, and audit logs.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="d-flex flex-column gap-3">
+      {feedback && (
+        <div
+          className={`alert ${feedback.type === "ok" ? "alert-success" : "alert-danger"} py-2 px-3 mb-0`}
+          style={{ fontSize: "0.84rem" }}
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      {/* Top Toolbar */}
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div className="d-flex flex-wrap gap-2">
+          {(["all", "active", "disabled", "invited", "archived"] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => {
+                setStatusFilter(s);
+                setPage(1);
+              }}
+              className={`pos-pill text-capitalize ${statusFilter === s ? "active" : ""}`}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+
+        <div className="d-flex align-items-center gap-2">
+          <div className="dropdown">
+            <button
+              type="button"
+              className="pos-btn-icon px-3 py-2 dropdown-toggle d-flex align-items-center gap-2"
+              data-bs-toggle="dropdown"
+              style={{ fontSize: "0.82rem" }}
+            >
+              <FaDownload size={12} />
+              <span>Export</span>
+            </button>
+            <ul className="dropdown-menu dropdown-menu-end">
+              {(["csv", "json", "ndjson", "xlsx", "pdf"] as ExportFormat[]).map((fmt) => (
+                <li key={fmt}>
+                  <button
+                    type="button"
+                    className="dropdown-item text-uppercase"
+                    style={{ fontSize: "0.8rem" }}
+                    onClick={() => handleExport(fmt)}
+                  >
+                    {fmt}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowCreate(true)}
+            className="pos-btn-primary px-3 py-2 d-flex align-items-center gap-2"
+            style={{ fontSize: "0.82rem" }}
+          >
+            <FaPlus size={12} />
+            <span>New User</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Bulk Action Bar */}
+      {selectedIds.length > 0 && (
+        <div className="pos-surface p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <span className="fw-semibold tabular-nums" style={{ fontSize: "0.84rem" }}>
+            {selectedIds.length} user(s) selected
+          </span>
+          <div className="d-flex align-items-center gap-2">
+            <select
+              value={bulkAction}
+              onChange={(e) => setBulkAction(e.target.value as typeof bulkAction)}
+              className="pos-input px-2 py-1"
+              style={{ fontSize: "0.82rem" }}
+            >
+              <option value="disable">Disable</option>
+              <option value="archive">Archive</option>
+              <option value="assign_role">Assign Role</option>
+              <option value="end_access">End Access</option>
+              <option value="transfer">Transfer</option>
+            </select>
+            <button
+              type="button"
+              onClick={handleBulkAction}
+              className="pos-btn-primary px-3 py-1"
+              style={{ fontSize: "0.8rem" }}
+            >
+              Run Bulk Action
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Users Table */}
+      <div className="pos-surface p-3 p-md-4">
+        <div className="table-responsive">
+          <table className="table pos-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
+            <thead>
+              <tr style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+                <th style={{ width: 36 }}></th>
+                <th>Staff Member</th>
+                <th>Contact</th>
+                <th>Status</th>
+                <th>2FA / PIN</th>
+                <th className="text-end">Manage</th>
+              </tr>
+            </thead>
+            <tbody style={{ fontSize: "0.86rem" }}>
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="text-center py-4" style={{ color: "var(--text-secondary)" }}>
+                    Loading staff directory...
+                  </td>
+                </tr>
+              ) : users.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-center py-4" style={{ color: "var(--text-secondary)" }}>
+                    No users found for this filter.
+                  </td>
+                </tr>
+              ) : (
+                users.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(u.id)}
+                        onChange={() => toggleSelect(u.id)}
+                        className="form-check-input"
+                      />
+                    </td>
+                    <td>
+                      <div className="fw-semibold">{u.name}</div>
+                      <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>
+                        {u.roles?.join(", ") || u.id.slice(0, 8)}
+                      </div>
+                    </td>
+                    <td>
+                      <div>{u.email || "—"}</div>
+                      <div className="tabular-nums" style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
+                        {u.phone || "No phone"}
+                      </div>
+                    </td>
+                    <td>
+                      <span
+                        className="badge rounded-pill text-capitalize"
+                        style={{
+                          background: "var(--accent-soft)",
+                          color: "var(--accent)",
+                        }}
+                      >
+                        {u.status}
+                      </span>
+                    </td>
+                    <td style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                      {u.mfa_enabled ? "2FA On" : "No 2FA"} · {u.has_pin ? "PIN Set" : "No PIN"}
+                    </td>
+                    <td className="text-end">
+                      <button
+                        type="button"
+                        onClick={() => openUserDetail(u)}
+                        className="pos-btn-icon px-3 py-1"
+                        style={{ fontSize: "0.78rem" }}
+                      >
+                        Details
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="d-flex justify-content-end gap-2 mt-3">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="pos-btn-icon px-3 py-1"
+            style={{ fontSize: "0.8rem" }}
+          >
+            Prev
+          </button>
+          <span className="align-self-center tabular-nums" style={{ fontSize: "0.8rem" }}>
+            Page {page}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPage((p) => p + 1)}
+            className="pos-btn-icon px-3 py-1"
+            style={{ fontSize: "0.8rem" }}
+          >
+            Next
+          </button>
+        </div>
+      </div>
+
+      {/* Create User Modal */}
+      {showCreate && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+          style={{ background: "rgba(0,0,0,0.55)", zIndex: 1070 }}
+        >
+          <form onSubmit={handleCreateUser} className="pos-surface p-4 w-100" style={{ maxWidth: 460 }}>
+            <h3 className="h5 fw-bold mb-3">Create Staff User</h3>
+            <div className="d-flex flex-column gap-3">
+              <input
+                type="text"
+                required
+                placeholder="Full name *"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                className="pos-input px-3 py-2"
+              />
+              <input
+                type="email"
+                placeholder="Email (optional)"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                className="pos-input px-3 py-2"
+              />
+              <input
+                type="tel"
+                placeholder="Phone (optional)"
+                value={newPhone}
+                onChange={(e) => setNewPhone(e.target.value)}
+                className="pos-input px-3 py-2"
+              />
+              <div className="row g-2">
+                <div className="col-6">
+                  <input
+                    type="password"
+                    placeholder="Password (optional)"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="pos-input w-100 px-3 py-2"
+                  />
+                </div>
+                <div className="col-6">
+                  <input
+                    type="text"
+                    placeholder="Till PIN (4-8 digits)"
+                    value={newPin}
+                    onChange={(e) => setNewPin(e.target.value)}
+                    className="pos-input w-100 px-3 py-2 tabular-nums"
+                  />
+                </div>
+              </div>
+              <select
+                value={newRoleId}
+                onChange={(e) => setNewRoleId(e.target.value)}
+                className="pos-input px-3 py-2"
+              >
+                <option value="">Select Role (optional)</option>
+                {roles.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="d-flex gap-2 mt-4">
+              <button type="button" onClick={() => setShowCreate(false)} className="pos-btn-icon flex-grow-1 py-2">
+                Cancel
+              </button>
+              <button type="submit" className="pos-btn-primary flex-grow-1 py-2">
+                Create User
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* User Detail Modal */}
+      {activeUser && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+          style={{ background: "rgba(0,0,0,0.55)", zIndex: 1070 }}
+        >
+          <div
+            className="pos-surface p-4 w-100 overflow-auto"
+            style={{ maxWidth: 760, maxHeight: "90vh" }}
+          >
+            <div className="d-flex justify-content-between align-items-start mb-3">
+              <div>
+                <h3 className="h5 fw-bold mb-1">{activeUser.name}</h3>
+                <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                  {activeUser.email || "No email"} · Status: <strong>{activeUser.status}</strong>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveUser(null)}
+                className="pos-btn-icon px-3 py-1"
+                style={{ fontSize: "0.8rem" }}
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="d-flex flex-wrap gap-2 mb-3 pb-2 border-bottom" style={{ borderColor: "var(--border-color)" }}>
+              {(["overview", "credentials", "assignments", "sessions", "history"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setDetailTab(t)}
+                  className={`pos-pill text-capitalize ${detailTab === t ? "active" : ""}`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+
+            {detailTab === "overview" && (
+              <div className="d-flex flex-column gap-3">
+                <div className="row g-2">
+                  <div className="col-sm-5">
+                    <input
+                      type="text"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      placeholder="Name"
+                      className="pos-input w-100 px-3 py-2"
+                    />
+                  </div>
+                  <div className="col-sm-4">
+                    <input
+                      type="tel"
+                      value={editPhone}
+                      onChange={(e) => setEditPhone(e.target.value)}
+                      placeholder="Phone"
+                      className="pos-input w-100 px-3 py-2"
+                    />
+                  </div>
+                  <div className="col-sm-3">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await usersApi.updateUser(activeUser.id, {
+                          name: editName,
+                          phone: editPhone || undefined,
+                        });
+                        notify("ok", "User updated.");
+                        await loadUsers();
+                      }}
+                      className="pos-btn-primary w-100 py-2"
+                      style={{ fontSize: "0.82rem" }}
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+
+                <div className="d-flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await usersApi.enableUser(activeUser.id);
+                      notify("ok", "User enabled.");
+                      await loadUsers();
+                    }}
+                    className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
+                    style={{ fontSize: "0.8rem" }}
+                  >
+                    <FaUserCheck size={12} /> Enable
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await usersApi.disableUser(activeUser.id, "Disabled by manager");
+                      notify("ok", "User disabled.");
+                      await loadUsers();
+                    }}
+                    className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
+                    style={{ fontSize: "0.8rem" }}
+                  >
+                    <FaUserSlash size={12} /> Disable
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await usersApi.unlockUser(activeUser.id);
+                      notify("ok", "User unlocked.");
+                    }}
+                    className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
+                    style={{ fontSize: "0.8rem" }}
+                  >
+                    <FaLockOpen size={12} /> Unlock
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const prev = await usersApi.getOffboarding(activeUser.id);
+                      setOffboarding(prev);
+                    }}
+                    className="pos-btn-icon px-3 py-1"
+                    style={{ fontSize: "0.8rem" }}
+                  >
+                    Preview Offboarding
+                  </button>
+                </div>
+
+                {offboarding && (
+                  <pre className="pos-surface-muted p-2 mb-0" style={{ fontSize: "0.75rem" }}>
+                    {JSON.stringify(offboarding, null, 2)}
+                  </pre>
+                )}
+
+                <div className="pos-surface-muted p-3">
+                  <div className="fw-semibold mb-2" style={{ fontSize: "0.82rem" }}>
+                    Archive / Restore (Requires Current Password)
+                  </div>
+                  <div className="d-flex flex-wrap gap-2">
+                    <input
+                      type="password"
+                      placeholder="Your current password"
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      className="pos-input flex-grow-1 px-3 py-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await usersApi.archiveUser(activeUser.id, { password: adminPassword });
+                        notify("ok", "User archived.");
+                        await loadUsers();
+                      }}
+                      className="pos-btn-icon px-3 py-1 text-danger"
+                      style={{ fontSize: "0.8rem" }}
+                    >
+                      Archive
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await usersApi.restoreUser(activeUser.id, {
+                          password: adminPassword,
+                          give_pin: true,
+                        });
+                        notify("ok", "User restored.");
+                        await loadUsers();
+                      }}
+                      className="pos-btn-primary px-3 py-1"
+                      style={{ fontSize: "0.8rem" }}
+                    >
+                      Restore
+                    </button>
+                  </div>
+                </div>
+
+                <div className="pos-surface-muted p-3">
+                  <div className="fw-semibold mb-2" style={{ fontSize: "0.82rem" }}>
+                    Transfer Between Outlets
+                  </div>
+                  <div className="row g-2">
+                    <div className="col-sm-4">
+                      <select
+                        value={transferFrom}
+                        onChange={(e) => setTransferFrom(e.target.value)}
+                        className="pos-input w-100 px-2 py-1"
+                      >
+                        <option value="">From Outlet</option>
+                        {outlets.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-sm-4">
+                      <select
+                        value={transferTo}
+                        onChange={(e) => setTransferTo(e.target.value)}
+                        className="pos-input w-100 px-2 py-1"
+                      >
+                        <option value="">To Outlet</option>
+                        {outlets.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-sm-4">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await usersApi.transferUser(activeUser.id, {
+                            from_outlet_id: transferFrom,
+                            to_outlet_id: transferTo,
+                          });
+                          notify("ok", "User transferred.");
+                        }}
+                        className="pos-btn-primary w-100 py-1"
+                        style={{ fontSize: "0.8rem" }}
+                      >
+                        Transfer
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {detailTab === "credentials" && (
+              <div className="d-flex flex-column gap-3">
+                <div className="d-flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await usersApi.setTemporaryPassword(activeUser.id);
+                      notify("ok", `Temp password set${res.temporary_password ? `: ${res.temporary_password}` : "."}`);
+                    }}
+                    className="pos-btn-icon px-3 py-2 d-flex align-items-center gap-2"
+                    style={{ fontSize: "0.8rem" }}
+                  >
+                    <FaKey size={12} /> Set Temporary Password
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await usersApi.sendPasswordResetLink(activeUser.id);
+                      notify("ok", "Password reset link sent.");
+                    }}
+                    className="pos-btn-icon px-3 py-2"
+                    style={{ fontSize: "0.8rem" }}
+                  >
+                    Send Reset Link
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await usersApi.resetUserPin(activeUser.id);
+                      notify("ok", `Till PIN reset${res.pin ? `: ${res.pin}` : "."}`);
+                    }}
+                    className="pos-btn-icon px-3 py-2"
+                    style={{ fontSize: "0.8rem" }}
+                  >
+                    Reset Till PIN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await usersApi.resetUser2fa(activeUser.id, adminPassword);
+                      notify("ok", "User 2FA reset.");
+                    }}
+                    className="pos-btn-icon px-3 py-2 text-danger d-flex align-items-center gap-2"
+                    style={{ fontSize: "0.8rem" }}
+                  >
+                    <FaShieldAlt size={12} /> Reset 2FA
+                  </button>
+                </div>
+
+                <div className="pos-surface-muted p-3">
+                  <div className="fw-semibold mb-2" style={{ fontSize: "0.82rem" }}>
+                    Email Change (Requires 2FA Password)
+                  </div>
+                  {pendingEmail && (
+                    <div className="d-flex justify-content-between mb-2" style={{ fontSize: "0.8rem" }}>
+                      <span>Pending: {pendingEmail.new_email}</span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await usersApi.cancelUserEmailChange(activeUser.id);
+                          setPendingEmail(null);
+                        }}
+                        className="btn btn-sm text-danger p-0 border-0"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+                  <div className="row g-2">
+                    <div className="col-sm-5">
+                      <input
+                        type="email"
+                        placeholder="New email"
+                        value={targetNewEmail}
+                        onChange={(e) => setTargetNewEmail(e.target.value)}
+                        className="pos-input w-100 px-2 py-1"
+                      />
+                    </div>
+                    <div className="col-sm-4">
+                      <input
+                        type="password"
+                        placeholder="Your password"
+                        value={adminPassword}
+                        onChange={(e) => setAdminPassword(e.target.value)}
+                        className="pos-input w-100 px-2 py-1"
+                      />
+                    </div>
+                    <div className="col-sm-3">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await usersApi.requestUserEmailChange(activeUser.id, {
+                            new_email: targetNewEmail,
+                            password: adminPassword,
+                          });
+                          setPendingEmail(res);
+                          notify("ok", "Email change requested.");
+                        }}
+                        className="pos-btn-primary w-100 py-1"
+                        style={{ fontSize: "0.8rem" }}
+                      >
+                        Request
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {detailTab === "assignments" && (
+              <div className="d-flex flex-column gap-3">
+                <div className="row g-2">
+                  <div className="col-sm-4">
+                    <select
+                      value={assignRoleId}
+                      onChange={(e) => setAssignRoleId(e.target.value)}
+                      className="pos-input w-100 px-2 py-1"
+                    >
+                      <option value="">Select Role</option>
+                      {roles.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-sm-3">
+                    <select
+                      value={assignScopeType}
+                      onChange={(e) => setAssignScopeType(e.target.value as ScopeType)}
+                      className="pos-input w-100 px-2 py-1"
+                    >
+                      <option value="tenant">Tenant</option>
+                      <option value="property">Property</option>
+                      <option value="outlet">Outlet</option>
+                    </select>
+                  </div>
+                  <div className="col-sm-3">
+                    <select
+                      value={assignScopeId}
+                      onChange={(e) => setAssignScopeId(e.target.value)}
+                      className="pos-input w-100 px-2 py-1"
+                      disabled={assignScopeType === "tenant"}
+                    >
+                      <option value="">All / Tenant-wide</option>
+                      {outlets.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-sm-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const created = await usersApi.assignRole(activeUser.id, {
+                          role_id: assignRoleId,
+                          scope_type: assignScopeType,
+                          scope_id: assignScopeId || null,
+                        });
+                        setAssignments((prev) => [created, ...prev]);
+                        notify("ok", "Role assigned.");
+                      }}
+                      className="pos-btn-primary w-100 py-1"
+                      style={{ fontSize: "0.8rem" }}
+                    >
+                      Assign
+                    </button>
+                  </div>
+                </div>
+
+                {assignments.map((a) => (
+                  <div
+                    key={a.id}
+                    className="pos-surface-muted p-2 px-3 d-flex justify-content-between align-items-center"
+                    style={{ fontSize: "0.82rem" }}
+                  >
+                    <div>
+                      <strong>{a.role_name || a.role_key || a.role_id}</strong> · {a.scope_type}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await usersApi.deleteAssignment(activeUser.id, a.id);
+                        setAssignments((prev) => prev.filter((x) => x.id !== a.id));
+                      }}
+                      className="btn btn-sm text-danger border-0"
+                    >
+                      <FaTrash size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {detailTab === "sessions" && (
+              <div className="d-flex flex-column gap-2">
+                <div className="d-flex justify-content-end mb-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await usersApi.revokeAllUserSessions(activeUser.id);
+                      setSessions([]);
+                      notify("ok", "All sessions revoked.");
+                    }}
+                    className="pos-btn-icon px-3 py-1 text-danger"
+                    style={{ fontSize: "0.78rem" }}
+                  >
+                    Revoke All Sessions
+                  </button>
+                </div>
+                {sessions.map((s) => (
+                  <div
+                    key={s.id}
+                    className="pos-surface-muted p-2 px-3 d-flex justify-content-between align-items-center"
+                    style={{ fontSize: "0.82rem" }}
+                  >
+                    <div>{s.device_name || s.user_agent || s.id}</div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await usersApi.revokeUserSession(activeUser.id, s.id);
+                        setSessions((prev) => prev.filter((x) => x.id !== s.id));
+                      }}
+                      className="btn btn-sm text-danger border-0"
+                    >
+                      Revoke
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {detailTab === "history" && (
+              <div className="d-flex flex-column gap-2">
+                <div className="d-flex justify-content-end">
+                  <button
+                    type="button"
+                    onClick={() => usersApi.exportUserHistory(activeUser.id, { format: "csv" })}
+                    className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
+                    style={{ fontSize: "0.78rem" }}
+                  >
+                    <FaHistory size={11} /> Export CSV
+                  </button>
+                </div>
+                {history.map((h) => (
+                  <div key={h.id} className="pos-surface-muted p-2 px-3" style={{ fontSize: "0.8rem" }}>
+                    <div className="fw-semibold">{h.action}</div>
+                    <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
+                      {h.category || "audit"} · {h.created_at}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

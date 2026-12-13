@@ -1,0 +1,272 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { FaDownload, FaPlus, FaUserShield } from "react-icons/fa";
+import { useAuth } from "../context/AuthContext";
+import { platformUsersApi } from "../lib/api/platformUsersApi";
+import { ExportFormat, IdentityUser, UserStatus } from "../lib/api/types";
+import { ApiError } from "../lib/apiClient";
+
+export default function PlatformUsersView({ searchQuery }: { searchQuery: string }) {
+  const { isAuthenticated } = useAuth();
+  const [users, setUsers] = useState<IdentityUser[]>([]);
+  const [statusFilter, setStatusFilter] = useState<UserStatus | "all">("all");
+  const [loading, setLoading] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  const [showCreate, setShowCreate] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+
+  const notify = (type: "ok" | "err", text: string) => {
+    setFeedback({ type, text });
+    setTimeout(() => setFeedback(null), 3500);
+  };
+
+  const loadPlatformUsers = useCallback(async () => {
+    if (!isAuthenticated) return;
+    setLoading(true);
+    try {
+      const res = await platformUsersApi.listUsers({
+        limit: 20,
+        search: searchQuery.trim() || undefined,
+        status: statusFilter,
+      });
+      setUsers(Array.isArray(res) ? res : res.data || res.items || []);
+    } catch (err) {
+      notify(
+        "err",
+        err instanceof ApiError
+          ? err.message
+          : "Platform admin access required or backend unreachable."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthenticated, searchQuery, statusFilter]);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      void loadPlatformUsers();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [loadPlatformUsers]);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await platformUsersApi.createUser({
+        name: newName.trim(),
+        email: newEmail.trim(),
+        phone: newPhone.trim() || undefined,
+      });
+      setShowCreate(false);
+      setNewName("");
+      setNewEmail("");
+      setNewPhone("");
+      notify("ok", "Platform user created.");
+      await loadPlatformUsers();
+    } catch (err) {
+      notify("err", err instanceof ApiError ? err.message : "Create failed.");
+    }
+  };
+
+  if (!isAuthenticated) {
+    return (
+      <div className="pos-surface p-5 text-center">
+        <FaUserShield size={32} style={{ color: "var(--accent)" }} className="mb-3" />
+        <h2 className="h5 fw-bold mb-2">Platform Admin Users</h2>
+        <p className="mb-0" style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}>
+          Sign in with a Platform Admin account to manage <code>/api/identity/platform/users</code>.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="d-flex flex-column gap-3">
+      {feedback && (
+        <div
+          className={`alert ${feedback.type === "ok" ? "alert-success" : "alert-danger"} py-2 px-3 mb-0`}
+          style={{ fontSize: "0.84rem" }}
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div className="d-flex flex-wrap gap-2">
+          {(["all", "active", "disabled", "archived"] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setStatusFilter(s)}
+              className={`pos-pill text-capitalize ${statusFilter === s ? "active" : ""}`}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+
+        <div className="d-flex gap-2">
+          <div className="dropdown">
+            <button
+              type="button"
+              className="pos-btn-icon px-3 py-2 dropdown-toggle d-flex align-items-center gap-2"
+              data-bs-toggle="dropdown"
+              style={{ fontSize: "0.82rem" }}
+            >
+              <FaDownload size={12} /> Export
+            </button>
+            <ul className="dropdown-menu dropdown-menu-end">
+              {(["csv", "json", "ndjson", "xlsx", "pdf"] as ExportFormat[]).map((fmt) => (
+                <li key={fmt}>
+                  <button
+                    type="button"
+                    className="dropdown-item text-uppercase"
+                    style={{ fontSize: "0.8rem" }}
+                    onClick={() => platformUsersApi.exportUsers({ format: fmt })}
+                  >
+                    {fmt}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowCreate(true)}
+            className="pos-btn-primary px-3 py-2 d-flex align-items-center gap-2"
+            style={{ fontSize: "0.82rem" }}
+          >
+            <FaPlus size={12} /> New Platform User
+          </button>
+        </div>
+      </div>
+
+      <div className="pos-surface p-3 p-md-4">
+        <div className="table-responsive">
+          <table className="table pos-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
+            <thead>
+              <tr style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+                <th>Name</th>
+                <th>Email / Phone</th>
+                <th>Status</th>
+                <th className="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody style={{ fontSize: "0.86rem" }}>
+              {loading ? (
+                <tr>
+                  <td colSpan={4} className="text-center py-4" style={{ color: "var(--text-secondary)" }}>
+                    Loading platform users...
+                  </td>
+                </tr>
+              ) : users.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="text-center py-4" style={{ color: "var(--text-secondary)" }}>
+                    No platform users found.
+                  </td>
+                </tr>
+              ) : (
+                users.map((u) => (
+                  <tr key={u.id}>
+                    <td className="fw-semibold">{u.name}</td>
+                    <td>
+                      <div>{u.email}</div>
+                      <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
+                        {u.phone || "—"}
+                      </div>
+                    </td>
+                    <td>
+                      <span
+                        className="badge rounded-pill text-capitalize"
+                        style={{ background: "var(--accent-soft)", color: "var(--accent)" }}
+                      >
+                        {u.status}
+                      </span>
+                    </td>
+                    <td className="text-end">
+                      <div className="d-inline-flex gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await platformUsersApi.enableUser(u.id);
+                            notify("ok", "Enabled.");
+                            await loadPlatformUsers();
+                          }}
+                          className="pos-btn-icon px-2 py-1"
+                          style={{ fontSize: "0.76rem" }}
+                        >
+                          Enable
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await platformUsersApi.disableUser(u.id);
+                            notify("ok", "Disabled.");
+                            await loadPlatformUsers();
+                          }}
+                          className="pos-btn-icon px-2 py-1 text-danger"
+                          style={{ fontSize: "0.76rem" }}
+                        >
+                          Disable
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {showCreate && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+          style={{ background: "rgba(0,0,0,0.55)", zIndex: 1070 }}
+        >
+          <form onSubmit={handleCreate} className="pos-surface p-4 w-100" style={{ maxWidth: 420 }}>
+            <h3 className="h5 fw-bold mb-3">Create Platform User</h3>
+            <div className="d-flex flex-column gap-3">
+              <input
+                type="text"
+                required
+                placeholder="Full name *"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                className="pos-input px-3 py-2"
+              />
+              <input
+                type="email"
+                required
+                placeholder="Email *"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                className="pos-input px-3 py-2"
+              />
+              <input
+                type="tel"
+                placeholder="Phone (optional)"
+                value={newPhone}
+                onChange={(e) => setNewPhone(e.target.value)}
+                className="pos-input px-3 py-2"
+              />
+            </div>
+            <div className="d-flex gap-2 mt-4">
+              <button type="button" onClick={() => setShowCreate(false)} className="pos-btn-icon flex-grow-1 py-2">
+                Cancel
+              </button>
+              <button type="submit" className="pos-btn-primary flex-grow-1 py-2">
+                Create
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
