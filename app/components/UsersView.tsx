@@ -18,6 +18,7 @@ import { orgApi } from "../lib/api/orgApi";
 import {
   AuditHistoryEntry,
   ExportFormat,
+  formatUserRoles,
   IdentityUser,
   OffboardingPreview,
   Outlet,
@@ -39,6 +40,8 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<UserStatus | "all">("all");
   const [page, setPage] = useState(1);
+  const [totalUsers, setTotalUsers] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -96,10 +99,18 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
         orgApi.listOutlets(),
       ]);
       if (res.status === "fulfilled") {
-        const list = Array.isArray(res.value)
-          ? res.value
-          : res.value.data || res.value.items || [];
+        const val = res.value;
+        const list = Array.isArray(val)
+          ? val
+          : val.data || val.items || [];
         setUsers(list);
+        if (!Array.isArray(val)) {
+          setTotalUsers(val.meta?.total ?? val.total ?? list.length);
+          setTotalPages(val.meta?.pages ?? val.total_pages ?? 1);
+        } else {
+          setTotalUsers(list.length);
+          setTotalPages(1);
+        }
       } else {
         throw res.reason;
       }
@@ -381,7 +392,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                     <td>
                       <div className="fw-semibold">{u.name}</div>
                       <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>
-                        {u.roles?.join(", ") || u.id.slice(0, 8)}
+                        {formatUserRoles(u.roles) || u.id.slice(0, 8)}
                       </div>
                     </td>
                     <td>
@@ -421,27 +432,33 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           </table>
         </div>
 
-        <div className="d-flex justify-content-end gap-2 mt-3">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="pos-btn-icon px-3 py-1"
-            style={{ fontSize: "0.8rem" }}
-          >
-            Prev
-          </button>
-          <span className="align-self-center tabular-nums" style={{ fontSize: "0.8rem" }}>
-            Page {page}
+        <div className="d-flex justify-content-between align-items-center mt-3">
+          <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }} className="tabular-nums">
+            Total: {totalUsers} staff
           </span>
-          <button
-            type="button"
-            onClick={() => setPage((p) => p + 1)}
-            className="pos-btn-icon px-3 py-1"
-            style={{ fontSize: "0.8rem" }}
-          >
-            Next
-          </button>
+          <div className="d-flex gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="pos-btn-icon px-3 py-1"
+              style={{ fontSize: "0.8rem" }}
+            >
+              Prev
+            </button>
+            <span className="align-self-center tabular-nums" style={{ fontSize: "0.8rem" }}>
+              Page {page} of {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => p + 1)}
+              className="pos-btn-icon px-3 py-1"
+              style={{ fontSize: "0.8rem" }}
+            >
+              Next
+            </button>
+          </div>
         </div>
       </div>
 
@@ -863,6 +880,16 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
 
             {detailTab === "assignments" && (
               <div className="d-flex flex-column gap-3">
+                <div className="d-flex justify-content-end">
+                  <button
+                    type="button"
+                    onClick={() => usersApi.exportUserAssignments(activeUser.id, { format: "csv" })}
+                    className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
+                    style={{ fontSize: "0.78rem" }}
+                  >
+                    <FaDownload size={11} /> Export CSV
+                  </button>
+                </div>
                 <div className="row g-2">
                   <div className="col-sm-4">
                     <select

@@ -14,6 +14,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { authApi } from "../lib/api/authApi";
 import {
+  formatUserRoles,
   OtpChannel,
   PendingEmailChange,
   TwoFactorSetupResponse,
@@ -361,7 +362,7 @@ export default function ProfileView({
             <div>
               <h2 className="h5 fw-bold mb-1">{displayName}</h2>
               <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
-                {user?.email || "—"} · {user?.roles?.join(", ") || "Member"}
+                {user?.email || "—"} · {formatUserRoles(user?.roles) || "Member"}
               </div>
             </div>
           </div>
@@ -536,7 +537,12 @@ export default function ProfileView({
             {twoFaSetup && (
               <div className="pos-surface-muted p-3 mb-3" style={{ fontSize: "0.78rem" }}>
                 <div className="fw-semibold mb-1">Authenticator Secret</div>
-                <code className="d-block text-break">{twoFaSetup.secret}</code>
+                <code className="d-block text-break mb-1">{twoFaSetup.secret}</code>
+                {(twoFaSetup.otpauth_uri || twoFaSetup.otpauth_url) && (
+                  <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
+                    URI: <code className="text-break">{twoFaSetup.otpauth_uri || twoFaSetup.otpauth_url}</code>
+                  </div>
+                )}
               </div>
             )}
 

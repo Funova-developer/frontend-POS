@@ -42,7 +42,9 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
       if (uRes.status === "fulfilled") {
         const val = uRes.value;
         const list = Array.isArray(val) ? val : val.data || val.items || [];
-        setUsersCount(Array.isArray(val) ? val.length : val.total ?? list.length);
+        setUsersCount(
+          Array.isArray(val) ? val.length : val.meta?.total ?? val.total ?? list.length
+        );
       }
       if (oRes.status === "fulfilled") setOutlets(oRes.value);
       if (dRes.status === "fulfilled") setDevicesCount(dRes.value.length);
@@ -50,7 +52,9 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
       if (iRes.status === "fulfilled") {
         const val = iRes.value;
         const list = Array.isArray(val) ? val : val.data || val.items || [];
-        setInvitesCount(Array.isArray(val) ? val.length : val.total ?? list.length);
+        setInvitesCount(
+          Array.isArray(val) ? val.length : val.meta?.total ?? val.total ?? list.length
+        );
       }
       if (aRes.status === "fulfilled") setAuditLogs(aRes.value);
     } finally {

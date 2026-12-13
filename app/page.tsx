@@ -15,6 +15,7 @@ import Sidebar from "./components/Sidebar";
 import UsersView from "./components/UsersView";
 import { useAuth } from "./context/AuthContext";
 import { NavPageId } from "./data/navData";
+import { formatUserRoles } from "./lib/api/types";
 
 export default function Home() {
   const { user, isAuthenticated, isLoading, logout } = useAuth();
@@ -66,6 +67,7 @@ export default function Home() {
         onSelectPage={setActivePage}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
+        isPlatformRealm={user?.realm === "platform" || Boolean(user?.is_platform_admin)}
       />
 
       <div className="d-flex flex-column flex-grow-1 min-w-0">
@@ -75,12 +77,28 @@ export default function Home() {
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           userName={user?.name || "User"}
           userEmail={user?.email}
-          userRole={user?.roles?.[0]}
+          userRole={formatUserRoles(user?.roles) || user?.realm}
           onNavigate={setActivePage}
           onSignOut={handleSignOut}
         />
 
         <main className="flex-grow-1 p-3 p-lg-4">
+          {user?.must_change_password && (
+            <div
+              className="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3"
+              style={{ fontSize: "0.84rem" }}
+            >
+              <span>Your account requires a password update before continuing normal operations.</span>
+              <button
+                type="button"
+                onClick={() => setActivePage("profile")}
+                className="pos-btn-primary px-3 py-1"
+                style={{ fontSize: "0.78rem" }}
+              >
+                Change Password
+              </button>
+            </div>
+          )}
           {activePage === "dashboard" && (
             <DashboardView onNavigate={setActivePage} />
           )}

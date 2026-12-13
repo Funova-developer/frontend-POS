@@ -21,6 +21,7 @@ interface SidebarProps {
   onSelectPage: (page: NavPageId) => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  isPlatformRealm?: boolean;
 }
 
 interface NavItem {
@@ -28,6 +29,7 @@ interface NavItem {
   label: string;
   icon: React.ReactNode;
   group: "main" | "manage";
+  platformOnly?: boolean;
 }
 
 export default function Sidebar({
@@ -35,6 +37,7 @@ export default function Sidebar({
   onSelectPage,
   mobileOpen,
   onCloseMobile,
+  isPlatformRealm = false,
 }: SidebarProps) {
   const navItems: NavItem[] = [
     {
@@ -78,6 +81,7 @@ export default function Sidebar({
       label: "Platform Admins",
       icon: <FaUserShield size={15} />,
       group: "manage",
+      platformOnly: true,
     },
     {
       id: "profile",
@@ -182,7 +186,7 @@ export default function Sidebar({
       </div>
       <nav className="d-flex flex-column gap-1 mb-auto">
         {navItems
-          .filter((item) => item.group === "manage")
+          .filter((item) => item.group === "manage" && (!item.platformOnly || isPlatformRealm))
           .map((item) => (
             <button
               key={item.id}
