@@ -27,6 +27,24 @@ export interface RoleAssignment {
   created_at?: string;
 }
 
+export interface UserRoleSummary {
+  user_id?: string;
+  role_key?: string;
+  role_name?: string;
+  scope_type?: ScopeType;
+  scope_name?: string | null;
+  ends_at?: string | null;
+  status?: string;
+}
+
+export function formatUserRoles(roles?: (string | UserRoleSummary)[]): string {
+  if (!roles || roles.length === 0) return "";
+  return roles
+    .map((r) => (typeof r === "string" ? r : r.role_name || r.role_key || ""))
+    .filter(Boolean)
+    .join(", ");
+}
+
 export interface IdentityUser {
   id: string;
   name: string;
@@ -43,13 +61,14 @@ export interface IdentityUser {
     verified?: boolean;
   };
   must_change_password?: boolean;
+  pin_must_change?: boolean;
   has_pin?: boolean;
   locked?: boolean;
   last_login_at?: string | null;
   created_at?: string;
   updated_at?: string;
   assignments?: RoleAssignment[];
-  roles?: string[];
+  roles?: (string | UserRoleSummary)[];
   permissions?: string[];
   access?: Record<string, unknown>;
   is_platform_admin?: boolean;
@@ -62,6 +81,12 @@ export interface PaginatedResponse<T> {
   page?: number;
   limit?: number;
   total_pages?: number;
+  meta?: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
 }
 
 export interface UserSession {
@@ -112,6 +137,7 @@ export interface TwoFactorStatus {
 export interface TwoFactorSetupResponse {
   secret: string;
   qr_code_url?: string;
+  otpauth_uri?: string;
   otpauth_url?: string;
 }
 
