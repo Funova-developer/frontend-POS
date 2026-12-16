@@ -2,21 +2,30 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { FaBan, FaDesktop, FaPause, FaPlay, FaPlus, FaTrash } from "react-icons/fa";
+import { useToast } from "../context/ToastContext";
 import { orgApi } from "../lib/api/orgApi";
+import PasswordInput from "./PasswordInput";
 import { Outlet, PairingCode, PosDevice } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
+import { hasErrors, validatePassword, validateRequired, ValidationErrors } from "../lib/validation";
+
+type DeviceKind = "pos" | "waiter" | "kds" | "kiosk" | "manager" | "hub";
 
 export default function DevicesView() {
+  const toast = useToast();
   const [devices, setDevices] = useState<PosDevice[]>([]);
   const [pairingCodes, setPairingCodes] = useState<PairingCode[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
+  const [deviceName, setDeviceName] = useState("");
+  const [deviceKind, setDeviceKind] = useState<DeviceKind>("pos");
   const [selectedOutletId, setSelectedOutletId] = useState("");
+  const [pairingPassword, setPairingPassword] = useState("");
   const [loading, setLoading] = useState(true);
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [formErrors, setFormErrors] = useState<ValidationErrors>({});
 
   const notify = (type: "ok" | "err", text: string) => {
-    setFeedback({ type, text });
-    setTimeout(() => setFeedback(null), 3500);
+    if (type === "ok") toast.success(text);
+    else toast.error(text);
   };
 
   const loadAll = useCallback(async () => {
@@ -29,7 +38,12 @@ export default function DevicesView() {
       ]);
       if (dRes.status === "fulfilled") setDevices(dRes.value);
       if (pRes.status === "fulfilled") setPairingCodes(pRes.value);
-      if (oRes.status === "fulfilled") setOutlets(oRes.value);
+      if (oRes.status === "fulfilled") {
+        setOutlets(oRes.value);
+        if (oRes.value.length > 0) {
+          setSelectedOutletId((prev) => prev || oRes.value[0].id);
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -42,11 +56,28 @@ export default function DevicesView() {
     return () => clearTimeout(id);
   }, [loadAll]);
 
-  const handleGeneratePairing = async () => {
+  const handleGeneratePairing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs: ValidationErrors = {
+      deviceName: validateRequired(deviceName, "Device name", 2),
+      selectedOutletId: validateRequired(selectedOutletId, "Outlet"),
+      pairingPassword: validatePassword(pairingPassword, { required: true, minLength: 1 }),
+    };
+    setFormErrors(errs);
+    if (hasErrors(errs)) {
+      notify("err", "Please fix the highlighted pairing fields.");
+      return;
+    }
     try {
       await orgApi.createPairingCode({
-        outlet_id: selectedOutletId || undefined,
+        name: deviceName.trim(),
+        kind: deviceKind,
+        outlet_id: selectedOutletId,
+        password: pairingPassword,
       });
+      setDeviceName("");
+      setPairingPassword("");
+      setFormErrors({});
       notify("ok", "Pairing code generated.");
       await loadAll();
     } catch (err) {
@@ -56,15 +87,6 @@ export default function DevicesView() {
 
   return (
     <div className="d-flex flex-column gap-4">
-      {feedback && (
-        <div
-          className={`alert ${feedback.type === "ok" ? "alert-success" : "alert-danger"} py-2 px-3 mb-0`}
-          style={{ fontSize: "0.84rem" }}
-        >
-          {feedback.text}
-        </div>
-      )}
-
       {/* Registered Devices */}
       <div className="pos-surface p-4">
         <h2 className="h6 fw-bold mb-3 d-flex align-items-center gap-2">
@@ -159,32 +181,77 @@ export default function DevicesView() {
 
       {/* Pairing Codes */}
       <div className="pos-surface p-4">
-        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-          <h2 className="h6 fw-bold mb-0">Device Pairing Codes</h2>
-          <div className="d-flex gap-2">
-            {outlets.length > 0 && (
-              <select
-                value={selectedOutletId}
-                onChange={(e) => setSelectedOutletId(e.target.value)}
-                className="pos-input px-3 py-1"
-                style={{ fontSize: "0.82rem" }}
-              >
-                <option value="">Any Outlet</option>
-                {outlets.map((o) => (
-                  <option key={o.id} value={o.id}>{o.name}</option>
-                ))}
-              </select>
-            )}
-            <button
-              type="button"
-              onClick={handleGeneratePairing}
-              className="pos-btn-primary px-3 py-1 d-flex align-items-center gap-1"
+        <h2 className="h6 fw-bold mb-3">Device Pairing Codes</h2>
+
+        <form onSubmit={handleGeneratePairing} noValidate className="row g-2 mb-4">
+          <div className="col-12 col-md-3">
+            <input
+              type="text"
+              placeholder="Device name (e.g. Counter 1) *"
+              value={deviceName}
+              onChange={(e) => {
+                setDeviceName(e.target.value);
+                if (formErrors.deviceName) setFormErrors((p) => ({ ...p, deviceName: undefined }));
+              }}
+              className={`pos-input w-100 px-3 py-2 ${formErrors.deviceName ? "is-invalid" : ""}`}
+              style={{ fontSize: "0.82rem" }}
+            />
+            {formErrors.deviceName && <div className="pos-field-error">{formErrors.deviceName}</div>}
+          </div>
+          <div className="col-6 col-md-2">
+            <select
+              value={deviceKind}
+              onChange={(e) => setDeviceKind(e.target.value as DeviceKind)}
+              className="pos-input w-100 px-2 py-2"
               style={{ fontSize: "0.82rem" }}
             >
-              <FaPlus size={11} /> Generate Code
+              {(["pos", "waiter", "kds", "kiosk", "manager", "hub"] as const).map((k) => (
+                <option key={k} value={k}>
+                  {k.toUpperCase()}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="col-6 col-md-3">
+            <select
+              value={selectedOutletId}
+              onChange={(e) => {
+                setSelectedOutletId(e.target.value);
+                if (formErrors.selectedOutletId) setFormErrors((p) => ({ ...p, selectedOutletId: undefined }));
+              }}
+              className={`pos-input w-100 px-2 py-2 ${formErrors.selectedOutletId ? "is-invalid" : ""}`}
+              style={{ fontSize: "0.82rem" }}
+            >
+              <option value="">Select Outlet *</option>
+              {outlets.map((o) => (
+                <option key={o.id} value={o.id}>{o.name}</option>
+              ))}
+            </select>
+            {formErrors.selectedOutletId && <div className="pos-field-error">{formErrors.selectedOutletId}</div>}
+          </div>
+          <div className="col-12 col-md-2">
+            <PasswordInput
+              placeholder="Your password *"
+              value={pairingPassword}
+              onChange={(e) => {
+                setPairingPassword(e.target.value);
+                if (formErrors.pairingPassword) setFormErrors((p) => ({ ...p, pairingPassword: undefined }));
+              }}
+              isInvalid={Boolean(formErrors.pairingPassword)}
+              style={{ fontSize: "0.82rem" }}
+            />
+            {formErrors.pairingPassword && <div className="pos-field-error">{formErrors.pairingPassword}</div>}
+          </div>
+          <div className="col-12 col-md-2">
+            <button
+              type="submit"
+              className="pos-btn-primary w-100 py-2 d-flex align-items-center justify-content-center gap-1"
+              style={{ fontSize: "0.82rem" }}
+            >
+              <FaPlus size={11} /> Generate
             </button>
           </div>
-        </div>
+        </form>
 
         <div className="d-flex flex-column gap-2">
           {pairingCodes.length === 0 ? (
@@ -198,9 +265,22 @@ export default function DevicesView() {
                 className="pos-surface-muted p-3 d-flex justify-content-between align-items-center"
               >
                 <div>
-                  <code className="fs-6 fw-bold tabular-nums">{pc.code}</code>
+                  <div className="d-flex align-items-center gap-2">
+                    <code className="fs-6 fw-bold tabular-nums">{pc.code}</code>
+                    {pc.kind && (
+                      <span className="badge rounded-pill text-uppercase" style={{ background: "var(--accent-soft)", color: "var(--accent)", fontSize: "0.68rem" }}>
+                        {pc.kind}
+                      </span>
+                    )}
+                    {pc.name && (
+                      <span className="fw-medium" style={{ fontSize: "0.8rem" }}>
+                        {pc.name}
+                      </span>
+                    )}
+                  </div>
                   <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
                     {pc.expires_at ? `Expires: ${new Date(pc.expires_at).toLocaleString()}` : "Active"}
+                    {pc.qr_link && <> · <code>{pc.qr_link}</code></>}
                   </div>
                 </div>
                 <button

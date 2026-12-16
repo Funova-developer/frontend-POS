@@ -14,6 +14,8 @@ import {
   FaUsers,
 } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
+import PasswordInput from "./PasswordInput";
 import { orgApi } from "../lib/api/orgApi";
 import {
   AuditHistoryEntry,
@@ -31,9 +33,19 @@ import {
 } from "../lib/api/types";
 import { usersApi } from "../lib/api/usersApi";
 import { ApiError } from "../lib/apiClient";
+import {
+  hasErrors,
+  validateEmail,
+  validatePassword,
+  validatePhone,
+  validatePin,
+  validateRequired,
+  ValidationErrors,
+} from "../lib/validation";
 
 export default function UsersView({ searchQuery }: { searchQuery: string }) {
   const { isAuthenticated } = useAuth();
+  const toast = useToast();
   const [users, setUsers] = useState<IdentityUser[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
@@ -43,7 +55,6 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
   const [totalUsers, setTotalUsers] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Create modal
   const [showCreate, setShowCreate] = useState(false);
@@ -53,6 +64,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
   const [newPassword, setNewPassword] = useState("");
   const [newPin, setNewPin] = useState("");
   const [newRoleId, setNewRoleId] = useState("");
+  const [createErrors, setCreateErrors] = useState<ValidationErrors>({});
 
   // Detail modal
   const [activeUser, setActiveUser] = useState<IdentityUser | null>(null);
@@ -79,10 +91,13 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     "disable" | "archive" | "assign_role" | "end_access" | "transfer"
   >("disable");
 
-  const notify = (type: "ok" | "err", text: string) => {
-    setFeedback({ type, text });
-    setTimeout(() => setFeedback(null), 3500);
-  };
+  const notify = useCallback(
+    (type: "ok" | "err", text: string) => {
+      if (type === "ok") toast.success(text);
+      else toast.error(text);
+    },
+    [toast]
+  );
 
   const loadUsers = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -121,7 +136,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, page, searchQuery, statusFilter]);
+  }, [isAuthenticated, page, searchQuery, statusFilter, notify]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -180,6 +195,18 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errs: ValidationErrors = {
+      newName: validateRequired(newName, "Full name", 2),
+      newEmail: validateEmail(newEmail, false),
+      newPhone: validatePhone(newPhone, false),
+      newPassword: validatePassword(newPassword, { required: false, minLength: 8 }),
+      newPin: validatePin(newPin, false),
+    };
+    setCreateErrors(errs);
+    if (hasErrors(errs)) {
+      notify("err", "Please fix the highlighted user fields.");
+      return;
+    }
     try {
       await usersApi.createUser({
         name: newName.trim(),
@@ -199,6 +226,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
       setNewPassword("");
       setNewPin("");
       setNewRoleId("");
+      setCreateErrors({});
       notify("ok", "Staff user created.");
       await loadUsers();
     } catch (err) {
@@ -254,15 +282,6 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
 
   return (
     <div className="d-flex flex-column gap-3">
-      {feedback && (
-        <div
-          className={`alert ${feedback.type === "ok" ? "alert-success" : "alert-danger"} py-2 px-3 mb-0`}
-          style={{ fontSize: "0.84rem" }}
-        >
-          {feedback.text}
-        </div>
-      )}
-
       {/* Top Toolbar */}
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div className="d-flex flex-wrap gap-2">
@@ -468,49 +487,73 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
           style={{ background: "rgba(0,0,0,0.55)", zIndex: 1070 }}
         >
-          <form onSubmit={handleCreateUser} className="pos-surface p-4 w-100" style={{ maxWidth: 460 }}>
+          <form onSubmit={handleCreateUser} noValidate className="pos-surface p-4 w-100" style={{ maxWidth: 460 }}>
             <h3 className="h5 fw-bold mb-3">Create Staff User</h3>
             <div className="d-flex flex-column gap-3">
-              <input
-                type="text"
-                required
-                placeholder="Full name *"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                className="pos-input px-3 py-2"
-              />
-              <input
-                type="email"
-                placeholder="Email (optional)"
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                className="pos-input px-3 py-2"
-              />
-              <input
-                type="tel"
-                placeholder="Phone (optional)"
-                value={newPhone}
-                onChange={(e) => setNewPhone(e.target.value)}
-                className="pos-input px-3 py-2"
-              />
+              <div>
+                <input
+                  type="text"
+                  placeholder="Full name *"
+                  value={newName}
+                  onChange={(e) => {
+                    setNewName(e.target.value);
+                    if (createErrors.newName) setCreateErrors((p) => ({ ...p, newName: undefined }));
+                  }}
+                  className={`pos-input w-100 px-3 py-2 ${createErrors.newName ? "is-invalid" : ""}`}
+                />
+                {createErrors.newName && <div className="pos-field-error">{createErrors.newName}</div>}
+              </div>
+              <div>
+                <input
+                  type="email"
+                  placeholder="Email (optional)"
+                  value={newEmail}
+                  onChange={(e) => {
+                    setNewEmail(e.target.value);
+                    if (createErrors.newEmail) setCreateErrors((p) => ({ ...p, newEmail: undefined }));
+                  }}
+                  className={`pos-input w-100 px-3 py-2 ${createErrors.newEmail ? "is-invalid" : ""}`}
+                />
+                {createErrors.newEmail && <div className="pos-field-error">{createErrors.newEmail}</div>}
+              </div>
+              <div>
+                <input
+                  type="tel"
+                  placeholder="Phone (optional)"
+                  value={newPhone}
+                  onChange={(e) => {
+                    setNewPhone(e.target.value);
+                    if (createErrors.newPhone) setCreateErrors((p) => ({ ...p, newPhone: undefined }));
+                  }}
+                  className={`pos-input w-100 px-3 py-2 ${createErrors.newPhone ? "is-invalid" : ""}`}
+                />
+                {createErrors.newPhone && <div className="pos-field-error">{createErrors.newPhone}</div>}
+              </div>
               <div className="row g-2">
                 <div className="col-6">
-                  <input
-                    type="password"
-                    placeholder="Password (optional)"
+                  <PasswordInput
+                    placeholder="Password (min 8 chars)"
                     value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="pos-input w-100 px-3 py-2"
+                    onChange={(e) => {
+                      setNewPassword(e.target.value);
+                      if (createErrors.newPassword) setCreateErrors((p) => ({ ...p, newPassword: undefined }));
+                    }}
+                    isInvalid={Boolean(createErrors.newPassword)}
                   />
+                  {createErrors.newPassword && <div className="pos-field-error">{createErrors.newPassword}</div>}
                 </div>
                 <div className="col-6">
                   <input
                     type="text"
                     placeholder="Till PIN (4-8 digits)"
                     value={newPin}
-                    onChange={(e) => setNewPin(e.target.value)}
-                    className="pos-input w-100 px-3 py-2 tabular-nums"
+                    onChange={(e) => {
+                      setNewPin(e.target.value);
+                      if (createErrors.newPin) setCreateErrors((p) => ({ ...p, newPin: undefined }));
+                    }}
+                    className={`pos-input w-100 px-3 py-2 tabular-nums ${createErrors.newPin ? "is-invalid" : ""}`}
                   />
+                  {createErrors.newPin && <div className="pos-field-error">{createErrors.newPin}</div>}
                 </div>
               </div>
               <select
@@ -678,13 +721,14 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                     Archive / Restore (Requires Current Password)
                   </div>
                   <div className="d-flex flex-wrap gap-2">
-                    <input
-                      type="password"
-                      placeholder="Your current password"
-                      value={adminPassword}
-                      onChange={(e) => setAdminPassword(e.target.value)}
-                      className="pos-input flex-grow-1 px-3 py-1"
-                    />
+                    <div className="flex-grow-1">
+                      <PasswordInput
+                        placeholder="Your current password"
+                        value={adminPassword}
+                        onChange={(e) => setAdminPassword(e.target.value)}
+                        className="py-1"
+                      />
+                    </div>
                     <button
                       type="button"
                       onClick={async () => {
@@ -848,12 +892,11 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                       />
                     </div>
                     <div className="col-sm-4">
-                      <input
-                        type="password"
+                      <PasswordInput
                         placeholder="Your password"
                         value={adminPassword}
                         onChange={(e) => setAdminPassword(e.target.value)}
-                        className="pos-input w-100 px-2 py-1"
+                        className="py-1"
                       />
                     </div>
                     <div className="col-sm-3">

@@ -3,19 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import {
   FaBars,
-  FaCheck,
-  FaChevronDown,
+  FaBell,
   FaCog,
   FaMoon,
-  FaPalette,
   FaSearch,
   FaSignOutAlt,
   FaSun,
   FaUser,
 } from "react-icons/fa";
-import { useTheme } from "../context/ThemeContext";
+import { usePreferences } from "../context/PreferencesContext";
 import { NavPageId } from "../data/navData";
-import { QUICK_PRESETS, THEME_PALETTES } from "../data/themes";
 
 interface HeaderProps {
   searchQuery: string;
@@ -38,21 +35,12 @@ export default function Header({
   onNavigate,
   onSignOut,
 }: HeaderProps) {
-  const { mode, palette, activePaletteMeta, toggleMode, setPalette, applyPreset } =
-    useTheme();
-  const [paletteOpen, setPaletteOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+  const { prefs, toggleMode, toggleSidebar } = usePreferences();
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
-      ) {
-        setPaletteOpen(false);
-      }
       if (
         profileRef.current &&
         !profileRef.current.contains(event.target as Node)
@@ -64,7 +52,6 @@ export default function Header({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const firstName = userName.split(" ")[0] || "Ankit";
   const initials = userName
     .split(" ")
     .map((p) => p[0])
@@ -72,301 +59,182 @@ export default function Header({
     .slice(0, 2)
     .toUpperCase();
 
-  const currentThemeName =
-    mode === "light" ? activePaletteMeta.lightName : activePaletteMeta.darkName;
-
   return (
-    <header className="pos-header sticky-top px-3 px-md-4 py-3" style={{ zIndex: 1030 }}>
-      <div className="d-flex align-items-center justify-content-between gap-3 flex-wrap">
-        {/* Left: Mobile Trigger + Greeting */}
-        <div className="d-flex align-items-center gap-3">
+    <header className="pos-header sticky-top px-3 px-md-4 py-2" style={{ zIndex: 1030 }}>
+      <div
+        className="d-flex align-items-center justify-content-between gap-3 flex-wrap"
+        style={{ minHeight: 50 }}
+      >
+        {/* Left: Mobile Trigger + Search + Live Shift Pill */}
+        <div className="d-flex align-items-center gap-3 flex-grow-1">
           <button
             type="button"
-            className="pos-btn-icon d-lg-none d-flex align-items-center justify-content-center"
-            style={{ width: 38, height: 38 }}
+            className="d-none d-lg-flex align-items-center justify-content-center rounded-3 border"
+            style={{
+              width: 36,
+              height: 36,
+              background: "rgba(255,255,255,0.1)",
+              borderColor: "rgba(255,255,255,0.2)",
+              color: "#ffffff",
+              cursor: "pointer",
+            }}
+            onClick={toggleSidebar}
+            title={prefs.sidebarCollapsed ? "Open sidebar" : "Close sidebar"}
+            aria-label={prefs.sidebarCollapsed ? "Open sidebar" : "Close sidebar"}
+          >
+            <FaBars size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="d-lg-none d-flex align-items-center justify-content-center rounded-3 border"
+            style={{
+              width: 38,
+              height: 38,
+              background: "rgba(255,255,255,0.1)",
+              borderColor: "rgba(255,255,255,0.2)",
+              color: "#ffffff",
+            }}
             onClick={onOpenMobileMenu}
             aria-label="Open navigation menu"
           >
             <FaBars size={16} />
           </button>
-          <div>
-            <h1 className="h5 fw-bold mb-0" style={{ letterSpacing: "-0.01em" }}>
-              Welcome, {firstName}
-            </h1>
-            <div
-              style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}
-            >
-              {userEmail || "Authenticated Session"} · {userRole || "Staff"}
-            </div>
-          </div>
-        </div>
 
-        {/* Right: Search + Theme Controls + Profile */}
-        <div className="d-flex align-items-center gap-2 ms-auto">
-          {/* Search Bar (Desktop & Tablet) */}
-          <div className="position-relative d-none d-md-block" style={{ width: 230 }}>
+          <div className="position-relative d-none d-md-block" style={{ width: 300 }}>
             <FaSearch
               size={13}
               className="position-absolute top-50 translate-middle-y"
-              style={{ left: 12, color: "var(--text-secondary)" }}
+              style={{ left: 13, color: "#a6cab8" }}
             />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search dishes..."
-              className="pos-input w-100 py-2 pe-3"
-              style={{ paddingLeft: 34, fontSize: "0.84rem" }}
-              aria-label="Search dishes"
+              placeholder="Search staff, outlets, or audit logs..."
+              className="w-100 py-2 pe-3 rounded-3 border"
+              style={{
+                paddingLeft: 36,
+                fontSize: "0.83rem",
+                background: "rgba(255,255,255,0.1)",
+                borderColor: "rgba(255,255,255,0.18)",
+                color: "#ffffff",
+              }}
+              aria-label="Search"
             />
           </div>
 
-          {/* A. Light / Dark Mode Toggle */}
+          <span
+            className="d-none d-sm-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill fw-semibold"
+            style={{
+              background: "rgba(255,255,255,0.12)",
+              color: "#ffffff",
+              border: "1px solid rgba(255,255,255,0.2)",
+              fontSize: "0.75rem",
+            }}
+          >
+            <span
+              className="rounded-circle d-inline-block"
+              style={{ width: 7, height: 7, background: "#4ade80" }}
+            />
+            Live Shift: Active
+          </span>
+        </div>
+
+        {/* Right: Light/Dark Toggle + Notification Bell + Profile Dropdown */}
+        <div className="d-flex align-items-center gap-2 ms-auto">
           <button
             type="button"
             onClick={toggleMode}
-            className="pos-btn-icon d-flex align-items-center justify-content-center gap-2 px-2 px-sm-3"
-            style={{ height: 38 }}
-            aria-label={`Switch to ${mode === "light" ? "dark" : "light"} mode`}
-            title={`Switch to ${mode === "light" ? "Dark" : "Light"} Mode`}
+            className="d-flex align-items-center gap-2 px-3 rounded-3 border"
+            style={{
+              height: 38,
+              background: "rgba(255,255,255,0.1)",
+              borderColor: "rgba(255,255,255,0.18)",
+              color: "#ffffff",
+              cursor: "pointer",
+              fontSize: "0.8rem",
+            }}
+            title={prefs.mode === "light" ? "Switch to Dark Mode" : "Switch to Light Mode"}
+            aria-label="Toggle Light/Dark Mode"
           >
-            {mode === "light" ? (
-              <FaMoon size={14} />
+            {prefs.mode === "light" ? (
+              <FaMoon size={13} />
             ) : (
-              <FaSun size={15} className="text-warning" />
+              <FaSun size={14} style={{ color: "#f5a623" }} />
             )}
-            <span className="d-none d-xl-inline fw-medium" style={{ fontSize: "0.82rem" }}>
-              {mode === "light" ? "Dark" : "Light"}
+            <span className="d-none d-sm-inline fw-medium">
+              {prefs.mode === "light" ? "Dark" : "Light"}
             </span>
           </button>
 
-          {/* B. Change Theme / Color Palette Button */}
-          <div className="position-relative" ref={dropdownRef}>
-            <button
-              type="button"
-              onClick={() => setPaletteOpen((prev) => !prev)}
-              className="pos-btn-icon d-flex align-items-center gap-2 px-2 px-sm-3"
+          <button
+            type="button"
+            onClick={() => onNavigate("security")}
+            className="position-relative d-none d-sm-flex align-items-center justify-content-center rounded-3 border"
+            style={{
+              width: 38,
+              height: 38,
+              background: "rgba(255,255,255,0.1)",
+              borderColor: "rgba(255,255,255,0.18)",
+              color: "#ffffff",
+              cursor: "pointer",
+            }}
+            title="Audit & Security Alerts"
+            aria-label="Audit and security alerts"
+          >
+            <FaBell size={14} />
+            <span
+              className="position-absolute rounded-circle"
               style={{
-                height: 38,
-                borderColor: paletteOpen ? "var(--accent)" : undefined,
-                background: paletteOpen ? "var(--accent-soft)" : undefined,
+                width: 7,
+                height: 7,
+                top: 8,
+                right: 9,
+                background: "#f5a623",
               }}
-              aria-expanded={paletteOpen}
-              aria-label="Change color theme"
-              title="Change Theme & Color Palette"
-            >
-              <FaPalette size={14} style={{ color: "var(--accent)" }} />
-              <span
-                className="d-none d-sm-inline fw-medium"
-                style={{ fontSize: "0.82rem" }}
-                suppressHydrationWarning
-              >
-                {currentThemeName}
-              </span>
-              <span
-                className="rounded-circle d-inline-block"
-                style={{
-                  width: 10,
-                  height: 10,
-                  background: "var(--accent)",
-                  border: "1px solid var(--border-color)",
-                }}
-              />
-            </button>
+            />
+          </button>
 
-            {/* Theme Palette Popover */}
-            {paletteOpen && (
-              <div
-                className="pos-surface position-absolute end-0 mt-2 p-3"
-                style={{
-                  width: 340,
-                  maxWidth: "calc(100vw - 24px)",
-                  zIndex: 1060,
-                  boxShadow: "var(--shadow-md)",
-                }}
-              >
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <div>
-                    <div className="fw-bold" style={{ fontSize: "0.88rem" }}>
-                      Theme &amp; Color Palette
-                    </div>
-                    <div
-                      style={{
-                        fontSize: "0.73rem",
-                        color: "var(--text-secondary)",
-                      }}
-                    >
-                      Active: {currentThemeName} ({mode})
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={toggleMode}
-                    className="pos-pill d-flex align-items-center gap-1 py-1 px-2"
-                    style={{ fontSize: "0.73rem" }}
-                  >
-                    {mode === "light" ? <FaMoon size={11} /> : <FaSun size={11} />}
-                    <span>{mode === "light" ? "Dark" : "Light"}</span>
-                  </button>
-                </div>
-
-                {/* Color Themes Grid */}
-                <div
-                  className="text-uppercase fw-semibold mb-2 mt-3"
-                  style={{
-                    fontSize: "0.68rem",
-                    letterSpacing: "0.05em",
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  Color Themes (Works in Light &amp; Dark)
-                </div>
-                <div className="d-flex flex-column gap-1 mb-3">
-                  {THEME_PALETTES.map((option) => {
-                    const swatches =
-                      mode === "light"
-                        ? option.lightSwatches
-                        : option.darkSwatches;
-                    const isSelected = palette === option.id;
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        onClick={() => setPalette(option.id)}
-                        className="d-flex align-items-center justify-content-between w-100 p-2 rounded-3 text-start theme-transition"
-                        style={{
-                          background: isSelected
-                            ? "var(--accent-soft)"
-                            : "transparent",
-                          border: isSelected
-                            ? "1px solid var(--accent)"
-                            : "1px solid transparent",
-                          color: "var(--text-primary)",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <div className="d-flex align-items-center gap-2">
-                          {/* 3-color 60-30-10 swatch */}
-                          <div className="d-flex align-items-center">
-                            <span
-                              className="rounded-circle border"
-                              style={{
-                                width: 14,
-                                height: 14,
-                                background: swatches.bg,
-                                borderColor: "var(--border-color)",
-                              }}
-                            />
-                            <span
-                              className="rounded-circle border"
-                              style={{
-                                width: 14,
-                                height: 14,
-                                marginLeft: -4,
-                                background: swatches.surface,
-                                borderColor: "var(--border-color)",
-                              }}
-                            />
-                            <span
-                              className="rounded-circle border"
-                              style={{
-                                width: 14,
-                                height: 14,
-                                marginLeft: -4,
-                                background: swatches.accent,
-                                borderColor: "var(--border-color)",
-                              }}
-                            />
-                          </div>
-                          <div>
-                            <div className="fw-semibold" style={{ fontSize: "0.8rem" }}>
-                              {option.label} ·{" "}
-                              <span className="fw-normal" style={{ color: "var(--text-secondary)" }}>
-                                {mode === "light" ? option.lightName : option.darkName}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        {isSelected && (
-                          <FaCheck size={12} style={{ color: "var(--accent)" }} />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Quick Reference Presets */}
-                <div
-                  className="text-uppercase fw-semibold mb-2"
-                  style={{
-                    fontSize: "0.68rem",
-                    letterSpacing: "0.05em",
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  Reference Presets
-                </div>
-                <div className="d-flex flex-wrap gap-1">
-                  {QUICK_PRESETS.map((preset) => {
-                    const isMatch =
-                      mode === preset.mode && palette === preset.palette;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => applyPreset(preset.mode, preset.palette)}
-                        className={`pos-pill py-1 px-2 ${isMatch ? "active" : ""}`}
-                        style={{ fontSize: "0.72rem" }}
-                        title={preset.tag}
-                      >
-                        {preset.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Profile Dropdown */}
           <div className="position-relative" ref={profileRef}>
             <button
               type="button"
               onClick={() => setProfileOpen((prev) => !prev)}
-              className="pos-btn-icon d-flex align-items-center gap-2 px-2 py-1"
-              style={{ height: 38, borderRadius: 999 }}
+              className="border-0 bg-transparent d-flex align-items-center gap-2 p-1"
+              style={{ color: "#ffffff", cursor: "pointer" }}
               aria-expanded={profileOpen}
               aria-label="Account menu"
             >
+              <div className="d-none d-sm-block text-end lh-sm">
+                <div className="fw-semibold" style={{ fontSize: "0.82rem" }}>
+                  {userName}
+                </div>
+                <div style={{ fontSize: "0.7rem", color: "#a6cab8" }}>
+                  {userRole || userEmail || "Manager"}
+                </div>
+              </div>
               <div
                 className="rounded-circle d-flex align-items-center justify-content-center fw-bold"
                 style={{
-                  width: 26,
-                  height: 26,
-                  fontSize: "0.72rem",
-                  background: "var(--accent)",
-                  color: "var(--accent-contrast)",
+                  width: 34,
+                  height: 34,
+                  fontSize: "0.78rem",
+                  background: "#f5a623",
+                  color: "#11221b",
                 }}
               >
                 {initials}
               </div>
-              <span className="d-none d-sm-inline fw-medium" style={{ fontSize: "0.82rem" }}>
-                {firstName}
-              </span>
-              <FaChevronDown
-                size={10}
-                className="d-none d-sm-inline me-1"
-                style={{ color: "var(--text-secondary)" }}
-              />
             </button>
 
             {profileOpen && (
               <div
                 className="pos-surface position-absolute end-0 mt-2 p-2"
                 style={{
-                  width: 200,
+                  width: 215,
                   zIndex: 1060,
                   boxShadow: "var(--shadow-md)",
+                  color: "var(--text-primary)",
                 }}
               >
                 <div
@@ -377,7 +245,7 @@ export default function Header({
                     {userName}
                   </div>
                   <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>
-                    Store Manager
+                    {userEmail || "Authenticated"}
                   </div>
                 </div>
                 <button
@@ -445,16 +313,22 @@ export default function Header({
         <FaSearch
           size={13}
           className="position-absolute top-50 translate-middle-y"
-          style={{ left: 12, color: "var(--text-secondary)" }}
+          style={{ left: 12, color: "#a6cab8" }}
         />
         <input
           type="search"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search dishes..."
-          className="pos-input w-100 py-2 pe-3"
-          style={{ paddingLeft: 34, fontSize: "0.84rem" }}
-          aria-label="Search dishes"
+          placeholder="Search staff, outlets, or audit logs..."
+          className="w-100 py-2 pe-3 rounded-3 border"
+          style={{
+            paddingLeft: 34,
+            fontSize: "0.84rem",
+            background: "rgba(255,255,255,0.1)",
+            borderColor: "rgba(255,255,255,0.18)",
+            color: "#ffffff",
+          }}
+          aria-label="Search"
         />
       </div>
     </header>

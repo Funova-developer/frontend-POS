@@ -60,11 +60,16 @@ export default function Home() {
     setAuthScreen("login");
   };
 
+  const mustChangePassword = Boolean(user?.must_change_password);
+  const effectivePage: NavPageId = mustChangePassword ? "profile" : activePage;
+
   return (
     <div className="d-flex min-vh-100 w-100">
       <Sidebar
-        activePage={activePage}
-        onSelectPage={setActivePage}
+        activePage={effectivePage}
+        onSelectPage={(next) => {
+          if (!mustChangePassword) setActivePage(next);
+        }}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         isPlatformRealm={user?.realm === "platform" || Boolean(user?.is_platform_admin)}
@@ -78,48 +83,44 @@ export default function Home() {
           userName={user?.name || "User"}
           userEmail={user?.email}
           userRole={formatUserRoles(user?.roles) || user?.realm}
-          onNavigate={setActivePage}
+          onNavigate={(next) => {
+            if (!mustChangePassword) setActivePage(next);
+          }}
           onSignOut={handleSignOut}
         />
 
         <main className="flex-grow-1 p-3 p-lg-4">
-          {user?.must_change_password && (
+          {mustChangePassword && (
             <div
               className="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3"
               style={{ fontSize: "0.84rem" }}
             >
-              <span>Your account requires a password update before continuing normal operations.</span>
-              <button
-                type="button"
-                onClick={() => setActivePage("profile")}
-                className="pos-btn-primary px-3 py-1"
-                style={{ fontSize: "0.78rem" }}
-              >
-                Change Password
-              </button>
+              <span>
+                <strong>Password change required:</strong> Please set your own password below before accessing other pages.
+              </span>
             </div>
           )}
-          {activePage === "dashboard" && (
+          {effectivePage === "dashboard" && (
             <DashboardView onNavigate={setActivePage} />
           )}
 
-          {activePage === "users" && <UsersView searchQuery={searchQuery} />}
+          {effectivePage === "users" && <UsersView searchQuery={searchQuery} />}
 
-          {activePage === "invites" && <InvitesView />}
+          {effectivePage === "invites" && <InvitesView />}
 
-          {activePage === "organization" && <OrganizationView />}
+          {effectivePage === "organization" && <OrganizationView />}
 
-          {activePage === "devices" && <DevicesView />}
+          {effectivePage === "devices" && <DevicesView />}
 
-          {activePage === "security" && <SecurityAndAuditView />}
+          {effectivePage === "security" && <SecurityAndAuditView />}
 
-          {activePage === "platform-users" && (
+          {effectivePage === "platform-users" && (
             <PlatformUsersView searchQuery={searchQuery} />
           )}
 
-          {activePage === "profile" && <ProfileView onSignOut={handleSignOut} />}
+          {effectivePage === "profile" && <ProfileView onSignOut={handleSignOut} />}
 
-          {activePage === "settings" && <SettingsView />}
+          {effectivePage === "settings" && <SettingsView />}
         </main>
       </div>
     </div>

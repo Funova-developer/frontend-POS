@@ -3,13 +3,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { FaPaperPlane, FaPlus, FaRedo, FaTimes, FaUserPlus } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 import { orgApi } from "../lib/api/orgApi";
 import { Outlet, Role, ScopeType, StaffInvite } from "../lib/api/types";
 import { usersApi } from "../lib/api/usersApi";
 import { ApiError } from "../lib/apiClient";
+import { hasErrors, validateEmail, validateRequired, ValidationErrors } from "../lib/validation";
 
 export default function InvitesView() {
   const { isAuthenticated } = useAuth();
+  const toast = useToast();
   const [invites, setInvites] = useState<StaffInvite[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
@@ -17,7 +20,6 @@ export default function InvitesView() {
     "all" | "pending" | "accepted" | "cancelled" | "expired"
   >("all");
   const [loading, setLoading] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const [showModal, setShowModal] = useState(false);
   const [email, setEmail] = useState("");
@@ -25,11 +27,15 @@ export default function InvitesView() {
   const [roleId, setRoleId] = useState("");
   const [scopeType, setScopeType] = useState<ScopeType>("outlet");
   const [scopeId, setScopeId] = useState("");
+  const [formErrors, setFormErrors] = useState<ValidationErrors>({});
 
-  const notify = (type: "ok" | "err", text: string) => {
-    setFeedback({ type, text });
-    setTimeout(() => setFeedback(null), 3500);
-  };
+  const notify = useCallback(
+    (type: "ok" | "err", text: string) => {
+      if (type === "ok") toast.success(text);
+      else toast.error(text);
+    },
+    [toast]
+  );
 
   const loadInvites = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -59,7 +65,7 @@ export default function InvitesView() {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, statusFilter]);
+  }, [isAuthenticated, statusFilter, notify]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -70,6 +76,18 @@ export default function InvitesView() {
 
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errs: ValidationErrors = {
+      email: validateEmail(email, true),
+      name: name.trim() ? validateRequired(name, "Full name", 2) : undefined,
+      roleId: validateRequired(roleId, "Role"),
+      scopeId:
+        scopeType !== "tenant" ? validateRequired(scopeId, "Outlet / Scope") : undefined,
+    };
+    setFormErrors(errs);
+    if (hasErrors(errs)) {
+      notify("err", "Please fix the highlighted invite fields.");
+      return;
+    }
     try {
       await usersApi.sendInvite({
         email: email.trim(),
@@ -85,6 +103,7 @@ export default function InvitesView() {
       setName("");
       setRoleId("");
       setScopeId("");
+      setFormErrors({});
       notify("ok", "Staff invite sent.");
       await loadInvites();
     } catch (err) {
@@ -106,15 +125,6 @@ export default function InvitesView() {
 
   return (
     <div className="d-flex flex-column gap-3">
-      {feedback && (
-        <div
-          className={`alert ${feedback.type === "ok" ? "alert-success" : "alert-danger"} py-2 px-3 mb-0`}
-          style={{ fontSize: "0.84rem" }}
-        >
-          {feedback.text}
-        </div>
-      )}
-
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div className="d-flex flex-wrap gap-2">
           {(["all", "pending", "accepted", "cancelled", "expired"] as const).map((s) => (
@@ -223,40 +233,56 @@ export default function InvitesView() {
           className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
           style={{ background: "rgba(0,0,0,0.55)", zIndex: 1070 }}
         >
-          <form onSubmit={handleSendInvite} className="pos-surface p-4 w-100" style={{ maxWidth: 440 }}>
+          <form onSubmit={handleSendInvite} noValidate className="pos-surface p-4 w-100" style={{ maxWidth: 440 }}>
             <h3 className="h5 fw-bold mb-3 d-flex align-items-center gap-2">
               <FaPaperPlane size={14} style={{ color: "var(--accent)" }} />
               <span>Send Staff Invite</span>
             </h3>
             <div className="d-flex flex-column gap-3">
-              <input
-                type="email"
-                required
-                placeholder="Work email *"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="pos-input px-3 py-2"
-              />
-              <input
-                type="text"
-                placeholder="Full name (optional)"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="pos-input px-3 py-2"
-              />
-              <select
-                required
-                value={roleId}
-                onChange={(e) => setRoleId(e.target.value)}
-                className="pos-input px-3 py-2"
-              >
-                <option value="">Select Role *</option>
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
+              <div>
+                <input
+                  type="email"
+                  placeholder="Work email *"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (formErrors.email) setFormErrors((p) => ({ ...p, email: undefined }));
+                  }}
+                  className={`pos-input w-100 px-3 py-2 ${formErrors.email ? "is-invalid" : ""}`}
+                />
+                {formErrors.email && <div className="pos-field-error">{formErrors.email}</div>}
+              </div>
+              <div>
+                <input
+                  type="text"
+                  placeholder="Full name (optional)"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (formErrors.name) setFormErrors((p) => ({ ...p, name: undefined }));
+                  }}
+                  className={`pos-input w-100 px-3 py-2 ${formErrors.name ? "is-invalid" : ""}`}
+                />
+                {formErrors.name && <div className="pos-field-error">{formErrors.name}</div>}
+              </div>
+              <div>
+                <select
+                  value={roleId}
+                  onChange={(e) => {
+                    setRoleId(e.target.value);
+                    if (formErrors.roleId) setFormErrors((p) => ({ ...p, roleId: undefined }));
+                  }}
+                  className={`pos-input w-100 px-3 py-2 ${formErrors.roleId ? "is-invalid" : ""}`}
+                >
+                  <option value="">Select Role *</option>
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+                {formErrors.roleId && <div className="pos-field-error">{formErrors.roleId}</div>}
+              </div>
               <div className="row g-2">
                 <div className="col-6">
                   <select
@@ -272,9 +298,12 @@ export default function InvitesView() {
                 <div className="col-6">
                   <select
                     value={scopeId}
-                    onChange={(e) => setScopeId(e.target.value)}
+                    onChange={(e) => {
+                      setScopeId(e.target.value);
+                      if (formErrors.scopeId) setFormErrors((p) => ({ ...p, scopeId: undefined }));
+                    }}
                     disabled={scopeType === "tenant"}
-                    className="pos-input w-100 px-3 py-2"
+                    className={`pos-input w-100 px-3 py-2 ${formErrors.scopeId ? "is-invalid" : ""}`}
                   >
                     <option value="">All / Tenant-wide</option>
                     {outlets.map((o) => (
@@ -283,6 +312,7 @@ export default function InvitesView() {
                       </option>
                     ))}
                   </select>
+                  {formErrors.scopeId && <div className="pos-field-error">{formErrors.scopeId}</div>}
                 </div>
               </div>
             </div>

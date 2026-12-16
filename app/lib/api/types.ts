@@ -212,6 +212,7 @@ export interface Outlet {
   timezone?: string;
   currency?: string;
   status?: string;
+  is_active?: boolean;
   created_at?: string;
 }
 
@@ -256,6 +257,9 @@ export interface PosDevice {
 export interface PairingCode {
   id: string;
   code: string;
+  qr_link?: string;
+  name?: string;
+  kind?: string;
   outlet_id?: string;
   expires_at?: string;
   used?: boolean;

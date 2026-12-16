@@ -2,18 +2,20 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { FaBuilding, FaKey, FaPlus, FaStore, FaUserTag } from "react-icons/fa";
+import { useToast } from "../context/ToastContext";
 import { orgApi } from "../lib/api/orgApi";
 import { Outlet, Permission, Property, Role } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
+import { hasErrors, validateRequired, ValidationErrors } from "../lib/validation";
 
 export default function OrganizationView() {
+  const toast = useToast();
   const [tab, setTab] = useState<"outlets" | "properties" | "roles" | "permissions">("outlets");
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [permissions, setPermissions] = useState<Permission[]>([]);
   const [loading, setLoading] = useState(true);
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Create forms
   const [outletName, setOutletName] = useState("");
@@ -23,10 +25,11 @@ export default function OrganizationView() {
   const [propCode, setPropCode] = useState("");
   const [roleName, setRoleName] = useState("");
   const [roleDesc, setRoleDesc] = useState("");
+  const [formErrors, setFormErrors] = useState<ValidationErrors>({});
 
   const notify = (type: "ok" | "err", text: string) => {
-    setFeedback({ type, text });
-    setTimeout(() => setFeedback(null), 3500);
+    if (type === "ok") toast.success(text);
+    else toast.error(text);
   };
 
   const loadAll = useCallback(async () => {
@@ -39,7 +42,12 @@ export default function OrganizationView() {
         orgApi.listPermissions(),
       ]);
       if (oRes.status === "fulfilled") setOutlets(oRes.value);
-      if (pRes.status === "fulfilled") setProperties(pRes.value);
+      if (pRes.status === "fulfilled") {
+        setProperties(pRes.value);
+        if (pRes.value.length > 0) {
+          setOutletPropId((prev) => prev || pRes.value[0].id);
+        }
+      }
       if (rRes.status === "fulfilled") setRoles(rRes.value);
       if (permRes.status === "fulfilled") setPermissions(permRes.value);
     } finally {
@@ -56,14 +64,24 @@ export default function OrganizationView() {
 
   const handleCreateOutlet = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errs: ValidationErrors = {
+      outletName: validateRequired(outletName, "Outlet name", 2),
+      outletPropId: validateRequired(outletPropId, "Property"),
+    };
+    setFormErrors(errs);
+    if (hasErrors(errs)) {
+      notify("err", "Please fix the highlighted outlet fields.");
+      return;
+    }
     try {
       await orgApi.createOutlet({
         name: outletName.trim(),
+        property_id: outletPropId,
         code: outletCode.trim() || undefined,
-        property_id: outletPropId || undefined,
       });
       setOutletName("");
       setOutletCode("");
+      setFormErrors({});
       notify("ok", "Outlet created.");
       await loadAll();
     } catch (err) {
@@ -73,6 +91,14 @@ export default function OrganizationView() {
 
   const handleCreateProperty = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errs: ValidationErrors = {
+      propName: validateRequired(propName, "Property name", 2),
+    };
+    setFormErrors(errs);
+    if (hasErrors(errs)) {
+      notify("err", "Property name is required.");
+      return;
+    }
     try {
       await orgApi.createProperty({
         name: propName.trim(),
@@ -80,6 +106,7 @@ export default function OrganizationView() {
       });
       setPropName("");
       setPropCode("");
+      setFormErrors({});
       notify("ok", "Property created.");
       await loadAll();
     } catch (err) {
@@ -89,6 +116,14 @@ export default function OrganizationView() {
 
   const handleCreateRole = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errs: ValidationErrors = {
+      roleName: validateRequired(roleName, "Role name", 2),
+    };
+    setFormErrors(errs);
+    if (hasErrors(errs)) {
+      notify("err", "Role name is required.");
+      return;
+    }
     try {
       await orgApi.createRole({
         name: roleName.trim(),
@@ -96,6 +131,7 @@ export default function OrganizationView() {
       });
       setRoleName("");
       setRoleDesc("");
+      setFormErrors({});
       notify("ok", "Role created.");
       await loadAll();
     } catch (err) {
@@ -105,15 +141,6 @@ export default function OrganizationView() {
 
   return (
     <div className="d-flex flex-column gap-3">
-      {feedback && (
-        <div
-          className={`alert ${feedback.type === "ok" ? "alert-success" : "alert-danger"} py-2 px-3 mb-0`}
-          style={{ fontSize: "0.84rem" }}
-        >
-          {feedback.text}
-        </div>
-      )}
-
       <div className="d-flex flex-wrap gap-2">
         {(
           [
@@ -161,8 +188,13 @@ export default function OrganizationView() {
                           <td><code>{o.code || o.id.slice(0, 8)}</code></td>
                           <td>
                             <span className="badge rounded-pill" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
-                              {o.status || "active"}
+                              {o.is_active === false ? "inactive" : o.status || "active"}
                             </span>
+                            {o.currency && (
+                              <span className="ms-2" style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
+                                {o.currency}
+                              </span>
+                            )}
                           </td>
                         </tr>
                       ))
@@ -174,19 +206,24 @@ export default function OrganizationView() {
           </div>
 
           <div className="col-12 col-lg-4">
-            <form onSubmit={handleCreateOutlet} className="pos-surface p-4">
+            <form onSubmit={handleCreateOutlet} noValidate className="pos-surface p-4">
               <h3 className="h6 fw-bold mb-3 d-flex align-items-center gap-2">
                 <FaPlus size={12} style={{ color: "var(--accent)" }} /> Create Outlet
               </h3>
               <div className="d-flex flex-column gap-3">
-                <input
-                  type="text"
-                  required
-                  placeholder="Outlet name *"
-                  value={outletName}
-                  onChange={(e) => setOutletName(e.target.value)}
-                  className="pos-input px-3 py-2"
-                />
+                <div>
+                  <input
+                    type="text"
+                    placeholder="Outlet name *"
+                    value={outletName}
+                    onChange={(e) => {
+                      setOutletName(e.target.value);
+                      if (formErrors.outletName) setFormErrors((p) => ({ ...p, outletName: undefined }));
+                    }}
+                    className={`pos-input w-100 px-3 py-2 ${formErrors.outletName ? "is-invalid" : ""}`}
+                  />
+                  {formErrors.outletName && <div className="pos-field-error">{formErrors.outletName}</div>}
+                </div>
                 <input
                   type="text"
                   placeholder="Code (optional)"
@@ -194,18 +231,24 @@ export default function OrganizationView() {
                   onChange={(e) => setOutletCode(e.target.value)}
                   className="pos-input px-3 py-2"
                 />
-                {properties.length > 0 && (
+                <div>
                   <select
                     value={outletPropId}
-                    onChange={(e) => setOutletPropId(e.target.value)}
-                    className="pos-input px-3 py-2"
+                    onChange={(e) => {
+                      setOutletPropId(e.target.value);
+                      if (formErrors.outletPropId) setFormErrors((p) => ({ ...p, outletPropId: undefined }));
+                    }}
+                    className={`pos-input w-100 px-3 py-2 ${formErrors.outletPropId ? "is-invalid" : ""}`}
                   >
-                    <option value="">Property (optional)</option>
+                    <option value="">
+                      {properties.length === 0 ? "Create a property first *" : "Select Property *"}
+                    </option>
                     {properties.map((p) => (
                       <option key={p.id} value={p.id}>{p.name}</option>
                     ))}
                   </select>
-                )}
+                  {formErrors.outletPropId && <div className="pos-field-error">{formErrors.outletPropId}</div>}
+                </div>
                 <button type="submit" className="pos-btn-primary py-2">Create Outlet</button>
               </div>
             </form>

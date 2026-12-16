@@ -24,7 +24,7 @@ export const orgApi = {
     const res = await apiRequest<PaginatedResponse<Outlet> | Outlet[]>("/outlets");
     return unwrapList(res);
   },
-  createOutlet(payload: { name: string; code?: string; property_id?: string }) {
+  createOutlet(payload: { name: string; property_id: string; code?: string }) {
     return apiRequest<Outlet>("/outlets", { method: "POST", body: payload });
   },
   async listProperties() {
@@ -74,7 +74,12 @@ export const orgApi = {
     );
     return unwrapList(res);
   },
-  createPairingCode(payload: { outlet_id?: string; name?: string }) {
+  createPairingCode(payload: {
+    name: string;
+    kind: "pos" | "waiter" | "kds" | "kiosk" | "manager" | "hub";
+    outlet_id: string;
+    password: string;
+  }) {
     return apiRequest<PairingCode>("/devices/pairing-codes", {
       method: "POST",
       body: payload,

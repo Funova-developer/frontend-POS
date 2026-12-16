@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   FaArrowLeft,
   FaCheckCircle,
@@ -10,19 +10,25 @@ import {
   FaKey,
   FaLock,
   FaMobileAlt,
-  FaMoon,
-  FaPalette,
   FaShieldAlt,
-  FaSun,
   FaUserPlus,
   FaUtensils,
 } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
-import { useTheme } from "../context/ThemeContext";
+import { useToast } from "../context/ToastContext";
 import { authApi } from "../lib/api/authApi";
+import PasswordInput from "./PasswordInput";
 import { OtpChannel } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
-import { THEME_PALETTES } from "../data/themes";
+import {
+  hasErrors,
+  validateEmail,
+  validateOtp,
+  validatePassword,
+  validatePhone,
+  validateRequired,
+  ValidationErrors,
+} from "../lib/validation";
 
 interface AuthViewsProps {
   screen: "login" | "forgot-password" | "accept-invite";
@@ -35,9 +41,9 @@ export default function AuthViews({
   onSwitchScreen,
   onLoginSuccess,
 }: AuthViewsProps) {
-  const { mode, palette, toggleMode, setPalette } = useTheme();
   const { login, verify2FA, refreshUser } = useAuth();
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const toast = useToast();
+  const [fieldErrors, setFieldErrors] = useState<ValidationErrors>({});
 
   // Login & 2FA state
   const [email, setEmail] = useState("");
@@ -49,6 +55,7 @@ export default function AuthViews({
   const [useRecoveryCode, setUseRecoveryCode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginRetryLeft, setLoginRetryLeft] = useState(0);
   const [sessionLimitSessions, setSessionLimitSessions] = useState<
     { id: string; device_name?: string; last_active_at?: string }[] | null
   >(null);
@@ -64,6 +71,25 @@ export default function AuthViews({
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [resetError, setResetError] = useState<string | null>(null);
+  const [otpSentTo, setOtpSentTo] = useState<string | null>(null);
+  const [otpExpiresLeft, setOtpExpiresLeft] = useState(0);
+  const [otpResendLeft, setOtpResendLeft] = useState(0);
+
+  useEffect(() => {
+    if (otpExpiresLeft <= 0 && otpResendLeft <= 0 && loginRetryLeft <= 0) return;
+    const timer = setInterval(() => {
+      setOtpExpiresLeft((prev) => (prev > 0 ? prev - 1 : 0));
+      setOtpResendLeft((prev) => (prev > 0 ? prev - 1 : 0));
+      setLoginRetryLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [otpExpiresLeft, otpResendLeft, loginRetryLeft]);
+
+  const formatCountdown = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
 
   // Accept invite state
   const [inviteToken, setInviteToken] = useState("");
@@ -77,13 +103,48 @@ export default function AuthViews({
   const [invitePassword, setInvitePassword] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
 
+  // Read reset or invite token from URL and strip from address bar
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const resetTok =
+      params.get("reset_token") ||
+      (window.location.pathname.includes("reset") ? params.get("token") : null);
+    const invTok =
+      params.get("invite_token") ||
+      params.get("invite") ||
+      (window.location.pathname.includes("invite") ? params.get("token") : null);
+    const genericTok = params.get("token");
+
+    if (!invTok && !resetTok && !genericTok) return;
+    window.history.replaceState({}, "", window.location.pathname);
+
+    const id = setTimeout(() => {
+      if (invTok) {
+        setInviteToken(invTok);
+        onSwitchScreen("accept-invite");
+      } else {
+        setOtpOrToken(resetTok || genericTok || "");
+        setResetChannel("email");
+        setResetStep("verify");
+        onSwitchScreen("forgot-password");
+      }
+    }, 0);
+    return () => clearTimeout(id);
+  }, [onSwitchScreen]);
+
   const handleLoginSubmit = async (
     e?: React.FormEvent,
     signOutSessionId?: string
   ) => {
     if (e) e.preventDefault();
-    if (!email.trim() || !password) {
-      setLoginError("Please enter your work email and password.");
+    const errs: ValidationErrors = {
+      email: validateEmail(email, true),
+      password: validatePassword(password, { required: true, minLength: 1 }),
+    };
+    setFieldErrors(errs);
+    if (hasErrors(errs)) {
+      setLoginError("Please fix the highlighted fields.");
       return;
     }
     setSubmitting(true);
@@ -98,7 +159,9 @@ export default function AuthViews({
       });
       if (res.mfa_required && res.mfa_token) {
         setMfaToken(res.mfa_token);
+        toast.success("2FA verification required.");
       } else {
+        toast.success("Signed in successfully.");
         onLoginSuccess();
       }
     } catch (err) {
@@ -107,11 +170,20 @@ export default function AuthViews({
           sessions?: { id: string; device_name?: string; last_active_at?: string }[];
         } | null;
         setSessionLimitSessions(details?.sessions || []);
-        setLoginError("Device limit reached. Select a session below to sign out and continue.");
+        const msg = "Device limit reached. Select a session below to sign out and continue.";
+        setLoginError(msg);
+        toast.error(msg);
+      } else if (err instanceof ApiError && err.status === 429) {
+        const details = err.details as { retry_after_seconds?: number } | null;
+        const retrySec = Number(details?.retry_after_seconds || 60);
+        setLoginRetryLeft(retrySec);
+        setLoginError(err.message);
+        toast.error(err.message);
       } else {
-        setLoginError(
-          err instanceof ApiError ? err.message : "Unable to sign in. Check credentials."
-        );
+        const msg =
+          err instanceof ApiError ? err.message : "Unable to sign in. Check credentials.";
+        setLoginError(msg);
+        toast.error(msg);
       }
     } finally {
       setSubmitting(false);
@@ -120,8 +192,12 @@ export default function AuthViews({
 
   const handleVerify2fa = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mfaToken || !mfaCode.trim()) {
-      setLoginError("Enter your 2FA code or recovery code.");
+    const codeErr = useRecoveryCode
+      ? validateRequired(mfaCode, "Recovery code", 4)
+      : validateOtp(mfaCode, "2FA code");
+    setFieldErrors({ mfaCode: codeErr });
+    if (!mfaToken || codeErr) {
+      setLoginError(codeErr || "Enter your 2FA code or recovery code.");
       return;
     }
     setSubmitting(true);
@@ -135,9 +211,12 @@ export default function AuthViews({
       });
       setMfaToken(null);
       setMfaCode("");
+      toast.success("2FA verified. Signed in.");
       onLoginSuccess();
     } catch (err) {
-      setLoginError(err instanceof ApiError ? err.message : "Invalid 2FA code.");
+      const msg = err instanceof ApiError ? err.message : "Invalid 2FA code.";
+      setLoginError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -156,21 +235,38 @@ export default function AuthViews({
     }
   };
 
-  const handleRequestReset = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRequestReset = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const errs: ValidationErrors =
+      resetChannel === "email"
+        ? { resetEmail: validateEmail(resetEmail, true) }
+        : { resetPhone: validatePhone(resetPhone, true) };
+    setFieldErrors(errs);
+    if (hasErrors(errs)) {
+      setResetError("Please fix the highlighted field.");
+      return;
+    }
     setSubmitting(true);
     setResetError(null);
     try {
       if (resetChannel === "email") {
-        if (!resetEmail.trim()) throw new Error("Enter your work email.");
         await authApi.forgotPassword(resetEmail.trim());
+        toast.success("Password reset link sent to your email.");
       } else {
-        if (!resetPhone.trim()) throw new Error("Enter your registered phone number.");
-        await authApi.requestOtp({ phone: resetPhone.trim(), channel: otpChannel });
+        const res = await authApi.requestOtp({
+          phone: resetPhone.trim(),
+          channel: otpChannel,
+        });
+        setOtpSentTo(res.sent_to || resetPhone.trim());
+        setOtpExpiresLeft(res.expires_in ?? 600);
+        setOtpResendLeft(res.resend_after_seconds ?? 30);
+        toast.success(`OTP sent to ${res.sent_to || resetPhone.trim()}.`);
       }
       setResetStep("verify");
     } catch (err) {
-      setResetError(err instanceof Error ? err.message : "Request failed.");
+      const msg = err instanceof Error ? err.message : "Request failed.";
+      setResetError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -178,12 +274,18 @@ export default function AuthViews({
 
   const handleVerifyReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPassword.length < 6) {
-      setResetError("New password must be at least 6 characters.");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setResetError("Passwords do not match.");
+    const errs: ValidationErrors = {
+      otpOrToken:
+        resetChannel === "otp"
+          ? validateOtp(otpOrToken, "OTP")
+          : validateRequired(otpOrToken, "Reset token", 4),
+      newPassword: validatePassword(newPassword, { minLength: 8, label: "New password" }),
+      confirmPassword:
+        confirmPassword !== newPassword ? "Passwords do not match." : undefined,
+    };
+    setFieldErrors(errs);
+    if (hasErrors(errs)) {
+      setResetError("Please fix the highlighted fields.");
       return;
     }
     setSubmitting(true);
@@ -205,8 +307,11 @@ export default function AuthViews({
         }
       }
       setResetStep("done");
+      toast.success("Password updated successfully.");
     } catch (err) {
-      setResetError(err instanceof ApiError ? err.message : "Reset failed.");
+      const msg = err instanceof ApiError ? err.message : "Reset failed.";
+      setResetError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -214,15 +319,23 @@ export default function AuthViews({
 
   const handleLookupInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteToken.trim()) return;
+    const errToken = validateRequired(inviteToken, "Invite token", 4);
+    setFieldErrors({ inviteToken: errToken });
+    if (errToken) {
+      setInviteError(errToken);
+      return;
+    }
     setSubmitting(true);
     setInviteError(null);
     try {
       const info = await authApi.lookupInvite(inviteToken.trim());
       setInviteInfo(info);
       if (info.name) setInviteName(info.name);
+      toast.success("Invite verified.");
     } catch (err) {
-      setInviteError(err instanceof ApiError ? err.message : "Invalid invite token.");
+      const msg = err instanceof ApiError ? err.message : "Invalid invite token.";
+      setInviteError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -230,8 +343,13 @@ export default function AuthViews({
 
   const handleAcceptInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteToken.trim() || invitePassword.length < 6) {
-      setInviteError("Password must be at least 6 characters.");
+    const errs: ValidationErrors = {
+      inviteName: inviteName.trim() ? validateRequired(inviteName, "Your name", 2) : undefined,
+      invitePassword: validatePassword(invitePassword, { minLength: 8 }),
+    };
+    setFieldErrors(errs);
+    if (hasErrors(errs)) {
+      setInviteError("Please fix the highlighted fields.");
       return;
     }
     setSubmitting(true);
@@ -244,100 +362,20 @@ export default function AuthViews({
         device_name: deviceName.trim() || undefined,
       });
       await refreshUser();
+      toast.success("Account activated! Welcome to DineFlow.");
       onLoginSuccess();
     } catch (err) {
-      setInviteError(err instanceof ApiError ? err.message : "Could not accept invite.");
+      const msg = err instanceof ApiError ? err.message : "Could not accept invite.";
+      setInviteError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-vh-100 d-flex flex-column">
-      {/* Top Bar with Theme Controls */}
-      <header className="px-3 px-md-4 py-3 d-flex align-items-center justify-content-between">
-        <div className="d-flex align-items-center gap-2">
-          <div
-            className="d-flex align-items-center justify-content-center rounded-3"
-            style={{
-              width: 34,
-              height: 34,
-              background: "var(--btn-primary-bg)",
-              color: "var(--btn-primary-text)",
-            }}
-          >
-            <FaUtensils size={15} />
-          </div>
-          <span className="fw-bold" style={{ fontSize: "1.02rem" }}>
-            FoodPilot
-          </span>
-        </div>
-
-        <div className="d-flex align-items-center gap-2 position-relative">
-          <button
-            type="button"
-            onClick={toggleMode}
-            className="pos-btn-icon d-flex align-items-center justify-content-center px-3"
-            style={{ height: 36 }}
-            aria-label="Toggle Light/Dark Mode"
-          >
-            {mode === "light" ? <FaMoon size={14} /> : <FaSun size={15} className="text-warning" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPaletteOpen((p) => !p)}
-            className="pos-btn-icon d-flex align-items-center gap-2 px-3"
-            style={{ height: 36, fontSize: "0.82rem" }}
-          >
-            <FaPalette size={13} style={{ color: "var(--accent)" }} />
-            <span className="d-none d-sm-inline">Theme</span>
-          </button>
-
-          {paletteOpen && (
-            <div
-              className="pos-surface position-absolute end-0 top-100 mt-2 p-2"
-              style={{ width: 220, zIndex: 1050, boxShadow: "var(--shadow-md)" }}
-            >
-              {THEME_PALETTES.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => {
-                    setPalette(option.id);
-                    setPaletteOpen(false);
-                  }}
-                  className="w-100 text-start px-2 py-2 rounded-2 border-0 d-flex align-items-center justify-content-between"
-                  style={{
-                    background:
-                      palette === option.id ? "var(--accent-soft)" : "transparent",
-                    color: "var(--text-primary)",
-                    fontSize: "0.82rem",
-                    cursor: "pointer",
-                  }}
-                >
-                  <span>{option.label}</span>
-                  <span
-                    className="rounded-circle"
-                    style={{
-                      width: 10,
-                      height: 10,
-                      background:
-                        mode === "light"
-                          ? option.lightSwatches.accent
-                          : option.darkSwatches.accent,
-                    }}
-                  />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </header>
-
-      {/* Main Centered Auth Container */}
-      <main className="flex-grow-1 d-flex align-items-center justify-content-center px-3 py-4">
-        <div className="w-100" style={{ maxWidth: 920 }}>
+    <div className="min-vh-100 d-flex flex-column justify-content-center px-3 py-4">
+      <main className="w-100 mx-auto" style={{ maxWidth: 920 }}>
           <div className="row g-4 align-items-stretch">
             {/* Left Info Panel */}
             <div className="col-lg-6 d-none d-lg-flex">
@@ -349,16 +387,20 @@ export default function AuthViews({
                 }}
               >
                 <div>
-                  <span
-                    className="badge rounded-pill px-3 py-2 mb-3"
-                    style={{
-                      background: "var(--accent-soft)",
-                      color: "var(--accent)",
-                      fontSize: "0.75rem",
-                    }}
-                  >
-                    Identity Gateway · localhost:4000
-                  </span>
+                  <div className="d-flex align-items-center gap-2 mb-4">
+                    <div
+                      className="d-flex align-items-center justify-content-center rounded-3"
+                      style={{
+                        width: 36,
+                        height: 36,
+                        background: "#f5a623",
+                        color: "#11221b",
+                      }}
+                    >
+                      <FaUtensils size={16} />
+                    </div>
+                    <span className="fw-bold fs-5">DineFlow</span>
+                  </div>
                   <h2 className="h3 fw-bold mb-3" style={{ lineHeight: 1.25 }}>
                     Counter billing, staff access, and outlet control in one place.
                   </h2>
@@ -369,15 +411,15 @@ export default function AuthViews({
                       lineHeight: 1.6,
                     }}
                   >
-                    Sign in with your FoodPilot Identity credentials to manage orders, staff roles, sessions, and outlet operations.
+                    Sign in with your DineFlow credentials to manage staff roles, outlets, paired terminals, and security logs.
                   </p>
                 </div>
 
                 <div
                   className="p-3 rounded-3"
                   style={{
-                    background: "var(--accent-soft)",
-                    border: "1px solid color-mix(in srgb, var(--accent) 22%, transparent)",
+                    background: "rgba(255,255,255,0.08)",
+                    border: "1px solid rgba(255,255,255,0.16)",
                   }}
                 >
                   <div className="fw-semibold mb-1" style={{ fontSize: "0.84rem" }}>
@@ -389,7 +431,7 @@ export default function AuthViews({
                       color: "var(--text-sidebar-muted)",
                     }}
                   >
-                    Authentication is required to access POS billing, staff directory, and reports.
+                    Authentication is required to access outlet management, staff directory, and reports.
                   </div>
                 </div>
               </div>
@@ -399,13 +441,13 @@ export default function AuthViews({
             <div className="col-12 col-lg-6 d-flex">
               <div className="pos-surface p-4 p-md-5 w-100">
                 {screen === "login" && !mfaToken && (
-                  <form onSubmit={handleLoginSubmit}>
-                    <h1 className="h4 fw-bold mb-1">Sign in to FoodPilot</h1>
+                  <form onSubmit={handleLoginSubmit} noValidate>
+                    <h1 className="h4 fw-bold mb-1">Sign in to DineFlow</h1>
                     <p
                       className="mb-4"
                       style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}
                     >
-                      Connects to <code>POST /api/identity/auth/login</code>
+                      Enter your staff credentials to access the console.
                     </p>
 
                     {loginError && (
@@ -447,12 +489,18 @@ export default function AuthViews({
                         <input
                           type="email"
                           value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="name@foodpilot.in"
-                          className="pos-input w-100 py-2 pe-3"
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
+                          }}
+                          placeholder="owner@demo.local"
+                          className={`pos-input w-100 py-2 pe-3 ${fieldErrors.email ? "is-invalid" : ""}`}
                           style={{ paddingLeft: 38, fontSize: "0.88rem" }}
                         />
                       </div>
+                      {fieldErrors.email && (
+                        <div className="pos-field-error">{fieldErrors.email}</div>
+                      )}
                     </div>
 
                     <div className="mb-3">
@@ -480,9 +528,12 @@ export default function AuthViews({
                         <input
                           type={showPassword ? "text" : "password"}
                           value={password}
-                          onChange={(e) => setPassword(e.target.value)}
+                          onChange={(e) => {
+                            setPassword(e.target.value);
+                            if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
+                          }}
                           placeholder="Enter password"
-                          className="pos-input w-100 py-2"
+                          className={`pos-input w-100 py-2 ${fieldErrors.password ? "is-invalid" : ""}`}
                           style={{ paddingLeft: 38, paddingRight: 40, fontSize: "0.88rem" }}
                         />
                         <button
@@ -495,6 +546,9 @@ export default function AuthViews({
                           {showPassword ? <FaEyeSlash size={14} /> : <FaEye size={14} />}
                         </button>
                       </div>
+                      {fieldErrors.password && (
+                        <div className="pos-field-error">{fieldErrors.password}</div>
+                      )}
                     </div>
 
                     <div className="mb-4">
@@ -510,11 +564,15 @@ export default function AuthViews({
 
                     <button
                       type="submit"
-                      disabled={submitting}
-                      className="pos-btn-primary w-100 py-2 mb-3"
+                      disabled={submitting || loginRetryLeft > 0}
+                      className="pos-btn-primary w-100 py-2 mb-3 tabular-nums"
                       style={{ height: 44, fontSize: "0.92rem" }}
                     >
-                      {submitting ? "Signing in..." : "Sign in to Counter"}
+                      {loginRetryLeft > 0
+                        ? `Try again in ${formatCountdown(loginRetryLeft)}`
+                        : submitting
+                        ? "Signing in..."
+                        : "Sign in to Counter"}
                     </button>
 
                     <div className="d-flex justify-content-start align-items-center pt-2 border-top" style={{ borderColor: "var(--border-color)" }}>
@@ -678,12 +736,18 @@ export default function AuthViews({
                               <input
                                 type="email"
                                 value={resetEmail}
-                                onChange={(e) => setResetEmail(e.target.value)}
-                                placeholder="name@foodpilot.in"
-                                className="pos-input w-100 py-2 pe-3"
+                                onChange={(e) => {
+                                  setResetEmail(e.target.value);
+                                  if (fieldErrors.resetEmail) setFieldErrors((p) => ({ ...p, resetEmail: undefined }));
+                                }}
+                                placeholder="owner@demo.local"
+                                className={`pos-input w-100 py-2 pe-3 ${fieldErrors.resetEmail ? "is-invalid" : ""}`}
                                 style={{ paddingLeft: 38, fontSize: "0.88rem" }}
                               />
                             </div>
+                            {fieldErrors.resetEmail && (
+                              <div className="pos-field-error">{fieldErrors.resetEmail}</div>
+                            )}
                           </div>
                         ) : (
                           <>
@@ -698,12 +762,18 @@ export default function AuthViews({
                                 <input
                                   type="tel"
                                   value={resetPhone}
-                                  onChange={(e) => setResetPhone(e.target.value)}
+                                  onChange={(e) => {
+                                    setResetPhone(e.target.value);
+                                    if (fieldErrors.resetPhone) setFieldErrors((p) => ({ ...p, resetPhone: undefined }));
+                                  }}
                                   placeholder="+91 98450 23190"
-                                  className="pos-input w-100 py-2 pe-3 tabular-nums"
+                                  className={`pos-input w-100 py-2 pe-3 tabular-nums ${fieldErrors.resetPhone ? "is-invalid" : ""}`}
                                   style={{ paddingLeft: 38, fontSize: "0.88rem" }}
                                 />
                               </div>
+                              {fieldErrors.resetPhone && (
+                                <div className="pos-field-error">{fieldErrors.resetPhone}</div>
+                              )}
                             </div>
                             <div className="mb-4">
                               <label className="form-label small fw-semibold">Channel</label>
@@ -741,6 +811,26 @@ export default function AuthViews({
                           Enter the {resetChannel === "email" ? "reset token from your email" : "6-digit OTP"} and choose a new password.
                         </p>
 
+                        {resetChannel === "otp" && (
+                          <div className="pos-surface-muted p-2 px-3 mb-3 d-flex justify-content-between align-items-center tabular-nums" style={{ fontSize: "0.78rem" }}>
+                            <span>
+                              Sent to <strong>{otpSentTo || resetPhone}</strong> ·{" "}
+                              {otpExpiresLeft > 0
+                                ? `Expires in ${formatCountdown(otpExpiresLeft)}`
+                                : "Expired"}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={otpResendLeft > 0 || submitting}
+                              onClick={() => void handleRequestReset()}
+                              className="btn btn-link p-0 border-0 text-decoration-none fw-semibold tabular-nums"
+                              style={{ fontSize: "0.78rem", color: "var(--accent)" }}
+                            >
+                              {otpResendLeft > 0 ? `Resend in ${otpResendLeft}s` : "Resend OTP"}
+                            </button>
+                          </div>
+                        )}
+
                         {resetError && (
                           <div className="alert alert-danger py-2 px-3 mb-3" style={{ fontSize: "0.82rem" }}>
                             {resetError}
@@ -760,33 +850,51 @@ export default function AuthViews({
                             <input
                               type="text"
                               value={otpOrToken}
-                              onChange={(e) => setOtpOrToken(e.target.value)}
-                              className="pos-input w-100 py-2 pe-3 tabular-nums"
+                              onChange={(e) => {
+                                setOtpOrToken(e.target.value);
+                                if (fieldErrors.otpOrToken) setFieldErrors((p) => ({ ...p, otpOrToken: undefined }));
+                              }}
+                              className={`pos-input w-100 py-2 pe-3 tabular-nums ${fieldErrors.otpOrToken ? "is-invalid" : ""}`}
                               style={{ paddingLeft: 38, fontSize: "0.88rem" }}
                             />
                           </div>
+                          {fieldErrors.otpOrToken && (
+                            <div className="pos-field-error">{fieldErrors.otpOrToken}</div>
+                          )}
                         </div>
 
                         <div className="mb-3">
                           <label className="form-label small fw-semibold">New Password</label>
-                          <input
-                            type="password"
+                          <PasswordInput
                             value={newPassword}
-                            onChange={(e) => setNewPassword(e.target.value)}
-                            className="pos-input w-100 px-3 py-2"
+                            onChange={(e) => {
+                              setNewPassword(e.target.value);
+                              if (fieldErrors.newPassword) setFieldErrors((p) => ({ ...p, newPassword: undefined }));
+                            }}
+                            placeholder="Minimum 8 characters"
+                            isInvalid={Boolean(fieldErrors.newPassword)}
                             style={{ fontSize: "0.88rem" }}
                           />
+                          {fieldErrors.newPassword && (
+                            <div className="pos-field-error">{fieldErrors.newPassword}</div>
+                          )}
                         </div>
 
                         <div className="mb-4">
                           <label className="form-label small fw-semibold">Confirm Password</label>
-                          <input
-                            type="password"
+                          <PasswordInput
                             value={confirmPassword}
-                            onChange={(e) => setConfirmPassword(e.target.value)}
-                            className="pos-input w-100 px-3 py-2"
+                            onChange={(e) => {
+                              setConfirmPassword(e.target.value);
+                              if (fieldErrors.confirmPassword) setFieldErrors((p) => ({ ...p, confirmPassword: undefined }));
+                            }}
+                            placeholder="Re-enter new password"
+                            isInvalid={Boolean(fieldErrors.confirmPassword)}
                             style={{ fontSize: "0.88rem" }}
                           />
+                          {fieldErrors.confirmPassword && (
+                            <div className="pos-field-error">{fieldErrors.confirmPassword}</div>
+                          )}
                         </div>
 
                         <button
@@ -881,12 +989,15 @@ export default function AuthViews({
                         </div>
                         <div className="mb-4">
                           <label className="form-label small fw-semibold">Create Password</label>
-                          <input
-                            type="password"
+                          <PasswordInput
                             value={invitePassword}
                             onChange={(e) => setInvitePassword(e.target.value)}
-                            className="pos-input w-100 px-3 py-2"
+                            placeholder="Minimum 8 characters"
+                            isInvalid={Boolean(fieldErrors.invitePassword)}
                           />
+                          {fieldErrors.invitePassword && (
+                            <div className="pos-field-error">{fieldErrors.invitePassword}</div>
+                          )}
                         </div>
                         <button
                           type="submit"
@@ -903,7 +1014,6 @@ export default function AuthViews({
               </div>
             </div>
           </div>
-        </div>
       </main>
     </div>
   );
