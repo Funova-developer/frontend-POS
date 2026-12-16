@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  FaCheckCircle,
   FaDesktop,
   FaEnvelope,
   FaKey,
@@ -12,6 +11,8 @@ import {
   FaTrash,
 } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
+import PasswordInput from "./PasswordInput";
 import { authApi } from "../lib/api/authApi";
 import {
   formatUserRoles,
@@ -22,6 +23,16 @@ import {
   UserSession,
 } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
+import {
+  hasErrors,
+  validateEmail,
+  validateOtp,
+  validatePassword,
+  validatePhone,
+  validatePin,
+  validateRequired,
+  ValidationErrors,
+} from "../lib/validation";
 
 interface ProfileViewProps {
   onSignOut: () => void;
@@ -31,13 +42,10 @@ export default function ProfileView({
   onSignOut,
 }: ProfileViewProps) {
   const { user, isAuthenticated, logoutAll, refreshUser } = useAuth();
+  const toast = useToast();
 
   const [name, setName] = useState(user?.name || "");
   const [phone, setPhone] = useState(user?.phone || "");
-  const [statusMsg, setStatusMsg] = useState<{
-    type: "ok" | "err";
-    text: string;
-  } | null>(null);
 
   // Password & PIN
   const [currentPwd, setCurrentPwd] = useState("");
@@ -57,6 +65,24 @@ export default function ProfileView({
   const [phoneChannel, setPhoneChannel] = useState<OtpChannel>("sms");
   const [phoneOtp, setPhoneOtp] = useState("");
   const [phoneOtpSent, setPhoneOtpSent] = useState(false);
+  const [otpSentTo, setOtpSentTo] = useState<string | null>(null);
+  const [otpExpiresLeft, setOtpExpiresLeft] = useState(0);
+  const [otpResendLeft, setOtpResendLeft] = useState(0);
+
+  useEffect(() => {
+    if (otpExpiresLeft <= 0 && otpResendLeft <= 0) return;
+    const timer = setInterval(() => {
+      setOtpExpiresLeft((prev) => (prev > 0 ? prev - 1 : 0));
+      setOtpResendLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [otpExpiresLeft, otpResendLeft]);
+
+  const formatCountdown = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
 
   // 2FA
   const [twoFa, setTwoFa] = useState<TwoFactorStatus>({ enabled: Boolean(user?.mfa_enabled) });
@@ -67,10 +93,11 @@ export default function ProfileView({
 
   // Sessions
   const [sessions, setSessions] = useState<UserSession[]>([]);
+  const [formErrors, setFormErrors] = useState<ValidationErrors>({});
 
   const showFeedback = (type: "ok" | "err", text: string) => {
-    setStatusMsg({ type, text });
-    setTimeout(() => setStatusMsg(null), 3500);
+    if (type === "ok") toast.success(text);
+    else toast.error(text);
   };
 
   const loadSelfServiceData = useCallback(async () => {
@@ -108,9 +135,19 @@ export default function ProfileView({
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errs: ValidationErrors = {
+      name: validateRequired(name, "Full name", 2),
+      phone: validatePhone(phone, false),
+    };
+    setFormErrors(errs);
+    if (hasErrors(errs)) {
+      showFeedback("err", "Please fix the highlighted profile fields.");
+      return;
+    }
     try {
       await authApi.updateMe({ name: name.trim(), phone: phone.trim() || null });
       await refreshUser();
+      setFormErrors({});
       showFeedback("ok", "Profile updated via PATCH /auth/me.");
     } catch (err) {
       showFeedback("err", err instanceof ApiError ? err.message : "Update failed.");
@@ -119,8 +156,17 @@ export default function ProfileView({
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentPwd || newPwd.length < 6 || newPwd !== confirmPwd) {
-      showFeedback("err", "Check current password and matching new password.");
+    const errs: ValidationErrors = {
+      currentPwd: validatePassword(currentPwd, { required: true, minLength: 1, label: "Current password" }),
+      newPwd: validatePassword(newPwd, { required: true, minLength: 8, label: "New password" }),
+      confirmPwd: confirmPwd !== newPwd ? "Passwords do not match." : undefined,
+    };
+    if (!errs.newPwd && newPwd === currentPwd) {
+      errs.newPwd = "New password must be different from current password.";
+    }
+    setFormErrors(errs);
+    if (hasErrors(errs)) {
+      showFeedback("err", "Please fix the highlighted password fields.");
       return;
     }
     try {
@@ -131,6 +177,7 @@ export default function ProfileView({
       setCurrentPwd("");
       setNewPwd("");
       setConfirmPwd("");
+      setFormErrors({});
       showFeedback("ok", "Password changed via POST /auth/change-password.");
     } catch (err) {
       showFeedback("err", err instanceof ApiError ? err.message : "Failed to change password.");
@@ -139,8 +186,12 @@ export default function ProfileView({
 
   const handleChangePin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{4,8}$/.test(newPin)) {
-      showFeedback("err", "Till PIN must be 4–8 digits.");
+    const errs: ValidationErrors = {
+      newPin: validatePin(newPin, true),
+    };
+    setFormErrors(errs);
+    if (hasErrors(errs)) {
+      showFeedback("err", errs.newPin || "Invalid Till PIN.");
       return;
     }
     try {
@@ -150,6 +201,7 @@ export default function ProfileView({
       });
       setNewPin("");
       setPinPwd("");
+      setFormErrors({});
       showFeedback("ok", "Till PIN updated via POST /auth/pin.");
     } catch (err) {
       showFeedback("err", err instanceof ApiError ? err.message : "PIN update failed.");
@@ -158,6 +210,15 @@ export default function ProfileView({
 
   const handleRequestEmailChange = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errs: ValidationErrors = {
+      newEmail: validateEmail(newEmail, true),
+      emailPwd: validatePassword(emailPwd, { required: true, minLength: 1, label: "Password" }),
+    };
+    setFormErrors(errs);
+    if (hasErrors(errs)) {
+      showFeedback("err", "Please enter a valid email and your current password.");
+      return;
+    }
     try {
       const res = await authApi.requestEmailChange({
         new_email: newEmail.trim(),
@@ -166,6 +227,7 @@ export default function ProfileView({
       setPendingEmail(res);
       setNewEmail("");
       setEmailPwd("");
+      setFormErrors({});
       showFeedback("ok", "Email change requested.");
     } catch (err) {
       showFeedback("err", err instanceof ApiError ? err.message : "Email change failed.");
@@ -196,23 +258,43 @@ export default function ProfileView({
   };
 
   const handleStartPhoneVerify = async () => {
+    const phoneErr = validatePhone(verifyPhoneInput, true);
+    setFormErrors((p) => ({ ...p, verifyPhoneInput: phoneErr }));
+    if (phoneErr) {
+      showFeedback("err", phoneErr);
+      return;
+    }
     try {
-      await authApi.startPhoneVerification({
+      const res = await authApi.startPhoneVerification({
         phone: verifyPhoneInput.trim(),
         channel: phoneChannel,
       });
       setPhoneOtpSent(true);
-      showFeedback("ok", `OTP sent via ${phoneChannel.toUpperCase()}.`);
+      setOtpSentTo(res.sent_to || verifyPhoneInput.trim());
+      setOtpExpiresLeft(res.expires_in ?? 600);
+      setOtpResendLeft(res.resend_after_seconds ?? 30);
+      showFeedback(
+        "ok",
+        `OTP sent to ${res.sent_to || verifyPhoneInput.trim()} via ${phoneChannel.toUpperCase()}.`
+      );
     } catch (err) {
       showFeedback("err", err instanceof ApiError ? err.message : "Could not send OTP.");
     }
   };
 
   const handleConfirmPhoneOtp = async () => {
+    const otpErr = validateOtp(phoneOtp, "OTP");
+    setFormErrors((p) => ({ ...p, phoneOtp: otpErr }));
+    if (otpErr) {
+      showFeedback("err", otpErr);
+      return;
+    }
     try {
       await authApi.confirmPhoneVerification(phoneOtp.trim());
       setPhoneOtp("");
       setPhoneOtpSent(false);
+      setOtpExpiresLeft(0);
+      setOtpResendLeft(0);
       await refreshUser();
       showFeedback("ok", "Phone verified.");
     } catch (err) {
@@ -334,16 +416,6 @@ export default function ProfileView({
         </div>
       )}
 
-      {statusMsg && (
-        <div
-          className={`alert ${statusMsg.type === "ok" ? "alert-success" : "alert-danger"} py-2 px-3 mb-0 d-flex align-items-center gap-2`}
-          style={{ fontSize: "0.84rem" }}
-        >
-          <FaCheckCircle size={14} />
-          <span>{statusMsg.text}</span>
-        </div>
-      )}
-
       {/* Header Card */}
       <div className="pos-surface p-4">
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -397,25 +469,33 @@ export default function ProfileView({
       {/* Personal Info + Password + PIN */}
       <div className="row g-4">
         <div className="col-12 col-lg-4">
-          <form onSubmit={handleSaveProfile} className="pos-surface p-4 h-100 d-flex flex-column">
+          <form onSubmit={handleSaveProfile} noValidate className="pos-surface p-4 h-100 d-flex flex-column">
             <h3 className="h6 fw-bold mb-3">Personal Details</h3>
             <div className="mb-3">
               <label className="form-label small fw-semibold">Full Name</label>
               <input
                 type="text"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="pos-input w-100 px-3 py-2"
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (formErrors.name) setFormErrors((p) => ({ ...p, name: undefined }));
+                }}
+                className={`pos-input w-100 px-3 py-2 ${formErrors.name ? "is-invalid" : ""}`}
               />
+              {formErrors.name && <div className="pos-field-error">{formErrors.name}</div>}
             </div>
             <div className="mb-4">
               <label className="form-label small fw-semibold">Phone</label>
               <input
                 type="tel"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="pos-input w-100 px-3 py-2 tabular-nums"
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (formErrors.phone) setFormErrors((p) => ({ ...p, phone: undefined }));
+                }}
+                className={`pos-input w-100 px-3 py-2 tabular-nums ${formErrors.phone ? "is-invalid" : ""}`}
               />
+              {formErrors.phone && <div className="pos-field-error">{formErrors.phone}</div>}
             </div>
             <button type="submit" className="pos-btn-primary py-2 mt-auto">
               Save Profile
@@ -424,37 +504,46 @@ export default function ProfileView({
         </div>
 
         <div className="col-12 col-lg-4">
-          <form onSubmit={handleChangePassword} className="pos-surface p-4 h-100 d-flex flex-column">
+          <form onSubmit={handleChangePassword} noValidate className="pos-surface p-4 h-100 d-flex flex-column">
             <h3 className="h6 fw-bold mb-3 d-flex align-items-center gap-2">
               <FaKey size={13} style={{ color: "var(--accent)" }} />
               <span>Change Password</span>
             </h3>
             <div className="mb-2">
-              <input
-                type="password"
+              <PasswordInput
                 placeholder="Current password"
                 value={currentPwd}
-                onChange={(e) => setCurrentPwd(e.target.value)}
-                className="pos-input w-100 px-3 py-2"
+                onChange={(e) => {
+                  setCurrentPwd(e.target.value);
+                  if (formErrors.currentPwd) setFormErrors((p) => ({ ...p, currentPwd: undefined }));
+                }}
+                isInvalid={Boolean(formErrors.currentPwd)}
               />
+              {formErrors.currentPwd && <div className="pos-field-error">{formErrors.currentPwd}</div>}
             </div>
             <div className="mb-2">
-              <input
-                type="password"
-                placeholder="New password"
+              <PasswordInput
+                placeholder="New password (min 8 chars)"
                 value={newPwd}
-                onChange={(e) => setNewPwd(e.target.value)}
-                className="pos-input w-100 px-3 py-2"
+                onChange={(e) => {
+                  setNewPwd(e.target.value);
+                  if (formErrors.newPwd) setFormErrors((p) => ({ ...p, newPwd: undefined }));
+                }}
+                isInvalid={Boolean(formErrors.newPwd)}
               />
+              {formErrors.newPwd && <div className="pos-field-error">{formErrors.newPwd}</div>}
             </div>
             <div className="mb-4">
-              <input
-                type="password"
+              <PasswordInput
                 placeholder="Confirm new password"
                 value={confirmPwd}
-                onChange={(e) => setConfirmPwd(e.target.value)}
-                className="pos-input w-100 px-3 py-2"
+                onChange={(e) => {
+                  setConfirmPwd(e.target.value);
+                  if (formErrors.confirmPwd) setFormErrors((p) => ({ ...p, confirmPwd: undefined }));
+                }}
+                isInvalid={Boolean(formErrors.confirmPwd)}
               />
+              {formErrors.confirmPwd && <div className="pos-field-error">{formErrors.confirmPwd}</div>}
             </div>
             <button type="submit" className="pos-btn-primary py-2 mt-auto">
               Update Password
@@ -463,27 +552,29 @@ export default function ProfileView({
         </div>
 
         <div className="col-12 col-lg-4">
-          <form onSubmit={handleChangePin} className="pos-surface p-4 h-100 d-flex flex-column">
+          <form onSubmit={handleChangePin} noValidate className="pos-surface p-4 h-100 d-flex flex-column">
             <h3 className="h6 fw-bold mb-3">Change Till PIN</h3>
             <div className="mb-3">
               <label className="form-label small fw-semibold">New PIN (4–8 digits)</label>
-              <input
-                type="password"
+              <PasswordInput
                 maxLength={8}
                 value={newPin}
-                onChange={(e) => setNewPin(e.target.value)}
+                onChange={(e) => {
+                  setNewPin(e.target.value);
+                  if (formErrors.newPin) setFormErrors((p) => ({ ...p, newPin: undefined }));
+                }}
                 placeholder="••••"
-                className="pos-input w-100 px-3 py-2 tabular-nums"
+                isInvalid={Boolean(formErrors.newPin)}
+                className="tabular-nums"
               />
+              {formErrors.newPin && <div className="pos-field-error">{formErrors.newPin}</div>}
             </div>
             <div className="mb-4">
               <label className="form-label small fw-semibold">Account Password</label>
-              <input
-                type="password"
+              <PasswordInput
                 value={pinPwd}
                 onChange={(e) => setPinPwd(e.target.value)}
                 placeholder="Required for password login"
-                className="pos-input w-100 px-3 py-2"
               />
             </div>
             <button type="submit" className="pos-btn-primary py-2 mt-auto">
@@ -515,12 +606,10 @@ export default function ProfileView({
 
             <div className="row g-2 mb-3">
               <div className="col-6">
-                <input
-                  type="password"
+                <PasswordInput
                   placeholder="Current password"
                   value={twoFaPwd}
                   onChange={(e) => setTwoFaPwd(e.target.value)}
-                  className="pos-input w-100 px-3 py-2"
                 />
               </div>
               <div className="col-6">
@@ -625,12 +714,10 @@ export default function ProfileView({
                     />
                   </div>
                   <div className="col-sm-4">
-                    <input
-                      type="password"
+                    <PasswordInput
                       placeholder="Password"
                       value={emailPwd}
                       onChange={(e) => setEmailPwd(e.target.value)}
-                      className="pos-input w-100 px-3 py-2"
                     />
                   </div>
                   <div className="col-sm-3">
@@ -669,8 +756,18 @@ export default function ProfileView({
                   </select>
                 </div>
                 <div className="col-sm-4 d-flex gap-1">
-                  <button type="button" onClick={handleStartPhoneVerify} className="pos-btn-primary flex-grow-1 py-2" style={{ fontSize: "0.8rem" }}>
-                    Send OTP
+                  <button
+                    type="button"
+                    disabled={otpResendLeft > 0}
+                    onClick={handleStartPhoneVerify}
+                    className="pos-btn-primary flex-grow-1 py-2 tabular-nums"
+                    style={{ fontSize: "0.8rem" }}
+                  >
+                    {otpResendLeft > 0
+                      ? `Resend in ${otpResendLeft}s`
+                      : phoneOtpSent
+                      ? "Resend OTP"
+                      : "Send OTP"}
                   </button>
                   <button type="button" onClick={handleRemovePhone} className="pos-btn-icon px-2" title="Remove phone">
                     <FaTrash size={11} />
@@ -678,17 +775,30 @@ export default function ProfileView({
                 </div>
               </div>
               {phoneOtpSent && (
-                <div className="d-flex gap-2 mt-2">
-                  <input
-                    type="text"
-                    placeholder="6-digit OTP"
-                    value={phoneOtp}
-                    onChange={(e) => setPhoneOtp(e.target.value)}
-                    className="pos-input flex-grow-1 px-3 py-1 tabular-nums"
-                  />
-                  <button type="button" onClick={handleConfirmPhoneOtp} className="pos-btn-primary px-3 py-1" style={{ fontSize: "0.8rem" }}>
-                    Verify OTP
-                  </button>
+                <div className="mt-2">
+                  <div className="d-flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="6-digit OTP"
+                      value={phoneOtp}
+                      onChange={(e) => setPhoneOtp(e.target.value)}
+                      className="pos-input flex-grow-1 px-3 py-1 tabular-nums"
+                    />
+                    <button type="button" onClick={handleConfirmPhoneOtp} className="pos-btn-primary px-3 py-1" style={{ fontSize: "0.8rem" }}>
+                      Verify OTP
+                    </button>
+                  </div>
+                  <div
+                    className="d-flex justify-content-between align-items-center mt-1 tabular-nums"
+                    style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}
+                  >
+                    <span>Sent to {otpSentTo}</span>
+                    <span>
+                      {otpExpiresLeft > 0
+                        ? `Expires in ${formatCountdown(otpExpiresLeft)}`
+                        : "OTP expired — please resend"}
+                    </span>
+                  </div>
                 </div>
               )}
             </div>

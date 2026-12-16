@@ -2,6 +2,8 @@
 
 import {
   FaBuilding,
+  FaChevronLeft,
+  FaChevronRight,
   FaCog,
   FaDesktop,
   FaShieldAlt,
@@ -13,8 +15,8 @@ import {
   FaUsers,
   FaUtensils,
 } from "react-icons/fa";
+import { usePreferences } from "../context/PreferencesContext";
 import { NavPageId } from "../data/navData";
-import { API_BASE_URL } from "../lib/apiClient";
 
 interface SidebarProps {
   activePage: NavPageId;
@@ -39,6 +41,9 @@ export default function Sidebar({
   onCloseMobile,
   isPlatformRealm = false,
 }: SidebarProps) {
+  const { prefs, toggleSidebar } = usePreferences();
+  const collapsed = prefs.sidebarCollapsed;
+
   const navItems: NavItem[] = [
     {
       id: "dashboard",
@@ -102,37 +107,63 @@ export default function Sidebar({
     onCloseMobile();
   };
 
-  const renderSidebarContent = () => (
+  const renderSidebarContent = (isCollapsed: boolean) => (
     <div className="d-flex flex-column h-100 p-3">
-      {/* Brand */}
-      <div className="d-flex align-items-center justify-content-between mb-4 px-1">
-        <div className="d-flex align-items-center gap-2">
+      {/* Brand + Collapse Toggle */}
+      <div
+        className={`d-flex align-items-center ${isCollapsed ? "justify-content-center" : "justify-content-between"
+          } mb-4`}
+      >
+        <div className="d-flex align-items-center gap-2 overflow-hidden">
           <div
-            className="d-flex align-items-center justify-content-center rounded-3"
+            className="d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
             style={{
               width: 34,
               height: 34,
-              background: "var(--btn-primary-bg)",
-              color: "var(--btn-primary-text)",
+              background: "#f5a623",
+              color: "#11221b",
             }}
           >
             <FaUtensils size={15} />
           </div>
-          <div>
-            <div className="fw-bold lh-1" style={{ fontSize: "1rem" }}>
-              FoodPilot
+          {!isCollapsed && (
+            <div className="text-nowrap">
+              <div className="fw-bold lh-1" style={{ fontSize: "1rem" }}>
+                DineFlow
+              </div>
+              <div
+                className="mt-1"
+                style={{
+                  fontSize: "0.68rem",
+                  color: "var(--text-sidebar-muted)",
+                }}
+              >
+                Captain &amp; Identity
+              </div>
             </div>
-            <div
-              className="mt-1"
-              style={{
-                fontSize: "0.68rem",
-                color: "var(--text-sidebar-muted)",
-              }}
-            >
-              Identity &amp; POS Console
-            </div>
-          </div>
+          )}
         </div>
+
+        {/* Desktop Collapse Button */}
+        {!isCollapsed && (
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            className="btn btn-sm d-none d-lg-flex align-items-center justify-content-center rounded-2 border-0 p-1"
+            style={{
+              color: "var(--text-sidebar-muted)",
+              background: "rgba(255,255,255,0.08)",
+              width: 26,
+              height: 26,
+            }}
+            title="Collapse sidebar"
+            aria-label="Collapse sidebar"
+          >
+            <FaChevronLeft size={11} />
+          </button>
+        )}
+
+        {/* Mobile Close Button */}
         <button
           type="button"
           className="btn btn-sm d-lg-none border-0 p-1"
@@ -144,17 +175,37 @@ export default function Sidebar({
         </button>
       </div>
 
+      {isCollapsed && (
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          className="btn btn-sm d-none d-lg-flex align-items-center justify-content-center rounded-2 border-0 mb-3 mx-auto"
+          style={{
+            color: "var(--text-sidebar-muted)",
+            background: "rgba(255,255,255,0.08)",
+            width: 34,
+            height: 30,
+          }}
+          title="Expand sidebar"
+          aria-label="Expand sidebar"
+        >
+          <FaChevronRight size={11} />
+        </button>
+      )}
+
       {/* Main Nav */}
-      <div
-        className="text-uppercase fw-semibold px-2 mb-2"
-        style={{
-          fontSize: "0.68rem",
-          letterSpacing: "0.06em",
-          color: "var(--text-sidebar-muted)",
-        }}
-      >
-        Workspace
-      </div>
+      {!isCollapsed && (
+        <div
+          className="text-uppercase fw-semibold px-2 mb-2"
+          style={{
+            fontSize: "0.68rem",
+            letterSpacing: "0.06em",
+            color: "var(--text-sidebar-muted)",
+          }}
+        >
+          Workspace
+        </div>
+      )}
       <nav className="d-flex flex-column gap-1 mb-4">
         {navItems
           .filter((item) => item.group === "main")
@@ -162,74 +213,78 @@ export default function Sidebar({
             <button
               key={item.id}
               type="button"
-              className={`pos-nav-btn ${activePage === item.id ? "active" : ""}`}
+              title={isCollapsed ? item.label : undefined}
+              className={`pos-nav-btn ${activePage === item.id ? "active" : ""} ${isCollapsed ? "justify-content-center px-2" : ""
+                }`}
               onClick={() => handleSelect(item.id)}
             >
               <span className="d-flex align-items-center gap-2">
                 {item.icon}
-                <span>{item.label}</span>
+                {!isCollapsed && <span>{item.label}</span>}
               </span>
             </button>
           ))}
       </nav>
 
       {/* Governance & Account Nav */}
-      <div
-        className="text-uppercase fw-semibold px-2 mb-2"
-        style={{
-          fontSize: "0.68rem",
-          letterSpacing: "0.06em",
-          color: "var(--text-sidebar-muted)",
-        }}
-      >
-        Governance
-      </div>
+      {!isCollapsed && (
+        <div
+          className="text-uppercase fw-semibold px-2 mb-2"
+          style={{
+            fontSize: "0.68rem",
+            letterSpacing: "0.06em",
+            color: "var(--text-sidebar-muted)",
+          }}
+        >
+          Governance
+        </div>
+      )}
       <nav className="d-flex flex-column gap-1 mb-auto">
         {navItems
-          .filter((item) => item.group === "manage" && (!item.platformOnly || isPlatformRealm))
+          .filter(
+            (item) =>
+              item.group === "manage" && (!item.platformOnly || isPlatformRealm)
+          )
           .map((item) => (
             <button
               key={item.id}
               type="button"
-              className={`pos-nav-btn ${activePage === item.id ? "active" : ""}`}
+              title={isCollapsed ? item.label : undefined}
+              className={`pos-nav-btn ${activePage === item.id ? "active" : ""} ${isCollapsed ? "justify-content-center px-2" : ""
+                }`}
               onClick={() => handleSelect(item.id)}
             >
               <span className="d-flex align-items-center gap-2">
                 {item.icon}
-                <span>{item.label}</span>
+                {!isCollapsed && <span>{item.label}</span>}
               </span>
             </button>
           ))}
       </nav>
 
-      {/* Live API Gateway Card */}
-      <div
-        className="p-3 rounded-3 mt-3"
-        style={{
-          background: "var(--accent-soft)",
-          border: "1px solid color-mix(in srgb, var(--accent) 20%, transparent)",
-        }}
-      >
-        <div className="d-flex align-items-center gap-2 mb-1">
-          <span
-            className="rounded-circle d-inline-block"
-            style={{ width: 8, height: 8, background: "#22c55e" }}
-          />
-          <span className="fw-semibold" style={{ fontSize: "0.8rem" }}>
-            Gateway Connected
-          </span>
-        </div>
+      {/* Live Status Card */}
+      {!isCollapsed && (
         <div
-          className="text-truncate"
+          className="p-3 rounded-3 mt-3"
           style={{
-            fontSize: "0.71rem",
-            color: "var(--text-sidebar-muted)",
+            background: "rgba(255, 255, 255, 0.08)",
+            border: "1px solid rgba(255, 255, 255, 0.14)",
           }}
-          title={API_BASE_URL}
         >
-          {API_BASE_URL}
+          <div className="d-flex align-items-center gap-2 mb-1">
+            <span
+              className="rounded-circle d-inline-block"
+              style={{ width: 8, height: 8, background: "#4ade80" }}
+            />
+            <span className="fw-semibold" style={{ fontSize: "0.8rem" }}>
+              Service Connected
+            </span>
+          </div>
+          <div style={{ fontSize: "0.71rem", color: "var(--text-sidebar-muted)" }}>
+            Outlet-Managed Session
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 
@@ -237,10 +292,10 @@ export default function Sidebar({
     <>
       <aside
         className="pos-sidebar d-none d-lg-block flex-shrink-0"
-        style={{ width: 236, minHeight: "100vh" }}
+        style={{ width: collapsed ? 72 : 232, minHeight: "100vh" }}
       >
         <div className="sticky-top" style={{ height: "100vh" }}>
-          {renderSidebarContent()}
+          {renderSidebarContent(collapsed)}
         </div>
       </aside>
 
@@ -258,7 +313,7 @@ export default function Sidebar({
             className="pos-sidebar position-relative h-100"
             style={{ width: 256, zIndex: 1051 }}
           >
-            {renderSidebarContent()}
+            {renderSidebarContent(false)}
           </aside>
         </div>
       )}

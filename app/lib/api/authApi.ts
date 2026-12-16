@@ -120,7 +120,12 @@ export const authApi = {
   },
 
   requestOtp(payload: { phone: string; channel: OtpChannel }) {
-    return apiRequest<{ message?: string }>("/auth/otp/request", {
+    return apiRequest<{
+      message?: string;
+      sent_to?: string;
+      expires_in?: number;
+      resend_after_seconds?: number;
+    }>("/auth/otp/request", {
       method: "POST",
       body: payload,
       skipAuth: true,
@@ -139,7 +144,12 @@ export const authApi = {
   },
 
   startPhoneVerification(payload: { phone: string; channel: OtpChannel }) {
-    return apiRequest<{ message?: string }>("/auth/phone/start", {
+    return apiRequest<{
+      message?: string;
+      sent_to?: string;
+      expires_in?: number;
+      resend_after_seconds?: number;
+    }>("/auth/phone/start", {
       method: "POST",
       body: payload,
     });

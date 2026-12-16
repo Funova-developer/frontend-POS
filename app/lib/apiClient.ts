@@ -181,8 +181,21 @@ export async function apiRequest<T>(
       code?: string;
       details?: unknown;
     };
+    const detailMsgs = Array.isArray(errObj.details)
+      ? errObj.details
+          .map((d) =>
+            d && typeof d === "object" && "message" in d
+              ? String((d as { message?: unknown }).message ?? "")
+              : ""
+          )
+          .filter(Boolean)
+      : [];
+    const baseMsg =
+      errObj.message || errObj.error || `Request failed (${res.status})`;
+    const fullMsg =
+      detailMsgs.length > 0 ? `${baseMsg}: ${detailMsgs.join(", ")}` : baseMsg;
     throw new ApiError(
-      errObj.message || errObj.error || `Request failed (${res.status})`,
+      fullMsg,
       res.status,
       errObj.code,
       errObj.details ?? payload

@@ -3,26 +3,32 @@
 import { useCallback, useEffect, useState } from "react";
 import { FaDownload, FaPlus, FaUserShield } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 import { platformUsersApi } from "../lib/api/platformUsersApi";
 import { ExportFormat, IdentityUser, UserStatus } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
+import { hasErrors, validateEmail, validatePhone, validateRequired, ValidationErrors } from "../lib/validation";
 
 export default function PlatformUsersView({ searchQuery }: { searchQuery: string }) {
   const { isAuthenticated } = useAuth();
+  const toast = useToast();
   const [users, setUsers] = useState<IdentityUser[]>([]);
   const [statusFilter, setStatusFilter] = useState<UserStatus | "all">("all");
   const [loading, setLoading] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newPhone, setNewPhone] = useState("");
+  const [formErrors, setFormErrors] = useState<ValidationErrors>({});
 
-  const notify = (type: "ok" | "err", text: string) => {
-    setFeedback({ type, text });
-    setTimeout(() => setFeedback(null), 3500);
-  };
+  const notify = useCallback(
+    (type: "ok" | "err", text: string) => {
+      if (type === "ok") toast.success(text);
+      else toast.error(text);
+    },
+    [toast]
+  );
 
   const loadPlatformUsers = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -44,7 +50,7 @@ export default function PlatformUsersView({ searchQuery }: { searchQuery: string
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, searchQuery, statusFilter]);
+  }, [isAuthenticated, searchQuery, statusFilter, notify]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -55,6 +61,16 @@ export default function PlatformUsersView({ searchQuery }: { searchQuery: string
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errs: ValidationErrors = {
+      newName: validateRequired(newName, "Full name", 2),
+      newEmail: validateEmail(newEmail, true),
+      newPhone: validatePhone(newPhone, false),
+    };
+    setFormErrors(errs);
+    if (hasErrors(errs)) {
+      notify("err", "Please fix the highlighted fields.");
+      return;
+    }
     try {
       await platformUsersApi.createUser({
         name: newName.trim(),
@@ -65,6 +81,7 @@ export default function PlatformUsersView({ searchQuery }: { searchQuery: string
       setNewName("");
       setNewEmail("");
       setNewPhone("");
+      setFormErrors({});
       notify("ok", "Platform user created.");
       await loadPlatformUsers();
     } catch (err) {
@@ -86,15 +103,6 @@ export default function PlatformUsersView({ searchQuery }: { searchQuery: string
 
   return (
     <div className="d-flex flex-column gap-3">
-      {feedback && (
-        <div
-          className={`alert ${feedback.type === "ok" ? "alert-success" : "alert-danger"} py-2 px-3 mb-0`}
-          style={{ fontSize: "0.84rem" }}
-        >
-          {feedback.text}
-        </div>
-      )}
-
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div className="d-flex flex-wrap gap-2">
           {(["all", "active", "disabled", "archived"] as const).map((s) => (
@@ -229,32 +237,48 @@ export default function PlatformUsersView({ searchQuery }: { searchQuery: string
           className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
           style={{ background: "rgba(0,0,0,0.55)", zIndex: 1070 }}
         >
-          <form onSubmit={handleCreate} className="pos-surface p-4 w-100" style={{ maxWidth: 420 }}>
+          <form onSubmit={handleCreate} noValidate className="pos-surface p-4 w-100" style={{ maxWidth: 420 }}>
             <h3 className="h5 fw-bold mb-3">Create Platform User</h3>
             <div className="d-flex flex-column gap-3">
-              <input
-                type="text"
-                required
-                placeholder="Full name *"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                className="pos-input px-3 py-2"
-              />
-              <input
-                type="email"
-                required
-                placeholder="Email *"
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                className="pos-input px-3 py-2"
-              />
-              <input
-                type="tel"
-                placeholder="Phone (optional)"
-                value={newPhone}
-                onChange={(e) => setNewPhone(e.target.value)}
-                className="pos-input px-3 py-2"
-              />
+              <div>
+                <input
+                  type="text"
+                  placeholder="Full name *"
+                  value={newName}
+                  onChange={(e) => {
+                    setNewName(e.target.value);
+                    if (formErrors.newName) setFormErrors((p) => ({ ...p, newName: undefined }));
+                  }}
+                  className={`pos-input w-100 px-3 py-2 ${formErrors.newName ? "is-invalid" : ""}`}
+                />
+                {formErrors.newName && <div className="pos-field-error">{formErrors.newName}</div>}
+              </div>
+              <div>
+                <input
+                  type="email"
+                  placeholder="Email *"
+                  value={newEmail}
+                  onChange={(e) => {
+                    setNewEmail(e.target.value);
+                    if (formErrors.newEmail) setFormErrors((p) => ({ ...p, newEmail: undefined }));
+                  }}
+                  className={`pos-input w-100 px-3 py-2 ${formErrors.newEmail ? "is-invalid" : ""}`}
+                />
+                {formErrors.newEmail && <div className="pos-field-error">{formErrors.newEmail}</div>}
+              </div>
+              <div>
+                <input
+                  type="tel"
+                  placeholder="Phone (optional)"
+                  value={newPhone}
+                  onChange={(e) => {
+                    setNewPhone(e.target.value);
+                    if (formErrors.newPhone) setFormErrors((p) => ({ ...p, newPhone: undefined }));
+                  }}
+                  className={`pos-input w-100 px-3 py-2 ${formErrors.newPhone ? "is-invalid" : ""}`}
+                />
+                {formErrors.newPhone && <div className="pos-field-error">{formErrors.newPhone}</div>}
+              </div>
             </div>
             <div className="d-flex gap-2 mt-4">
               <button type="button" onClick={() => setShowCreate(false)} className="pos-btn-icon flex-grow-1 py-2">

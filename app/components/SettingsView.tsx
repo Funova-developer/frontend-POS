@@ -1,144 +1,272 @@
 "use client";
 
-import { FaCheck, FaExternalLinkAlt, FaMoon, FaSun } from "react-icons/fa";
-import { useTheme } from "../context/ThemeContext";
-import { QUICK_PRESETS, THEME_PALETTES } from "../data/themes";
+import {
+  FaCheck,
+  FaExternalLinkAlt,
+  FaMoon,
+  FaRedo,
+  FaServer,
+  FaSlidersH,
+  FaSun,
+} from "react-icons/fa";
+import {
+  AccentStyle,
+  DensityMode,
+  RadiusStyle,
+  usePreferences,
+} from "../context/PreferencesContext";
+import { useToast } from "../context/ToastContext";
+import { NavPageId } from "../data/navData";
 import { API_BASE_URL } from "../lib/apiClient";
 
 export default function SettingsView() {
-  const { mode, palette, setMode, setPalette, applyPreset } = useTheme();
+  const { prefs, updatePrefs, resetPrefs } = usePreferences();
+  const toast = useToast();
+
+  const handleReset = () => {
+    resetPrefs();
+    toast.success("Preferences restored to defaults.");
+  };
 
   return (
-    <div className="row g-4">
-      <div className="col-12 col-xl-8">
-        <div className="pos-surface p-4">
-          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-            <div>
-              <h2 className="h6 fw-bold mb-1">60-30-10 Theme Experiment Studio</h2>
-              <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-                Preview all reference themes and light/dark combinations live
-              </div>
-            </div>
-            <div className="d-flex gap-2">
-              <button
-                type="button"
-                onClick={() => setMode("light")}
-                className={`pos-pill d-flex align-items-center gap-1 ${
-                  mode === "light" ? "active" : ""
-                }`}
-              >
-                <FaSun size={12} />
-                <span>Light</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("dark")}
-                className={`pos-pill d-flex align-items-center gap-1 ${
-                  mode === "dark" ? "active" : ""
-                }`}
-              >
-                <FaMoon size={12} />
-                <span>Dark</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="row row-cols-1 row-cols-md-2 g-3 mb-4">
-            {THEME_PALETTES.map((option) => {
-              const s = mode === "light" ? option.lightSwatches : option.darkSwatches;
-              const selected = palette === option.id;
-              return (
-                <div key={option.id} className="col">
-                  <button
-                    type="button"
-                    onClick={() => setPalette(option.id)}
-                    className="w-100 text-start p-3 rounded-3 theme-transition"
-                    style={{
-                      background: selected ? "var(--accent-soft)" : "var(--bg-surface-muted)",
-                      border: selected
-                        ? "1px solid var(--accent)"
-                        : "1px solid var(--border-color)",
-                      color: "var(--text-primary)",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <div className="d-flex align-items-center justify-content-between mb-2">
-                      <span className="fw-bold" style={{ fontSize: "0.88rem" }}>
-                        {option.label} · {mode === "light" ? option.lightName : option.darkName}
-                      </span>
-                      {selected && <FaCheck size={12} style={{ color: "var(--accent)" }} />}
-                    </div>
-                    <div
-                      className="mb-2"
-                      style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}
-                    >
-                      {option.description} · Font: {option.fontLabel}
-                    </div>
-                    <div className="d-flex gap-2">
-                      {[s.bg, s.surface, s.accent, s.text].map((hex, i) => (
-                        <span
-                          key={i}
-                          className="rounded-2 border"
-                          style={{
-                            width: 24,
-                            height: 16,
-                            background: hex,
-                            borderColor: "var(--border-color)",
-                          }}
-                          title={hex}
-                        />
-                      ))}
-                    </div>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-
-          <div
-            className="fw-semibold mb-2"
-            style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}
-          >
-            8 Reference Presets (1-Click Switch)
-          </div>
-          <div className="d-flex flex-wrap gap-2">
-            {QUICK_PRESETS.map((preset) => {
-              const active = mode === preset.mode && palette === preset.palette;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => applyPreset(preset.mode, preset.palette)}
-                  className={`pos-pill ${active ? "active" : ""}`}
-                >
-                  {preset.name} · {preset.tag}
-                </button>
-              );
-            })}
-          </div>
+    <div className="d-flex flex-column gap-4">
+      <div className="d-flex flex-wrap align-items-end justify-content-between gap-2">
+        <div>
+          <div className="df-eyebrow mb-1">Workspace Preferences</div>
+          <h2 className="h5 fw-bold mb-0">Application Settings</h2>
         </div>
+        <button
+          type="button"
+          onClick={handleReset}
+          className="pos-btn-icon px-3 py-2 d-inline-flex align-items-center gap-2"
+          style={{ fontSize: "0.82rem" }}
+        >
+          <FaRedo size={11} />
+          <span>Reset Defaults</span>
+        </button>
       </div>
 
-      <div className="col-12 col-xl-4">
-        <div className="pos-surface p-4">
-          <h2 className="h6 fw-bold mb-3">Backend API Connection</h2>
-          <div className="d-flex flex-column gap-3" style={{ fontSize: "0.84rem" }}>
-            <div>
+      <div className="row g-4">
+        {/* Appearance & Layout Options */}
+        <div className="col-12 col-lg-7">
+          <div className="pos-surface p-4 h-100">
+            <h3 className="h6 fw-bold mb-3 d-flex align-items-center gap-2">
+              <FaSlidersH size={14} style={{ color: "var(--accent)" }} />
+              <span>Display &amp; Layout Controls</span>
+            </h3>
+
+            <div className="d-flex flex-column gap-4">
+              {/* Light / Dark Mode */}
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                  <div className="fw-semibold" style={{ fontSize: "0.88rem" }}>
+                    Color Mode
+                  </div>
+                  <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
+                    Switch between Light Forest Cream and Dark Forest Night
+                  </div>
+                </div>
+                <div className="df-seg-group">
+                  <button
+                    type="button"
+                    onClick={() => updatePrefs({ mode: "light" })}
+                    className={`df-seg-btn d-inline-flex align-items-center gap-1 ${
+                      prefs.mode === "light" ? "active" : ""
+                    }`}
+                  >
+                    <FaSun size={11} /> Light
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updatePrefs({ mode: "dark" })}
+                    className={`df-seg-btn d-inline-flex align-items-center gap-1 ${
+                      prefs.mode === "dark" ? "active" : ""
+                    }`}
+                  >
+                    <FaMoon size={11} /> Dark
+                  </button>
+                </div>
+              </div>
+
+              {/* Sidebar State */}
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                  <div className="fw-semibold" style={{ fontSize: "0.88rem" }}>
+                    Sidebar Navigation
+                  </div>
+                  <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
+                    Expand full labels or collapse into compact icon rail
+                  </div>
+                </div>
+                <div className="df-seg-group">
+                  <button
+                    type="button"
+                    onClick={() => updatePrefs({ sidebarCollapsed: false })}
+                    className={`df-seg-btn ${!prefs.sidebarCollapsed ? "active" : ""}`}
+                  >
+                    Expanded
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updatePrefs({ sidebarCollapsed: true })}
+                    className={`df-seg-btn ${prefs.sidebarCollapsed ? "active" : ""}`}
+                  >
+                    Collapsed
+                  </button>
+                </div>
+              </div>
+
+              {/* Table Density */}
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                  <div className="fw-semibold" style={{ fontSize: "0.88rem" }}>
+                    Table &amp; List Density
+                  </div>
+                  <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
+                    Adjust vertical row spacing across Staff, Invites, and Audit tables
+                  </div>
+                </div>
+                <div className="df-seg-group">
+                  {(["comfortable", "compact"] as DensityMode[]).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => updatePrefs({ density: d })}
+                      className={`df-seg-btn text-capitalize ${
+                        prefs.density === d ? "active" : ""
+                      }`}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Primary Button Highlight */}
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                  <div className="fw-semibold" style={{ fontSize: "0.88rem" }}>
+                    Primary Button Highlight
+                  </div>
+                  <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
+                    Choose Amber Gold (default) or Emerald Green for primary actions
+                  </div>
+                </div>
+                <div className="df-seg-group">
+                  {(
+                    [
+                      { id: "amber", label: "Amber Gold" },
+                      { id: "emerald", label: "Emerald" },
+                    ] as { id: AccentStyle; label: string }[]
+                  ).map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => updatePrefs({ accentStyle: a.id })}
+                      className={`df-seg-btn ${
+                        prefs.accentStyle === a.id ? "active" : ""
+                      }`}
+                    >
+                      {a.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Corner Radius */}
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                  <div className="fw-semibold" style={{ fontSize: "0.88rem" }}>
+                    Surface Corner Style
+                  </div>
+                  <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
+                    Crisp (12px) or Soft Rounded (18px) cards and modals
+                  </div>
+                </div>
+                <div className="df-seg-group">
+                  {(["crisp", "rounded"] as RadiusStyle[]).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => updatePrefs({ radiusStyle: r })}
+                      className={`df-seg-btn text-capitalize ${
+                        prefs.radiusStyle === r ? "active" : ""
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Workspace Defaults & Backend Info */}
+        <div className="col-12 col-lg-5 d-flex flex-column gap-4">
+          <div className="pos-surface p-4">
+            <h3 className="h6 fw-bold mb-3 d-flex align-items-center gap-2">
+              <FaCheck size={13} style={{ color: "var(--accent)" }} />
+              <span>Workspace Defaults</span>
+            </h3>
+            <div className="d-flex flex-column gap-3">
+              <div>
+                <label className="form-label small fw-semibold">
+                  Default Landing Page
+                </label>
+                <select
+                  value={prefs.defaultPage}
+                  onChange={(e) => {
+                    updatePrefs({ defaultPage: e.target.value as NavPageId });
+                    toast.success("Default landing page updated.");
+                  }}
+                  className="pos-input w-100 px-3 py-2"
+                  style={{ fontSize: "0.85rem" }}
+                >
+                  <option value="dashboard">Dashboard</option>
+                  <option value="users">Staff Users</option>
+                  <option value="invites">Invites</option>
+                  <option value="organization">Organization</option>
+                  <option value="devices">POS Devices</option>
+                  <option value="security">Security &amp; Audit</option>
+                </select>
+              </div>
+              <div>
+                <label className="form-label small fw-semibold">
+                  Default Terminal Device Name
+                </label>
+                <input
+                  type="text"
+                  value={prefs.defaultDeviceName}
+                  onChange={(e) =>
+                    updatePrefs({ defaultDeviceName: e.target.value })
+                  }
+                  className="pos-input w-100 px-3 py-2"
+                  style={{ fontSize: "0.85rem" }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="pos-surface p-4">
+            <h3 className="h6 fw-bold mb-3 d-flex align-items-center gap-2">
+              <FaServer size={14} style={{ color: "var(--accent)" }} />
+              <span>Backend API Connection</span>
+            </h3>
+            <div className="pos-surface-muted p-3 mb-3" style={{ fontSize: "0.82rem" }}>
               <div className="fw-semibold mb-1">Identity Gateway Base URL</div>
-              <code className="d-block pos-surface-muted p-2 text-break">{API_BASE_URL}</code>
+              <code className="d-block text-break">{API_BASE_URL}</code>
             </div>
-            <div>
-              <div className="fw-semibold mb-1">Swagger Documentation</div>
-              <a
-                href="http://localhost:4000/docs"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="pos-btn-icon d-inline-flex align-items-center gap-2 px-3 py-2 text-decoration-none"
-              >
-                <span>Open Swagger UI</span>
-                <FaExternalLinkAlt size={11} />
-              </a>
-            </div>
+            <a
+              href="http://localhost:4000/docs"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="pos-btn-primary d-inline-flex align-items-center gap-2 px-3 py-2 text-decoration-none"
+              style={{ fontSize: "0.8rem" }}
+            >
+              <span>Open Swagger UI</span>
+              <FaExternalLinkAlt size={11} />
+            </a>
           </div>
         </div>
       </div>
