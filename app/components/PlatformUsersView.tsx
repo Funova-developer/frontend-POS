@@ -7,6 +7,7 @@ import { useToast } from "../context/ToastContext";
 import { platformUsersApi } from "../lib/api/platformUsersApi";
 import { ExportFormat, IdentityUser, UserStatus } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
+import PageHeader from "./PageHeader";
 import { hasErrors, validateEmail, validatePhone, validateRequired, ValidationErrors } from "../lib/validation";
 
 export default function PlatformUsersView({ searchQuery }: { searchQuery: string }) {
@@ -103,6 +104,13 @@ export default function PlatformUsersView({ searchQuery }: { searchQuery: string
 
   return (
     <div className="d-flex flex-column gap-3">
+      <PageHeader
+        badge="Platform Console"
+        title="Platform Admin Users"
+        subtitle="Manage Funova platform team accounts, status, and administrative access."
+        icon={<FaUserShield size={11} />}
+      />
+
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div className="d-flex flex-wrap gap-2">
           {(["all", "active", "disabled", "archived"] as const).map((s) => (

@@ -1,30 +1,78 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import AuthViews from "./components/AuthViews";
 import DashboardView from "./components/DashboardView";
 import DevicesView from "./components/DevicesView";
+import ForcedPasswordChangeGate from "./components/ForcedPasswordChangeGate";
+import ForcedTwoStepSetupGate from "./components/ForcedTwoStepSetupGate";
 import Header from "./components/Header";
 import InvitesView from "./components/InvitesView";
 import OrganizationView from "./components/OrganizationView";
 import PlatformUsersView from "./components/PlatformUsersView";
+import PosCounterView from "./components/pos/PosCounterView";
 import ProfileView from "./components/ProfileView";
 import SecurityAndAuditView from "./components/SecurityAndAuditView";
 import SettingsView from "./components/SettingsView";
 import Sidebar from "./components/Sidebar";
 import UsersView from "./components/UsersView";
+import PermissionGuard from "./components/ui/PermissionGuard";
 import { useAuth } from "./context/AuthContext";
 import { NavPageId } from "./data/navData";
-import { formatUserRoles } from "./lib/api/types";
+import { getUserRoleLabel } from "./lib/api/types";
+import { deviceAuthApi } from "./lib/api/deviceAuthApi";
+import { terminalStorage } from "./lib/terminalCrypto";
 
 export default function Home() {
   const { user, isAuthenticated, isLoading, logout } = useAuth();
   const [authScreen, setAuthScreen] = useState<
-    "login" | "forgot-password" | "accept-invite"
+    "login" | "forgot-password" | "accept-invite" | "terminal-pin"
   >("login");
+  const [terminalLocked, setTerminalLocked] = useState(false);
   const [activePage, setActivePage] = useState<NavPageId>("dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+
+  // Terminal heartbeat every 60s when paired & online
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const term = terminalStorage.get();
+    if (!term?.terminal_token) return;
+    const timer = setInterval(() => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      const latest = terminalStorage.get();
+      if (latest?.terminal_token) {
+        void deviceAuthApi.sendHeartbeat(latest.terminal_token, "1.0.0").catch(() => {});
+      }
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [isAuthenticated]);
+
+  // Idle lock for paired terminal sessions
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const term = terminalStorage.get();
+    if (!term?.device_id) return;
+    const idleMinutes = term.policy?.idle_lock_minutes ?? 5;
+    if (idleMinutes <= 0) return;
+
+    let timeoutId: ReturnType<typeof setTimeout>;
+    const resetIdleTimer = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        setTerminalLocked(true);
+        setAuthScreen("terminal-pin");
+      }, idleMinutes * 60_000);
+    };
+
+    const events = ["mousedown", "keydown", "touchstart", "click"];
+    events.forEach((evt) => window.addEventListener(evt, resetIdleTimer, { passive: true }));
+    resetIdleTimer();
+    return () => {
+      clearTimeout(timeoutId);
+      events.forEach((evt) => window.removeEventListener(evt, resetIdleTimer));
+    };
+  }, [isAuthenticated]);
 
   if (isLoading) {
     return (
@@ -45,30 +93,52 @@ export default function Home() {
     );
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || terminalLocked) {
     return (
       <AuthViews
-        screen={authScreen}
-        onSwitchScreen={setAuthScreen}
-        onLoginSuccess={() => setAuthScreen("login")}
+        screen={terminalLocked ? "terminal-pin" : authScreen}
+        onSwitchScreen={(next) => {
+          if (next !== "terminal-pin") setTerminalLocked(false);
+          setAuthScreen(next);
+        }}
+        onLoginSuccess={() => {
+          setTerminalLocked(false);
+          setAuthScreen("login");
+          setActivePage("dashboard");
+        }}
       />
     );
   }
 
   const handleSignOut = async () => {
+    const isPaired = Boolean(terminalStorage.get()?.device_id);
     await logout();
-    setAuthScreen("login");
+    setTerminalLocked(false);
+    setAuthScreen(isPaired ? "terminal-pin" : "login");
   };
 
   const mustChangePassword = Boolean(user?.must_change_password);
-  const effectivePage: NavPageId = mustChangePassword ? "profile" : activePage;
+  const mustChangePin = !mustChangePassword && Boolean(user?.pin_must_change);
+  const mustSetupMfa =
+    !mustChangePassword && !mustChangePin && Boolean(user?.mfa?.setup_required);
+
+  if (mustChangePassword) {
+    return <ForcedPasswordChangeGate />;
+  }
+
+  if (mustSetupMfa) {
+    return <ForcedTwoStepSetupGate />;
+  }
+
+  const isForcedSecurityStep = mustChangePin;
+  const effectivePage: NavPageId = isForcedSecurityStep ? "profile" : activePage;
 
   return (
     <div className="d-flex min-vh-100 w-100">
       <Sidebar
         activePage={effectivePage}
         onSelectPage={(next) => {
-          if (!mustChangePassword) setActivePage(next);
+          if (!isForcedSecurityStep) setActivePage(next);
         }}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -82,9 +152,9 @@ export default function Home() {
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           userName={user?.name || "User"}
           userEmail={user?.email}
-          userRole={formatUserRoles(user?.roles) || user?.realm}
+          userRole={getUserRoleLabel(user)}
           onNavigate={(next) => {
-            if (!mustChangePassword) setActivePage(next);
+            if (!isForcedSecurityStep) setActivePage(next);
           }}
           onSignOut={handleSignOut}
         />
@@ -100,27 +170,115 @@ export default function Home() {
               </span>
             </div>
           )}
+          {mustChangePin && (
+            <div
+              className="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3"
+              style={{ fontSize: "0.84rem" }}
+            >
+              <span>
+                <strong>PIN change required:</strong> Please set your personal PIN below before accessing other pages.
+              </span>
+            </div>
+          )}
+          {mustSetupMfa && (
+            <div
+              className="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3"
+              style={{ fontSize: "0.84rem" }}
+            >
+              <span>
+                <strong>Two-step verification required:</strong> Business policy requires setting up 2FA below before accessing other pages.
+              </span>
+            </div>
+          )}
           {effectivePage === "dashboard" && (
             <DashboardView onNavigate={setActivePage} />
           )}
 
-          {effectivePage === "users" && <UsersView searchQuery={searchQuery} />}
+          {effectivePage === "pos" && (
+            <PermissionGuard
+              anyOf={[
+                "order.create",
+                "order.view",
+                "table.operate",
+                "bill.create",
+                "payment.take",
+                "shift.operate",
+                "catalog.view",
+              ]}
+              onFallback={() => setActivePage("dashboard")}
+            >
+              <PosCounterView />
+            </PermissionGuard>
+          )}
 
-          {effectivePage === "invites" && <InvitesView />}
+          {effectivePage === "users" && (
+            <PermissionGuard
+              anyOf={["user.view", "user.manage"]}
+              onFallback={() => setActivePage("dashboard")}
+            >
+              <UsersView searchQuery={searchQuery} />
+            </PermissionGuard>
+          )}
 
-          {effectivePage === "organization" && <OrganizationView />}
+          {effectivePage === "invites" && (
+            <PermissionGuard
+              anyOf={["user.view", "user.manage"]}
+              onFallback={() => setActivePage("dashboard")}
+            >
+              <InvitesView />
+            </PermissionGuard>
+          )}
 
-          {effectivePage === "devices" && <DevicesView />}
+          {effectivePage === "organization" && (
+            <PermissionGuard
+              anyOf={[
+                "org.manage",
+                "role.view",
+                "role.manage",
+                "outlet.manage",
+                "property.manage",
+                "user.manage",
+              ]}
+              onFallback={() => setActivePage("dashboard")}
+            >
+              <OrganizationView />
+            </PermissionGuard>
+          )}
 
-          {effectivePage === "security" && <SecurityAndAuditView />}
+          {effectivePage === "devices" && (
+            <PermissionGuard
+              anyOf={["device.view", "device.manage"]}
+              onFallback={() => setActivePage("dashboard")}
+            >
+              <DevicesView />
+            </PermissionGuard>
+          )}
+
+          {effectivePage === "security" && (
+            <PermissionGuard
+              anyOf={["audit.view", "session.view", "policy.manage"]}
+              onFallback={() => setActivePage("dashboard")}
+            >
+              <SecurityAndAuditView />
+            </PermissionGuard>
+          )}
 
           {effectivePage === "platform-users" && (
-            <PlatformUsersView searchQuery={searchQuery} />
+            <PermissionGuard platformOnly onFallback={() => setActivePage("dashboard")}>
+              <PlatformUsersView searchQuery={searchQuery} />
+            </PermissionGuard>
           )}
 
           {effectivePage === "profile" && <ProfileView onSignOut={handleSignOut} />}
 
-          {effectivePage === "settings" && <SettingsView />}
+          {effectivePage === "settings" && (
+            <PermissionGuard
+              anyOf={["policy.manage", "org.manage", "user.manage", "device.manage"]}
+              onFallback={() => setActivePage("dashboard")}
+            >
+              <SettingsView />
+            </PermissionGuard>
+          )}
         </main>
       </div>
     </div>

@@ -6,6 +6,7 @@ import {
   PendingEmailChange,
   TwoFactorSetupResponse,
   TwoFactorStatus,
+  SessionPolicySummary,
   UserSession,
 } from "./types";
 
@@ -182,7 +183,7 @@ export const authApi = {
   },
 
   confirmEmailChange(token: string) {
-    return apiRequest<{ message?: string }>("/auth/email-change/confirm", {
+    return apiRequest<{ message?: string; email?: string }>("/auth/email-change/confirm", {
       method: "POST",
       body: { token },
       skipAuth: true,
@@ -237,9 +238,9 @@ export const authApi = {
   },
 
   listSessions() {
-    return apiRequest<UserSession[] | { sessions: UserSession[] }>(
-      "/auth/sessions"
-    );
+    return apiRequest<
+      UserSession[] | { sessions: UserSession[]; policy?: SessionPolicySummary }
+    >("/auth/sessions");
   },
 
   revokeOtherSessions() {

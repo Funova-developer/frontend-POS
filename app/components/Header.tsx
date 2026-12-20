@@ -73,9 +73,9 @@ export default function Header({
             style={{
               width: 36,
               height: 36,
-              background: "rgba(255,255,255,0.1)",
-              borderColor: "rgba(255,255,255,0.2)",
-              color: "#ffffff",
+              background: "var(--header-input-bg)",
+              borderColor: "var(--border-color)",
+              color: "var(--header-text)",
               cursor: "pointer",
             }}
             onClick={toggleSidebar}
@@ -91,9 +91,9 @@ export default function Header({
             style={{
               width: 38,
               height: 38,
-              background: "rgba(255,255,255,0.1)",
-              borderColor: "rgba(255,255,255,0.2)",
-              color: "#ffffff",
+              background: "var(--header-input-bg)",
+              borderColor: "var(--border-color)",
+              color: "var(--header-text)",
             }}
             onClick={onOpenMobileMenu}
             aria-label="Open navigation menu"
@@ -105,20 +105,20 @@ export default function Header({
             <FaSearch
               size={13}
               className="position-absolute top-50 translate-middle-y"
-              style={{ left: 13, color: "#a6cab8" }}
+              style={{ left: 13, color: "var(--header-muted)" }}
             />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search staff, outlets, or audit logs..."
+              placeholder="Search anything..."
               className="w-100 py-2 pe-3 rounded-3 border"
               style={{
                 paddingLeft: 36,
                 fontSize: "0.83rem",
-                background: "rgba(255,255,255,0.1)",
-                borderColor: "rgba(255,255,255,0.18)",
-                color: "#ffffff",
+                background: "var(--header-input-bg)",
+                borderColor: "var(--border-color)",
+                color: "var(--header-text)",
               }}
               aria-label="Search"
             />
@@ -127,17 +127,17 @@ export default function Header({
           <span
             className="d-none d-sm-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill fw-semibold"
             style={{
-              background: "rgba(255,255,255,0.12)",
-              color: "#ffffff",
-              border: "1px solid rgba(255,255,255,0.2)",
+              background: "rgba(16, 185, 129, 0.12)",
+              color: "#059669",
+              border: "1px solid rgba(16, 185, 129, 0.28)",
               fontSize: "0.75rem",
             }}
           >
             <span
               className="rounded-circle d-inline-block"
-              style={{ width: 7, height: 7, background: "#4ade80" }}
+              style={{ width: 7, height: 7, background: "#10b981" }}
             />
-            Live Shift: Active
+            Live
           </span>
         </div>
 
@@ -149,9 +149,9 @@ export default function Header({
             className="d-flex align-items-center gap-2 px-3 rounded-3 border"
             style={{
               height: 38,
-              background: "rgba(255,255,255,0.1)",
-              borderColor: "rgba(255,255,255,0.18)",
-              color: "#ffffff",
+              background: "var(--header-input-bg)",
+              borderColor: "var(--border-color)",
+              color: "var(--header-text)",
               cursor: "pointer",
               fontSize: "0.8rem",
             }}
@@ -159,7 +159,7 @@ export default function Header({
             aria-label="Toggle Light/Dark Mode"
           >
             {prefs.mode === "light" ? (
-              <FaMoon size={13} />
+              <FaMoon size={13} style={{ color: "var(--accent)" }} />
             ) : (
               <FaSun size={14} style={{ color: "#f5a623" }} />
             )}
@@ -175,9 +175,9 @@ export default function Header({
             style={{
               width: 38,
               height: 38,
-              background: "rgba(255,255,255,0.1)",
-              borderColor: "rgba(255,255,255,0.18)",
-              color: "#ffffff",
+              background: "var(--header-input-bg)",
+              borderColor: "var(--border-color)",
+              color: "var(--header-text)",
               cursor: "pointer",
             }}
             title="Audit & Security Alerts"
@@ -191,7 +191,7 @@ export default function Header({
                 height: 7,
                 top: 8,
                 right: 9,
-                background: "#f5a623",
+                background: "var(--accent)",
               }}
             />
           </button>
@@ -201,7 +201,7 @@ export default function Header({
               type="button"
               onClick={() => setProfileOpen((prev) => !prev)}
               className="border-0 bg-transparent d-flex align-items-center gap-2 p-1"
-              style={{ color: "#ffffff", cursor: "pointer" }}
+              style={{ color: "var(--header-text)", cursor: "pointer" }}
               aria-expanded={profileOpen}
               aria-label="Account menu"
             >
@@ -209,8 +209,8 @@ export default function Header({
                 <div className="fw-semibold" style={{ fontSize: "0.82rem" }}>
                   {userName}
                 </div>
-                <div style={{ fontSize: "0.7rem", color: "#a6cab8" }}>
-                  {userRole || userEmail || "Manager"}
+                <div style={{ fontSize: "0.7rem", color: "var(--header-muted)" }}>
+                  {userRole || userEmail || "Staff"}
                 </div>
               </div>
               <div
@@ -219,8 +219,8 @@ export default function Header({
                   width: 34,
                   height: 34,
                   fontSize: "0.78rem",
-                  background: "#f5a623",
-                  color: "#11221b",
+                  background: "linear-gradient(135deg, #1e1b4b 0%, #6366f1 100%)",
+                  color: "#ffffff",
                 }}
               >
                 {initials}

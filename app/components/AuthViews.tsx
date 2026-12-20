@@ -18,6 +18,8 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { authApi } from "../lib/api/authApi";
 import PasswordInput from "./PasswordInput";
+import { PosTerminalIllustration } from "./PosIllustrations";
+import TerminalPinView from "./TerminalPinView";
 import { OtpChannel } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
 import {
@@ -31,9 +33,67 @@ import {
 } from "../lib/validation";
 
 interface AuthViewsProps {
-  screen: "login" | "forgot-password" | "accept-invite";
-  onSwitchScreen: (screen: "login" | "forgot-password" | "accept-invite") => void;
+  screen: "login" | "forgot-password" | "accept-invite" | "terminal-pin";
+  onSwitchScreen: (screen: "login" | "forgot-password" | "accept-invite" | "terminal-pin") => void;
   onLoginSuccess: () => void;
+}
+
+interface SessionLimitItem {
+  id: string;
+  device_name?: string | null;
+  device_kind?: string | null;
+  last_active_at?: string | null;
+  ip?: string | null;
+  ip_address?: string | null;
+}
+
+function getDefaultDeviceName(): string {
+  if (typeof navigator === "undefined") return "Web Console";
+  const ua = navigator.userAgent;
+  const browser = ua.includes("Edg/")
+    ? "Edge"
+    : ua.includes("Chrome/")
+    ? "Chrome"
+    : ua.includes("Firefox/")
+    ? "Firefox"
+    : ua.includes("Safari/")
+    ? "Safari"
+    : "Browser";
+  const os = ua.includes("Windows")
+    ? "Windows"
+    : ua.includes("Mac OS")
+    ? "Mac"
+    : ua.includes("Linux")
+    ? "Linux"
+    : ua.includes("Android")
+    ? "Android"
+    : ua.includes("iPhone") || ua.includes("iPad")
+    ? "iOS"
+    : "Desktop";
+  return `${browser} on ${os}`.slice(0, 80);
+}
+
+function mapDetailsToFieldErrors(
+  details: unknown,
+  pathAliases: Record<string, string> = {}
+): { fieldErrors: ValidationErrors; unmapped: string[] } {
+  const fieldErrors: ValidationErrors = {};
+  const unmapped: string[] = [];
+  if (!Array.isArray(details)) return { fieldErrors, unmapped };
+  for (const item of details) {
+    if (!item || typeof item !== "object") continue;
+    const rawPath = String((item as { path?: string }).path || "");
+    const message = String((item as { message?: string }).message || "");
+    if (!message) continue;
+    const cleanKey = rawPath.replace(/^body\./, "");
+    const targetKey = pathAliases[cleanKey] || cleanKey;
+    if (targetKey && !fieldErrors[targetKey]) {
+      fieldErrors[targetKey] = message;
+    } else if (!targetKey) {
+      unmapped.push(message);
+    }
+  }
+  return { fieldErrors, unmapped };
 }
 
 export default function AuthViews({
@@ -41,7 +101,7 @@ export default function AuthViews({
   onSwitchScreen,
   onLoginSuccess,
 }: AuthViewsProps) {
-  const { login, verify2FA, refreshUser } = useAuth();
+  const { login, verify2FA, refreshUser, sessionRevokedMessage, clearSessionRevokedMessage } = useAuth();
   const toast = useToast();
   const [fieldErrors, setFieldErrors] = useState<ValidationErrors>({});
 
@@ -49,7 +109,7 @@ export default function AuthViews({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [deviceName, setDeviceName] = useState("Counter Terminal #1");
+  const [deviceName, setDeviceName] = useState(() => getDefaultDeviceName());
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState("");
   const [useRecoveryCode, setUseRecoveryCode] = useState(false);
@@ -57,8 +117,9 @@ export default function AuthViews({
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginRetryLeft, setLoginRetryLeft] = useState(0);
   const [sessionLimitSessions, setSessionLimitSessions] = useState<
-    { id: string; device_name?: string; last_active_at?: string }[] | null
+    SessionLimitItem[] | null
   >(null);
+  const [selectedSignOutSessionId, setSelectedSignOutSessionId] = useState<string>("");
 
   // Forgot password state
   const [resetChannel, setResetChannel] = useState<"email" | "otp">("email");
@@ -141,6 +202,10 @@ export default function AuthViews({
     const errs: ValidationErrors = {
       email: validateEmail(email, true),
       password: validatePassword(password, { required: true, minLength: 1 }),
+      device_name:
+        deviceName.trim().length > 80
+          ? "Device name must be 80 characters or fewer."
+          : undefined,
     };
     setFieldErrors(errs);
     if (hasErrors(errs)) {
@@ -150,6 +215,7 @@ export default function AuthViews({
     setSubmitting(true);
     setLoginError(null);
     setSessionLimitSessions(null);
+    setSelectedSignOutSessionId("");
     try {
       const res = await login({
         email: email.trim(),
@@ -159,6 +225,9 @@ export default function AuthViews({
       });
       if (res.mfa_required && res.mfa_token) {
         setMfaToken(res.mfa_token);
+        setMfaCode("");
+        setUseRecoveryCode(false);
+        setFieldErrors({});
         toast.success("2FA verification required.");
       } else {
         toast.success("Signed in successfully.");
@@ -167,17 +236,27 @@ export default function AuthViews({
     } catch (err) {
       if (err instanceof ApiError && err.code === "SESSION_LIMIT_REACHED") {
         const details = err.details as {
-          sessions?: { id: string; device_name?: string; last_active_at?: string }[];
+          sessions?: SessionLimitItem[];
         } | null;
-        setSessionLimitSessions(details?.sessions || []);
-        const msg = "Device limit reached. Select a session below to sign out and continue.";
-        setLoginError(msg);
-        toast.error(msg);
+        const sessions = details?.sessions || [];
+        setSessionLimitSessions(sessions);
+        setSelectedSignOutSessionId(sessions[0]?.id || "");
+        setLoginError(err.message);
+        toast.error(err.message);
       } else if (err instanceof ApiError && err.status === 429) {
         const details = err.details as { retry_after_seconds?: number } | null;
         const retrySec = Number(details?.retry_after_seconds || 60);
         setLoginRetryLeft(retrySec);
         setLoginError(err.message);
+        toast.error(err.message);
+      } else if (err instanceof ApiError && err.status === 400) {
+        const mapped = mapDetailsToFieldErrors(err.details);
+        if (Object.keys(mapped.fieldErrors).length > 0) {
+          setFieldErrors(mapped.fieldErrors);
+        }
+        setLoginError(
+          mapped.unmapped.length > 0 ? mapped.unmapped.join(" ") : err.message
+        );
         toast.error(err.message);
       } else {
         const msg =
@@ -190,11 +269,23 @@ export default function AuthViews({
     }
   };
 
-  const handleVerify2fa = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const codeErr = useRecoveryCode
-      ? validateRequired(mfaCode, "Recovery code", 4)
-      : validateOtp(mfaCode, "2FA code");
+  const handleVerify2fa = async (
+    e?: React.FormEvent,
+    signOutSessionId?: string
+  ) => {
+    if (e) e.preventDefault();
+    const trimmedCode = mfaCode.trim();
+    const digitsOnly = trimmedCode.replace(/[\s-]/g, "");
+    const codeErr = signOutSessionId
+      ? undefined
+      : useRecoveryCode
+      ? trimmedCode.length < 10 || trimmedCode.length > 14
+        ? "Recovery code must be 10 to 14 characters."
+        : undefined
+      : !/^\d{6}$/.test(digitsOnly)
+      ? "Enter a valid 6-digit code."
+      : undefined;
+
     setFieldErrors({ mfaCode: codeErr });
     if (!mfaToken || codeErr) {
       setLoginError(codeErr || "Enter your 2FA code or recovery code.");
@@ -202,21 +293,60 @@ export default function AuthViews({
     }
     setSubmitting(true);
     setLoginError(null);
+    setSessionLimitSessions(null);
+    setSelectedSignOutSessionId("");
     try {
       await verify2FA({
         mfa_token: mfaToken,
         ...(useRecoveryCode
-          ? { recovery_code: mfaCode.trim() }
-          : { code: mfaCode.trim() }),
+          ? { recovery_code: trimmedCode }
+          : { code: trimmedCode }),
+        sign_out_session_id: signOutSessionId,
       });
       setMfaToken(null);
       setMfaCode("");
       toast.success("2FA verified. Signed in.");
       onLoginSuccess();
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : "Invalid 2FA code.";
-      setLoginError(msg);
-      toast.error(msg);
+      if (err instanceof ApiError && err.code === "MFA_TOKEN_INVALID") {
+        setMfaToken(null);
+        setMfaCode("");
+        setLoginError(err.message);
+        toast.error(err.message);
+      } else if (err instanceof ApiError && err.code === "SESSION_LIMIT_REACHED") {
+        const details = err.details as { sessions?: SessionLimitItem[] } | null;
+        const sessions = details?.sessions || [];
+        setSessionLimitSessions(sessions);
+        setSelectedSignOutSessionId(sessions[0]?.id || "");
+        setLoginError(err.message);
+        toast.error(err.message);
+      } else if (err instanceof ApiError && err.status === 429) {
+        const details = err.details as { retry_after_seconds?: number } | null;
+        const retrySec = Number(details?.retry_after_seconds || 60);
+        setLoginRetryLeft(retrySec);
+        setLoginError(err.message);
+        toast.error(err.message);
+      } else if (err instanceof ApiError && err.code === "MFA_CODE_INVALID") {
+        setFieldErrors({
+          mfaCode: `${err.message} Check the phone time, try the next code.`,
+        });
+        toast.error(err.message);
+      } else if (err instanceof ApiError && err.status === 400) {
+        const mapped = mapDetailsToFieldErrors(err.details, {
+          code: "mfaCode",
+          recovery_code: "mfaCode",
+        });
+        if (Object.keys(mapped.fieldErrors).length > 0) {
+          setFieldErrors(mapped.fieldErrors);
+        } else {
+          setLoginError(err.message);
+        }
+        toast.error(err.message);
+      } else {
+        const msg = err instanceof ApiError ? err.message : "Invalid 2FA code.";
+        setLoginError(msg);
+        toast.error(msg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -380,10 +510,11 @@ export default function AuthViews({
             {/* Left Info Panel */}
             <div className="col-lg-6 d-none d-lg-flex">
               <div
-                className="pos-surface p-4 p-xl-5 d-flex flex-column justify-content-between w-100"
+                className="pos-surface p-4 p-xl-5 d-flex flex-column justify-content-between w-100 border-0"
                 style={{
-                  background: "var(--bg-sidebar)",
-                  color: "var(--text-sidebar)",
+                  background: "linear-gradient(145deg, #16123f 0%, #312e81 52%, #6366f1 100%)",
+                  color: "#ffffff",
+                  boxShadow: "0 16px 38px rgba(49, 46, 129, 0.28)",
                 }}
               >
                 <div>
@@ -393,8 +524,9 @@ export default function AuthViews({
                       style={{
                         width: 36,
                         height: 36,
-                        background: "#f5a623",
-                        color: "#11221b",
+                        background: "linear-gradient(135deg, #7c3aed 0%, #6366f1 100%)",
+                        color: "#ffffff",
+                        boxShadow: "0 4px 12px rgba(99, 102, 241, 0.4)",
                       }}
                     >
                       <FaUtensils size={16} />
@@ -407,32 +539,28 @@ export default function AuthViews({
                   <p
                     style={{
                       fontSize: "0.9rem",
-                      color: "var(--text-sidebar-muted)",
+                      color: "rgba(255,255,255,0.8)",
                       lineHeight: 1.6,
                     }}
                   >
-                    Sign in with your DineFlow credentials to manage staff roles, outlets, paired terminals, and security logs.
+                    Streamline your operations with a powerful and easy-to-use management console.
                   </p>
                 </div>
 
-                <div
-                  className="p-3 rounded-3"
-                  style={{
-                    background: "rgba(255,255,255,0.08)",
-                    border: "1px solid rgba(255,255,255,0.16)",
-                  }}
-                >
-                  <div className="fw-semibold mb-1" style={{ fontSize: "0.84rem" }}>
-                    Protected Terminal Access
-                  </div>
-                  <div
-                    style={{
-                      fontSize: "0.78rem",
-                      color: "var(--text-sidebar-muted)",
-                    }}
-                  >
-                    Authentication is required to access outlet management, staff directory, and reports.
-                  </div>
+                <div className="d-flex justify-content-center my-2">
+                  <PosTerminalIllustration size={156} />
+                </div>
+
+                <div className="d-flex flex-wrap gap-3 pt-2" style={{ fontSize: "0.78rem", color: "rgba(255,255,255,0.88)" }}>
+                  <span className="d-inline-flex align-items-center gap-1">
+                    <FaCheckCircle size={12} style={{ color: "#34d399" }} /> Secure Access
+                  </span>
+                  <span className="d-inline-flex align-items-center gap-1">
+                    <FaCheckCircle size={12} style={{ color: "#34d399" }} /> Real-Time Control
+                  </span>
+                  <span className="d-inline-flex align-items-center gap-1">
+                    <FaCheckCircle size={12} style={{ color: "#34d399" }} /> Easy Management
+                  </span>
                 </div>
               </div>
             </div>
@@ -450,6 +578,22 @@ export default function AuthViews({
                       Enter your staff credentials to access the console.
                     </p>
 
+                    {sessionRevokedMessage && (
+                      <div
+                        className="alert alert-warning d-flex align-items-start justify-content-between gap-2 py-2 px-3 mb-3"
+                        style={{ fontSize: "0.82rem" }}
+                        role="alert"
+                      >
+                        <span>{sessionRevokedMessage}</span>
+                        <button
+                          type="button"
+                          className="btn-close btn-close-sm"
+                          aria-label="Dismiss"
+                          onClick={clearSessionRevokedMessage}
+                        />
+                      </div>
+                    )}
+
                     {loginError && (
                       <div className="alert alert-danger py-2 px-3 mb-3" style={{ fontSize: "0.82rem" }}>
                         {loginError}
@@ -458,23 +602,55 @@ export default function AuthViews({
 
                     {sessionLimitSessions && sessionLimitSessions.length > 0 && (
                       <div className="pos-surface-muted p-3 mb-3">
-                        <div className="fw-semibold mb-2" style={{ fontSize: "0.8rem" }}>
-                          Choose a device to sign out:
+                        <div className="fw-semibold mb-2" style={{ fontSize: "0.82rem" }}>
+                          Signed-in devices — select one to sign out:
                         </div>
-                        <div className="d-flex flex-column gap-2">
+                        <div className="d-flex flex-column gap-2 mb-3">
                           {sessionLimitSessions.map((s) => (
-                            <button
+                            <label
                               key={s.id}
-                              type="button"
-                              onClick={() => handleLoginSubmit(undefined, s.id)}
-                              className="pos-btn-icon px-3 py-2 text-start d-flex justify-content-between align-items-center"
-                              style={{ fontSize: "0.8rem" }}
+                              className="d-flex align-items-start gap-2 p-2 rounded-2 border bg-white"
+                              style={{
+                                fontSize: "0.8rem",
+                                cursor: "pointer",
+                                borderColor:
+                                  selectedSignOutSessionId === s.id
+                                    ? "var(--accent)"
+                                    : "var(--border-color)",
+                              }}
                             >
-                              <span>{s.device_name || s.id.slice(0, 8)}</span>
-                              <span style={{ color: "var(--accent)" }}>Sign out &amp; Login</span>
-                            </button>
+                              <input
+                                type="radio"
+                                name="sign_out_session_login"
+                                value={s.id}
+                                checked={selectedSignOutSessionId === s.id}
+                                onChange={() => setSelectedSignOutSessionId(s.id)}
+                                className="mt-1"
+                              />
+                              <div className="flex-grow-1">
+                                <div className="fw-semibold">
+                                  {s.device_name || "Unnamed device"}
+                                  {s.device_kind ? ` (${s.device_kind})` : ""}
+                                </div>
+                                <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
+                                  {s.last_active_at
+                                    ? `Last active: ${new Date(s.last_active_at).toLocaleString()}`
+                                    : "Active session"}
+                                  {(s.ip || s.ip_address) ? ` · IP: ${s.ip || s.ip_address}` : ""}
+                                </div>
+                              </div>
+                            </label>
                           ))}
                         </div>
+                        <button
+                          type="button"
+                          disabled={submitting || !selectedSignOutSessionId}
+                          onClick={() => handleLoginSubmit(undefined, selectedSignOutSessionId)}
+                          className="pos-btn-forest w-100 py-2"
+                          style={{ fontSize: "0.82rem" }}
+                        >
+                          {submitting ? "Signing out device..." : "Sign that device out and continue"}
+                        </button>
                       </div>
                     )}
 
@@ -555,11 +731,21 @@ export default function AuthViews({
                       <label className="form-label small fw-semibold">Device Name</label>
                       <input
                         type="text"
+                        maxLength={80}
                         value={deviceName}
-                        onChange={(e) => setDeviceName(e.target.value)}
-                        className="pos-input w-100 px-3 py-2"
+                        onChange={(e) => {
+                          setDeviceName(e.target.value);
+                          if (fieldErrors.device_name) {
+                            setFieldErrors((p) => ({ ...p, device_name: undefined }));
+                          }
+                        }}
+                        placeholder="e.g. Chrome on Windows"
+                        className={`pos-input w-100 px-3 py-2 ${fieldErrors.device_name ? "is-invalid" : ""}`}
                         style={{ fontSize: "0.84rem" }}
                       />
+                      {fieldErrors.device_name && (
+                        <div className="pos-field-error">{fieldErrors.device_name}</div>
+                      )}
                     </div>
 
                     <button
@@ -575,7 +761,7 @@ export default function AuthViews({
                         : "Sign in to Counter"}
                     </button>
 
-                    <div className="d-flex justify-content-start align-items-center pt-2 border-top" style={{ borderColor: "var(--border-color)" }}>
+                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top" style={{ borderColor: "var(--border-color)" }}>
                       <button
                         type="button"
                         onClick={() => onSwitchScreen("accept-invite")}
@@ -585,23 +771,44 @@ export default function AuthViews({
                         <FaUserPlus size={12} />
                         <span>Have an invite token?</span>
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onSwitchScreen("terminal-pin")}
+                        className="btn btn-link p-0 border-0 text-decoration-none d-inline-flex align-items-center gap-1 fw-semibold"
+                        style={{ fontSize: "0.8rem", color: "var(--accent)" }}
+                      >
+                        <FaKey size={11} />
+                        <span>Terminal / PIN Sign-In</span>
+                      </button>
                     </div>
                   </form>
                 )}
 
+                {screen === "terminal-pin" && (
+                  <TerminalPinView
+                    onBackToEmailLogin={() => onSwitchScreen("login")}
+                    onPinLoginSuccess={onLoginSuccess}
+                  />
+                )}
+
                 {screen === "login" && mfaToken && (
-                  <form onSubmit={handleVerify2fa}>
+                  <form onSubmit={(e) => handleVerify2fa(e)} noValidate>
                     <button
                       type="button"
                       onClick={() => {
                         setMfaToken(null);
                         setMfaCode("");
+                        setUseRecoveryCode(false);
+                        setLoginError(null);
+                        setFieldErrors({});
+                        setSessionLimitSessions(null);
                       }}
                       className="btn btn-sm border-0 p-0 d-inline-flex align-items-center gap-2 mb-3"
                       style={{ color: "var(--text-secondary)", fontSize: "0.82rem" }}
                     >
                       <FaArrowLeft size={11} />
-                      <span>Back</span>
+                      <span>Start again</span>
                     </button>
                     <div className="d-flex align-items-center gap-2 mb-2">
                       <FaShieldAlt size={18} style={{ color: "var(--accent)" }} />
@@ -609,9 +816,25 @@ export default function AuthViews({
                     </div>
                     <p style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
                       {useRecoveryCode
-                        ? "Enter one of your backup recovery codes."
+                        ? "Enter one of your one-time recovery codes (10 to 14 characters)."
                         : "Enter the 6-digit code from your authenticator app."}
                     </p>
+
+                    {sessionRevokedMessage && (
+                      <div
+                        className="alert alert-warning d-flex align-items-start justify-content-between gap-2 py-2 px-3 mb-3"
+                        style={{ fontSize: "0.82rem" }}
+                        role="alert"
+                      >
+                        <span>{sessionRevokedMessage}</span>
+                        <button
+                          type="button"
+                          className="btn-close btn-close-sm"
+                          aria-label="Dismiss"
+                          onClick={clearSessionRevokedMessage}
+                        />
+                      </div>
+                    )}
 
                     {loginError && (
                       <div className="alert alert-danger py-2 px-3 mb-3" style={{ fontSize: "0.82rem" }}>
@@ -621,54 +844,110 @@ export default function AuthViews({
 
                     {sessionLimitSessions && sessionLimitSessions.length > 0 && (
                       <div className="pos-surface-muted p-3 mb-3">
-                        <div className="fw-semibold mb-2" style={{ fontSize: "0.8rem" }}>
-                          Choose a device to sign out:
+                        <div className="fw-semibold mb-2" style={{ fontSize: "0.82rem" }}>
+                          Signed-in devices — select one to sign out:
                         </div>
-                        <div className="d-flex flex-column gap-2">
+                        <div className="d-flex flex-column gap-2 mb-3">
                           {sessionLimitSessions.map((s) => (
-                            <button
+                            <label
                               key={s.id}
-                              type="button"
-                              onClick={() => handleLoginSubmit(undefined, s.id)}
-                              className="pos-btn-icon px-3 py-2 text-start d-flex justify-content-between align-items-center"
-                              style={{ fontSize: "0.8rem" }}
+                              className="d-flex align-items-start gap-2 p-2 rounded-2 border bg-white"
+                              style={{
+                                fontSize: "0.8rem",
+                                cursor: "pointer",
+                                borderColor:
+                                  selectedSignOutSessionId === s.id
+                                    ? "var(--accent)"
+                                    : "var(--border-color)",
+                              }}
                             >
-                              <span>{s.device_name || s.id.slice(0, 8)}</span>
-                              <span style={{ color: "var(--accent)" }}>Sign out &amp; Login</span>
-                            </button>
+                              <input
+                                type="radio"
+                                name="sign_out_session_2fa"
+                                value={s.id}
+                                checked={selectedSignOutSessionId === s.id}
+                                onChange={() => setSelectedSignOutSessionId(s.id)}
+                                className="mt-1"
+                              />
+                              <div className="flex-grow-1">
+                                <div className="fw-semibold">
+                                  {s.device_name || "Unnamed device"}
+                                  {s.device_kind ? ` (${s.device_kind})` : ""}
+                                </div>
+                                <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
+                                  {s.last_active_at
+                                    ? `Last active: ${new Date(s.last_active_at).toLocaleString()}`
+                                    : "Active session"}
+                                  {(s.ip || s.ip_address) ? ` · IP: ${s.ip || s.ip_address}` : ""}
+                                </div>
+                              </div>
+                            </label>
                           ))}
                         </div>
+                        <button
+                          type="button"
+                          disabled={submitting || !selectedSignOutSessionId}
+                          onClick={() => handleVerify2fa(undefined, selectedSignOutSessionId)}
+                          className="pos-btn-forest w-100 py-2"
+                          style={{ fontSize: "0.82rem" }}
+                        >
+                          {submitting ? "Signing out device..." : "Sign that device out and continue"}
+                        </button>
                       </div>
                     )}
 
                     <div className="mb-3">
+                      <label className="form-label small fw-semibold">
+                        {useRecoveryCode ? "Recovery Code" : "6-Digit Code"}
+                      </label>
                       <input
                         type="text"
+                        autoFocus
+                        inputMode={useRecoveryCode ? "text" : "numeric"}
                         value={mfaCode}
-                        onChange={(e) => setMfaCode(e.target.value)}
-                        placeholder={useRecoveryCode ? "Recovery code" : "6-digit code"}
-                        className="pos-input w-100 px-3 py-2 tabular-nums"
-                        style={{ fontSize: "0.95rem" }}
+                        onChange={(e) => {
+                          setMfaCode(e.target.value);
+                          if (fieldErrors.mfaCode) {
+                            setFieldErrors((p) => ({ ...p, mfaCode: undefined }));
+                          }
+                        }}
+                        placeholder={useRecoveryCode ? "e.g. K7QM2-4TXD9" : "123 456"}
+                        className={`pos-input w-100 px-3 py-2 tabular-nums ${fieldErrors.mfaCode ? "is-invalid" : ""}`}
+                        style={{ fontSize: "0.95rem", letterSpacing: "0.06em" }}
                       />
+                      {fieldErrors.mfaCode && (
+                        <div className="pos-field-error">{fieldErrors.mfaCode}</div>
+                      )}
                     </div>
 
                     <button
                       type="submit"
-                      disabled={submitting}
-                      className="pos-btn-primary w-100 py-2 mb-3"
+                      disabled={submitting || loginRetryLeft > 0}
+                      className="pos-btn-primary w-100 py-2 mb-3 tabular-nums"
                       style={{ height: 44 }}
                     >
-                      {submitting ? "Verifying..." : "Verify & Sign In"}
+                      {loginRetryLeft > 0
+                        ? `Try again in ${formatCountdown(loginRetryLeft)}`
+                        : submitting
+                        ? "Verifying..."
+                        : "Verify & Sign In"}
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setUseRecoveryCode((v) => !v)}
-                      className="btn btn-link p-0 border-0 text-decoration-none"
-                      style={{ fontSize: "0.8rem", color: "var(--accent)" }}
-                    >
-                      {useRecoveryCode ? "Use authenticator code instead" : "Use a recovery code"}
-                    </button>
+                    <div className="d-flex justify-content-between align-items-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUseRecoveryCode((v) => !v);
+                          setMfaCode("");
+                          setFieldErrors({});
+                          setLoginError(null);
+                        }}
+                        className="btn btn-link p-0 border-0 text-decoration-none"
+                        style={{ fontSize: "0.8rem", color: "var(--accent)" }}
+                      >
+                        {useRecoveryCode ? "Use authenticator code instead" : "Use a recovery code instead"}
+                      </button>
+                    </div>
                   </form>
                 )}
 

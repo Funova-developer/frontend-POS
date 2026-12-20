@@ -4,7 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { FaBan, FaDesktop, FaPause, FaPlay, FaPlus, FaTrash } from "react-icons/fa";
 import { useToast } from "../context/ToastContext";
 import { orgApi } from "../lib/api/orgApi";
+import PageHeader from "./PageHeader";
 import PasswordInput from "./PasswordInput";
+import { PosTerminalIllustration } from "./PosIllustrations";
+import SecretDialog from "./ui/SecretDialog";
 import { Outlet, PairingCode, PosDevice } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
 import { hasErrors, validatePassword, validateRequired, ValidationErrors } from "../lib/validation";
@@ -20,6 +23,12 @@ export default function DevicesView() {
   const [deviceKind, setDeviceKind] = useState<DeviceKind>("pos");
   const [selectedOutletId, setSelectedOutletId] = useState("");
   const [pairingPassword, setPairingPassword] = useState("");
+  const [createdCode, setCreatedCode] = useState<PairingCode | null>(null);
+  const [approveCode, setApproveCode] = useState("");
+  const [approveName, setApproveName] = useState("");
+  const [approveKind, setApproveKind] = useState<DeviceKind>("pos");
+  const [approveOutletId, setApproveOutletId] = useState("");
+  const [approvePassword, setApprovePassword] = useState("");
   const [loading, setLoading] = useState(true);
   const [formErrors, setFormErrors] = useState<ValidationErrors>({});
 
@@ -42,6 +51,7 @@ export default function DevicesView() {
         setOutlets(oRes.value);
         if (oRes.value.length > 0) {
           setSelectedOutletId((prev) => prev || oRes.value[0].id);
+          setApproveOutletId((prev) => prev || oRes.value[0].id);
         }
       }
     } finally {
@@ -69,12 +79,13 @@ export default function DevicesView() {
       return;
     }
     try {
-      await orgApi.createPairingCode({
+      const generated = await orgApi.createPairingCode({
         name: deviceName.trim(),
         kind: deviceKind,
         outlet_id: selectedOutletId,
         password: pairingPassword,
       });
+      setCreatedCode(generated);
       setDeviceName("");
       setPairingPassword("");
       setFormErrors({});
@@ -85,8 +96,85 @@ export default function DevicesView() {
     }
   };
 
+  const handleApproveRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!approveCode.trim() || !approveName.trim() || !approveOutletId || !approvePassword) {
+      notify("err", "Code, terminal name, outlet, and your password are required.");
+      return;
+    }
+    try {
+      await orgApi.approvePairingRequest({
+        code: approveCode.trim().toUpperCase(),
+        name: approveName.trim(),
+        kind: approveKind,
+        outlet_id: approveOutletId,
+        password: approvePassword,
+      });
+      setApproveCode("");
+      setApproveName("");
+      setApprovePassword("");
+      notify("ok", "Terminal pairing request approved.");
+      await loadAll();
+    } catch (err) {
+      notify("err", err instanceof ApiError ? err.message : "Could not approve pairing request.");
+    }
+  };
+
+  const activeDevicesCount = devices.filter((d) => d.status === "active").length;
+  const onlineDevicesCount = devices.filter((d) => d.online === true).length;
+
   return (
-    <div className="d-flex flex-column gap-4">
+    <div className="d-flex flex-column gap-3">
+      <PageHeader
+        badge="Hardware & Terminals"
+        title="POS Devices & Pairing"
+        subtitle="Manage paired POS, waiter, KDS, and kiosk terminals and generate secure pairing codes."
+        icon={<FaDesktop size={11} />}
+      />
+
+      <div className="row g-3">
+        <div className="col-6 col-lg-3">
+          <div className="pos-surface pos-card-hover p-3">
+            <div className="small fw-semibold mb-1" style={{ color: "var(--text-secondary)" }}>
+              Total Terminals
+            </div>
+            <div className="fw-bold tabular-nums" style={{ fontSize: "1.65rem" }}>
+              {devices.length}
+            </div>
+          </div>
+        </div>
+        <div className="col-6 col-lg-3">
+          <div className="pos-surface pos-card-hover p-3">
+            <div className="small fw-semibold mb-1" style={{ color: "var(--text-secondary)" }}>
+              Active Terminals
+            </div>
+            <div className="fw-bold tabular-nums" style={{ fontSize: "1.65rem", color: "#059669" }}>
+              {activeDevicesCount}
+            </div>
+          </div>
+        </div>
+        <div className="col-6 col-lg-3">
+          <div className="pos-surface pos-card-hover p-3">
+            <div className="small fw-semibold mb-1" style={{ color: "var(--text-secondary)" }}>
+              Online Now
+            </div>
+            <div className="fw-bold tabular-nums" style={{ fontSize: "1.65rem", color: "var(--accent)" }}>
+              {onlineDevicesCount}
+            </div>
+          </div>
+        </div>
+        <div className="col-6 col-lg-3">
+          <div className="pos-surface pos-card-hover p-3">
+            <div className="small fw-semibold mb-1" style={{ color: "var(--text-secondary)" }}>
+              Pairing Codes
+            </div>
+            <div className="fw-bold tabular-nums" style={{ fontSize: "1.65rem" }}>
+              {pairingCodes.length}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Registered Devices */}
       <div className="pos-surface p-4">
         <h2 className="h6 fw-bold mb-3 d-flex align-items-center gap-2">
@@ -181,13 +269,25 @@ export default function DevicesView() {
 
       {/* Pairing Codes */}
       <div className="pos-surface p-4">
-        <h2 className="h6 fw-bold mb-3">Device Pairing Codes</h2>
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+          <div>
+            <h2 className="h6 fw-bold mb-1">Device Pairing Codes</h2>
+            <p className="mb-0" style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+              Generate a pairing code to connect a new POS, waiter, KDS, or kiosk terminal.
+            </p>
+          </div>
+          <div className="d-none d-md-block">
+            <PosTerminalIllustration size={76} />
+          </div>
+        </div>
 
-        <form onSubmit={handleGeneratePairing} noValidate className="row g-2 mb-4">
+        <form onSubmit={handleGeneratePairing} noValidate autoComplete="off" className="row g-2 mb-4">
           <div className="col-12 col-md-3">
             <input
               type="text"
-              placeholder="Device name (e.g. Counter 1) *"
+              name="pos-device-name"
+              autoComplete="off"
+              placeholder="Counter 1"
               value={deviceName}
               onChange={(e) => {
                 setDeviceName(e.target.value);
@@ -231,6 +331,8 @@ export default function DevicesView() {
           </div>
           <div className="col-12 col-md-2">
             <PasswordInput
+              name="pairing-confirm-password"
+              autoComplete="new-password"
               placeholder="Your password *"
               value={pairingPassword}
               onChange={(e) => {
@@ -298,6 +400,88 @@ export default function DevicesView() {
           )}
         </div>
       </div>
+
+      {/* Way 2: Approve Terminal Pairing Request */}
+      <div className="pos-surface p-4">
+        <h3 className="h6 fw-bold mb-1">Approve Terminal Request (Way 2)</h3>
+        <p className="mb-3" style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+          If a terminal initiated pairing and displays a short request code, enter it here to authorize the device.
+        </p>
+        <form onSubmit={handleApproveRequest} className="row g-2 align-items-end">
+          <div className="col-6 col-md-2">
+            <input
+              type="text"
+              placeholder="Request Code *"
+              value={approveCode}
+              onChange={(e) => setApproveCode(e.target.value.toUpperCase())}
+              className="pos-input w-100 px-3 py-2 text-uppercase"
+              style={{ fontSize: "0.82rem" }}
+            />
+          </div>
+          <div className="col-6 col-md-3">
+            <input
+              type="text"
+              placeholder="Terminal Name *"
+              value={approveName}
+              onChange={(e) => setApproveName(e.target.value)}
+              className="pos-input w-100 px-3 py-2"
+              style={{ fontSize: "0.82rem" }}
+            />
+          </div>
+          <div className="col-6 col-md-2">
+            <select
+              value={approveKind}
+              onChange={(e) => setApproveKind(e.target.value as DeviceKind)}
+              className="pos-input w-100 px-2 py-2"
+              style={{ fontSize: "0.82rem" }}
+            >
+              <option value="pos">POS Counter</option>
+              <option value="waiter">Waiter Handheld</option>
+              <option value="kds">Kitchen (KDS)</option>
+              <option value="kiosk">Self Kiosk</option>
+              <option value="manager">Manager Tablet</option>
+              <option value="hub">Print Hub</option>
+            </select>
+          </div>
+          <div className="col-6 col-md-2">
+            <select
+              value={approveOutletId}
+              onChange={(e) => setApproveOutletId(e.target.value)}
+              className="pos-input w-100 px-2 py-2"
+              style={{ fontSize: "0.82rem" }}
+            >
+              <option value="">Outlet *</option>
+              {outlets.map((o) => (
+                <option key={o.id} value={o.id}>{o.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="col-6 col-md-2">
+            <PasswordInput
+              placeholder="Password *"
+              value={approvePassword}
+              onChange={(e) => setApprovePassword(e.target.value)}
+              style={{ fontSize: "0.82rem" }}
+            />
+          </div>
+          <div className="col-6 col-md-1">
+            <button type="submit" className="pos-btn-primary w-100 py-2" style={{ fontSize: "0.8rem" }}>
+              Approve
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <SecretDialog
+        open={Boolean(createdCode)}
+        title={`Pairing Code for ${createdCode?.name || "Terminal"}`}
+        subtitle="Enter this code on the terminal or scan the QR code below. Valid for 15 minutes."
+        secretLabel="Pairing Code"
+        secretValue={createdCode?.code || ""}
+        qrLink={createdCode?.qr_link}
+        expiresAt={createdCode?.expires_at}
+        onClose={() => setCreatedCode(null)}
+      />
     </div>
   );
 }

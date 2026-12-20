@@ -2,8 +2,7 @@
 
 import {
   FaBuilding,
-  FaChevronLeft,
-  FaChevronRight,
+  FaCashRegister,
   FaCog,
   FaDesktop,
   FaShieldAlt,
@@ -15,6 +14,7 @@ import {
   FaUsers,
   FaUtensils,
 } from "react-icons/fa";
+import { useAuth } from "../context/AuthContext";
 import { usePreferences } from "../context/PreferencesContext";
 import { NavPageId } from "../data/navData";
 
@@ -32,6 +32,7 @@ interface NavItem {
   icon: React.ReactNode;
   group: "main" | "manage";
   platformOnly?: boolean;
+  requiredAnyPerms?: string[];
 }
 
 export default function Sidebar({
@@ -41,7 +42,8 @@ export default function Sidebar({
   onCloseMobile,
   isPlatformRealm = false,
 }: SidebarProps) {
-  const { prefs, toggleSidebar } = usePreferences();
+  const { canAnywhere } = useAuth();
+  const { prefs } = usePreferences();
   const collapsed = prefs.sidebarCollapsed;
 
   const navItems: NavItem[] = [
@@ -52,34 +54,61 @@ export default function Sidebar({
       group: "main",
     },
     {
+      id: "pos",
+      label: "Counter POS",
+      icon: <FaCashRegister size={15} />,
+      group: "main",
+      requiredAnyPerms: [
+        "order.create",
+        "order.view",
+        "table.operate",
+        "bill.create",
+        "payment.take",
+        "shift.operate",
+        "catalog.view",
+      ],
+    },
+    {
       id: "users",
       label: "Staff Users",
       icon: <FaUsers size={15} />,
       group: "main",
+      requiredAnyPerms: ["user.view", "user.manage"],
     },
     {
       id: "invites",
       label: "Invites",
       icon: <FaUserPlus size={15} />,
       group: "main",
+      requiredAnyPerms: ["user.view", "user.manage"],
     },
     {
       id: "organization",
       label: "Organization",
       icon: <FaBuilding size={15} />,
       group: "main",
+      requiredAnyPerms: [
+        "org.manage",
+        "role.view",
+        "role.manage",
+        "outlet.manage",
+        "property.manage",
+        "user.manage",
+      ],
     },
     {
       id: "devices",
       label: "POS Devices",
       icon: <FaDesktop size={15} />,
       group: "main",
+      requiredAnyPerms: ["device.view", "device.manage"],
     },
     {
       id: "security",
       label: "Security & Audit",
       icon: <FaShieldAlt size={15} />,
       group: "manage",
+      requiredAnyPerms: ["audit.view", "session.view", "policy.manage"],
     },
     {
       id: "platform-users",
@@ -99,8 +128,17 @@ export default function Sidebar({
       label: "Settings",
       icon: <FaCog size={15} />,
       group: "manage",
+      requiredAnyPerms: ["policy.manage", "org.manage", "user.manage", "device.manage"],
     },
   ];
+
+  const isNavItemVisible = (item: NavItem) => {
+    if (item.platformOnly) return isPlatformRealm;
+    if (item.requiredAnyPerms && item.requiredAnyPerms.length > 0) {
+      return item.requiredAnyPerms.some((p) => canAnywhere(p));
+    }
+    return true;
+  };
 
   const handleSelect = (id: NavPageId) => {
     onSelectPage(id);
@@ -120,8 +158,9 @@ export default function Sidebar({
             style={{
               width: 34,
               height: 34,
-              background: "#f5a623",
-              color: "#11221b",
+              background: "linear-gradient(135deg, #7c3aed 0%, #635bff 100%)",
+              color: "#ffffff",
+              boxShadow: "0 4px 12px rgba(99, 91, 255, 0.35)",
             }}
           >
             <FaUtensils size={15} />
@@ -144,25 +183,6 @@ export default function Sidebar({
           )}
         </div>
 
-        {/* Desktop Collapse Button */}
-        {!isCollapsed && (
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            className="btn btn-sm d-none d-lg-flex align-items-center justify-content-center rounded-2 border-0 p-1"
-            style={{
-              color: "var(--text-sidebar-muted)",
-              background: "rgba(255,255,255,0.08)",
-              width: 26,
-              height: 26,
-            }}
-            title="Collapse sidebar"
-            aria-label="Collapse sidebar"
-          >
-            <FaChevronLeft size={11} />
-          </button>
-        )}
-
         {/* Mobile Close Button */}
         <button
           type="button"
@@ -174,24 +194,6 @@ export default function Sidebar({
           <FaTimes size={18} />
         </button>
       </div>
-
-      {isCollapsed && (
-        <button
-          type="button"
-          onClick={toggleSidebar}
-          className="btn btn-sm d-none d-lg-flex align-items-center justify-content-center rounded-2 border-0 mb-3 mx-auto"
-          style={{
-            color: "var(--text-sidebar-muted)",
-            background: "rgba(255,255,255,0.08)",
-            width: 34,
-            height: 30,
-          }}
-          title="Expand sidebar"
-          aria-label="Expand sidebar"
-        >
-          <FaChevronRight size={11} />
-        </button>
-      )}
 
       {/* Main Nav */}
       {!isCollapsed && (
@@ -208,7 +210,7 @@ export default function Sidebar({
       )}
       <nav className="d-flex flex-column gap-1 mb-4">
         {navItems
-          .filter((item) => item.group === "main")
+          .filter((item) => item.group === "main" && isNavItemVisible(item))
           .map((item) => (
             <button
               key={item.id}
@@ -241,10 +243,7 @@ export default function Sidebar({
       )}
       <nav className="d-flex flex-column gap-1 mb-auto">
         {navItems
-          .filter(
-            (item) =>
-              item.group === "manage" && (!item.platformOnly || isPlatformRealm)
-          )
+          .filter((item) => item.group === "manage" && isNavItemVisible(item))
           .map((item) => (
             <button
               key={item.id}

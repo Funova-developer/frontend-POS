@@ -18,6 +18,7 @@ import {
 import { useToast } from "../context/ToastContext";
 import { NavPageId } from "../data/navData";
 import { API_BASE_URL } from "../lib/apiClient";
+import PageHeader from "./PageHeader";
 
 export default function SettingsView() {
   const { prefs, updatePrefs, resetPrefs } = usePreferences();
@@ -29,22 +30,24 @@ export default function SettingsView() {
   };
 
   return (
-    <div className="d-flex flex-column gap-4">
-      <div className="d-flex flex-wrap align-items-end justify-content-between gap-2">
-        <div>
-          <div className="df-eyebrow mb-1">Workspace Preferences</div>
-          <h2 className="h5 fw-bold mb-0">Application Settings</h2>
-        </div>
-        <button
-          type="button"
-          onClick={handleReset}
-          className="pos-btn-icon px-3 py-2 d-inline-flex align-items-center gap-2"
-          style={{ fontSize: "0.82rem" }}
-        >
-          <FaRedo size={11} />
-          <span>Reset Defaults</span>
-        </button>
-      </div>
+    <div className="d-flex flex-column gap-3">
+      <PageHeader
+        badge="Workspace Preferences"
+        title="Application Settings"
+        subtitle="Customize color mode, accent style, table density, corner radius, and sidebar behavior."
+        icon={<FaSlidersH size={11} />}
+        actions={
+          <button
+            type="button"
+            onClick={handleReset}
+            className="pos-btn-icon px-3 py-2 d-inline-flex align-items-center gap-2"
+            style={{ fontSize: "0.82rem" }}
+          >
+            <FaRedo size={11} />
+            <span>Reset Defaults</span>
+          </button>
+        }
+      />
 
       <div className="row g-4">
         {/* Appearance & Layout Options */}

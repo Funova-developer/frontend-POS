@@ -1,4 +1,4 @@
-export type UserStatus = "active" | "disabled" | "invited" | "archived";
+export type UserStatus = "active" | "disabled" | "locked" | "archived";
 export type ScopeType = "tenant" | "property" | "outlet";
 export type ExportFormat = "csv" | "json" | "ndjson" | "xlsx" | "pdf";
 export type OtpChannel = "sms" | "whatsapp";
@@ -45,12 +45,31 @@ export function formatUserRoles(roles?: (string | UserRoleSummary)[]): string {
     .join(", ");
 }
 
+export function getUserRoleLabel(user?: IdentityUser | null): string {
+  if (!user) return "";
+  const fromRoles = formatUserRoles(user.roles);
+  if (fromRoles) return fromRoles;
+  if (user.assignments && user.assignments.length > 0) {
+    const names = user.assignments
+      .map((a) => a.role_name || a.role_key || "")
+      .filter(Boolean);
+    if (names.length > 0) return Array.from(new Set(names)).join(", ");
+  }
+  if (user.role_name) return user.role_name;
+  if (user.role) return user.role;
+  if (user.is_platform_admin || user.realm === "platform") return "Platform Admin";
+  return user.auth_method === "pin" ? "Counter Staff" : "Staff";
+}
+
 export interface IdentityUser {
   id: string;
   name: string;
   email?: string | null;
   phone?: string | null;
   realm?: string;
+  role?: string;
+  role_name?: string;
+  auth_method?: "password" | "pin";
   tenant_id?: string;
   status: UserStatus;
   mfa_enabled?: boolean;
@@ -58,19 +77,28 @@ export interface IdentityUser {
     enabled?: boolean;
     required?: boolean;
     setup_required?: boolean;
+    setup_deadline?: string | null;
     verified?: boolean;
   };
   must_change_password?: boolean;
   pin_must_change?: boolean;
   has_pin?: boolean;
   locked?: boolean;
+  signed_in_now?: boolean;
+  last_activity?: string | null;
   last_login_at?: string | null;
   created_at?: string;
   updated_at?: string;
   assignments?: RoleAssignment[];
   roles?: (string | UserRoleSummary)[];
   permissions?: string[];
-  access?: Record<string, unknown>;
+  access?: {
+    perms?: string[];
+    outlets?: Record<string, string[]>;
+    limits?: Record<string, unknown>;
+    [key: string]: unknown;
+  };
+  temporary_pin?: string;
   is_platform_admin?: boolean;
 }
 
@@ -92,12 +120,24 @@ export interface PaginatedResponse<T> {
 export interface UserSession {
   id: string;
   device_name?: string | null;
+  device_kind?: string | null;
+  auth_method?: string | null;
+  ip?: string | null;
   ip_address?: string | null;
   user_agent?: string | null;
   location?: string | null;
   created_at?: string;
   last_active_at?: string;
+  expires_at?: string | null;
+  idle_expires_at?: string | null;
   is_current?: boolean;
+}
+
+export interface SessionPolicySummary {
+  max_devices?: number;
+  idle_timeout_minutes?: number;
+  absolute_hours?: number;
+  [key: string]: unknown;
 }
 
 export interface StaffInvite {
@@ -117,6 +157,9 @@ export interface AuditHistoryEntry {
   action: string;
   actor_name?: string;
   target_name?: string;
+  target_type?: string | null;
+  target_id?: string | null;
+  ip?: string | null;
   ip_address?: string;
   metadata?: Record<string, unknown>;
   created_at: string;
@@ -130,6 +173,9 @@ export interface PendingEmailChange {
 
 export interface TwoFactorStatus {
   enabled: boolean;
+  can_disable?: boolean;
+  setup_required?: boolean;
+  setup_deadline?: string | null;
   recovery_codes_remaining?: number;
   verified_at?: string | null;
 }
@@ -188,7 +234,14 @@ export interface UpdateUserPayload {
 }
 
 export interface BulkUsersPayload {
-  action: "disable" | "archive" | "assign_role" | "end_access" | "transfer";
+  action:
+    | "disable"
+    | "enable"
+    | "unlock"
+    | "archive"
+    | "assign_role"
+    | "end_access"
+    | "transfer";
   user_ids: string[];
   params?: Record<string, unknown>;
   dry_run?: boolean;
@@ -219,9 +272,17 @@ export interface Outlet {
 export interface Property {
   id: string;
   name: string;
+  type?: "restaurant" | "hotel" | "camp" | "other";
   code?: string;
   address?: string;
+  gstin?: string;
+  is_active?: boolean;
   created_at?: string;
+}
+
+export interface RolePermissionEntry {
+  key: string;
+  limit?: number | null;
 }
 
 export interface Role {
@@ -229,7 +290,7 @@ export interface Role {
   key?: string;
   name: string;
   description?: string | null;
-  permissions?: string[];
+  permissions?: Array<string | RolePermissionEntry>;
   is_system?: boolean;
   created_at?: string;
 }
@@ -238,20 +299,75 @@ export interface Permission {
   key: string;
   name?: string;
   category?: string;
+  group?: string;
   description?: string;
+  supports_limit?: boolean;
+  limit_label?: string;
 }
 
 export interface PosDevice {
   id: string;
   name: string;
+  kind?: string;
   device_type?: string;
   outlet_id?: string | null;
   outlet_name?: string | null;
   status: "active" | "suspended" | "revoked" | "pending";
+  online?: boolean;
   last_seen_at?: string | null;
+  last_ip?: string | null;
   ip_address?: string | null;
   app_version?: string | null;
   created_at?: string;
+}
+
+export interface MfaPolicyCoverageItem {
+  id: string;
+  name: string;
+  email?: string | null;
+  category?: string;
+  covered: boolean;
+  mfa_enabled: boolean;
+  setup_deadline?: string | null;
+}
+
+export interface MfaPolicyRule {
+  required_for?: string;
+  grace_days?: number;
+}
+
+export interface MfaPolicyResponse {
+  effective?: MfaPolicyRule | string;
+  floor?: MfaPolicyRule | string;
+  chosen?: MfaPolicyRule | string;
+  levels?: string[];
+  coverage?: MfaPolicyCoverageItem[];
+  owner_can_edit?: boolean;
+  [key: string]: unknown;
+}
+
+export interface AuditStatusResponse {
+  chain?: string;
+  entries_in_live_log?: number;
+  oldest_live_entry_at?: string | null;
+  head_seq?: number | null;
+  last_checkpoint?: {
+    seq?: number;
+    created_at?: string;
+    [key: string]: unknown;
+  } | string | null;
+  last_check?: {
+    ok?: boolean;
+    checked_at?: string;
+    error?: string | null;
+    [key: string]: unknown;
+  } | null;
+  legal_hold?: {
+    on?: boolean;
+    reason?: string | null;
+    since?: string | null;
+  } | null;
+  [key: string]: unknown;
 }
 
 export interface PairingCode {

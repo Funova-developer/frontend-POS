@@ -1,7 +1,9 @@
 import { apiDownload, apiRequest } from "../apiClient";
 import {
   AuditHistoryEntry,
+  AuditStatusResponse,
   ExportFormat,
+  MfaPolicyResponse,
   Outlet,
   PaginatedResponse,
   PairingCode,
@@ -24,14 +26,24 @@ export const orgApi = {
     const res = await apiRequest<PaginatedResponse<Outlet> | Outlet[]>("/outlets");
     return unwrapList(res);
   },
-  createOutlet(payload: { name: string; property_id: string; code?: string }) {
+  createOutlet(payload: {
+    name: string;
+    property_id: string;
+    code?: string;
+    currency?: string;
+  }) {
     return apiRequest<Outlet>("/outlets", { method: "POST", body: payload });
   },
   async listProperties() {
     const res = await apiRequest<PaginatedResponse<Property> | Property[]>("/properties");
     return unwrapList(res);
   },
-  createProperty(payload: { name: string; code?: string }) {
+  createProperty(payload: {
+    name: string;
+    type?: "restaurant" | "hotel" | "camp" | "other";
+    address?: string;
+    gstin?: string;
+  }) {
     return apiRequest<Property>("/properties", { method: "POST", body: payload });
   },
 
@@ -40,10 +52,22 @@ export const orgApi = {
     const res = await apiRequest<PaginatedResponse<Role> | Role[]>("/roles");
     return unwrapList(res);
   },
-  createRole(payload: { name: string; key?: string; description?: string; permissions?: string[] }) {
+  createRole(payload: {
+    name: string;
+    key?: string;
+    description?: string;
+    permissions?: Array<string | { key: string; limit?: number | null }>;
+  }) {
     return apiRequest<Role>("/roles", { method: "POST", body: payload });
   },
-  updateRole(id: string, payload: { name?: string; description?: string; permissions?: string[] }) {
+  updateRole(
+    id: string,
+    payload: {
+      name?: string;
+      description?: string;
+      permissions?: Array<string | { key: string; limit?: number | null }>;
+    }
+  ) {
     return apiRequest<Role>(`/roles/${id}`, { method: "PATCH", body: payload });
   },
   async listPermissions() {
@@ -52,8 +76,10 @@ export const orgApi = {
   },
 
   // Devices & Pairing
-  async listDevices() {
-    const res = await apiRequest<PaginatedResponse<PosDevice> | PosDevice[]>("/devices");
+  async listDevices(query?: { status?: "active" | "suspended" | "revoked"; limit?: number }) {
+    const res = await apiRequest<PaginatedResponse<PosDevice> | PosDevice[]>("/devices", {
+      query,
+    });
     return unwrapList(res);
   },
   updateDevice(id: string, payload: { name?: string; outlet_id?: string }) {
@@ -81,6 +107,18 @@ export const orgApi = {
     password: string;
   }) {
     return apiRequest<PairingCode>("/devices/pairing-codes", {
+      method: "POST",
+      body: payload,
+    });
+  },
+  approvePairingRequest(payload: {
+    code: string;
+    name: string;
+    kind: "pos" | "waiter" | "kds" | "kiosk" | "manager" | "hub";
+    outlet_id: string;
+    password: string;
+  }) {
+    return apiRequest<PosDevice>("/devices/pairing-requests/approve", {
       method: "POST",
       body: payload,
     });
@@ -115,7 +153,7 @@ export const orgApi = {
     });
   },
   getMfaPolicy() {
-    return apiRequest<Record<string, unknown>>("/mfa/policy");
+    return apiRequest<MfaPolicyResponse>("/mfa/policy");
   },
   updateMfaPolicy(payload: Record<string, unknown>) {
     return apiRequest<Record<string, unknown>>("/mfa/policy", {
@@ -133,13 +171,22 @@ export const orgApi = {
     return unwrapList(res);
   },
   getAuditStatus() {
-    return apiRequest<Record<string, unknown>>("/audit/status");
+    return apiRequest<AuditStatusResponse>("/audit/status");
   },
   verifyAuditChain() {
     return apiRequest<Record<string, unknown>>("/audit/verify", { method: "POST" });
   },
-  exportAudit(format: ExportFormat = "csv") {
-    return apiDownload("/audit/export", { format }, `audit-logs.${format}`);
+  getAuditRetentionPreview() {
+    return apiRequest<Record<string, unknown>>("/audit/retention/preview");
+  },
+  purgeAuditRetention(payload: { confirm_purge: boolean; older_than_days?: number }) {
+    return apiRequest<Record<string, unknown>>("/audit/retention/purge", {
+      method: "POST",
+      body: payload,
+    });
+  },
+  exportAudit(format: ExportFormat = "csv", query?: { action?: string; category?: string }) {
+    return apiDownload("/audit/export", { ...query, format }, `audit-logs.${format}`);
   },
 
   // Platform Tenants
