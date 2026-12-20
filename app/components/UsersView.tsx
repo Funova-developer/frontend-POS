@@ -15,7 +15,9 @@ import {
 } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import PageHeader from "./PageHeader";
 import PasswordInput from "./PasswordInput";
+import SecretDialog from "./ui/SecretDialog";
 import { orgApi } from "../lib/api/orgApi";
 import {
   AuditHistoryEntry,
@@ -44,17 +46,22 @@ import {
 } from "../lib/validation";
 
 export default function UsersView({ searchQuery }: { searchQuery: string }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, hasPerm } = useAuth();
   const toast = useToast();
   const [users, setUsers] = useState<IdentityUser[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<UserStatus | "all">("all");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [outletFilter, setOutletFilter] = useState("");
+  const [sortBy, setSortBy] = useState<"name" | "created_at" | "last_login_at" | "status" | "email">("created_at");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
   const [totalUsers, setTotalUsers] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [generatedPinInfo, setGeneratedPinInfo] = useState<{ name: string; pin: string } | null>(null);
 
   // Create modal
   const [showCreate, setShowCreate] = useState(false);
@@ -88,7 +95,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
   const [transferTo, setTransferTo] = useState("");
   const [targetNewEmail, setTargetNewEmail] = useState("");
   const [bulkAction, setBulkAction] = useState<
-    "disable" | "archive" | "assign_role" | "end_access" | "transfer"
+    "disable" | "enable" | "unlock" | "archive" | "assign_role" | "end_access" | "transfer"
   >("disable");
 
   const notify = useCallback(
@@ -109,6 +116,10 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           limit: 15,
           search: searchQuery.trim() || undefined,
           status: statusFilter,
+          role_id: roleFilter || undefined,
+          outlet_id: outletFilter || undefined,
+          sort: sortBy,
+          order: sortOrder,
         }),
         orgApi.listRoles(),
         orgApi.listOutlets(),
@@ -136,7 +147,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, page, searchQuery, statusFilter, notify]);
+  }, [isAuthenticated, page, searchQuery, statusFilter, roleFilter, outletFilter, sortBy, sortOrder, notify]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -195,11 +206,16 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    const hasEmail = Boolean(newEmail.trim());
     const errs: ValidationErrors = {
       newName: validateRequired(newName, "Full name", 2),
       newEmail: validateEmail(newEmail, false),
       newPhone: validatePhone(newPhone, false),
-      newPassword: validatePassword(newPassword, { required: false, minLength: 8 }),
+      newPassword: hasEmail
+        ? validatePassword(newPassword, { required: true, minLength: 8 })
+        : newPassword
+        ? "Password is only allowed when an email is provided."
+        : undefined,
       newPin: validatePin(newPin, false),
     };
     setCreateErrors(errs);
@@ -208,17 +224,20 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
       return;
     }
     try {
-      await usersApi.createUser({
+      const created = await usersApi.createUser({
         name: newName.trim(),
         email: newEmail.trim() || undefined,
         phone: newPhone.trim() || undefined,
-        password: newPassword || undefined,
-        pin: newPin || undefined,
-        must_change_password: Boolean(newPassword),
+        password: hasEmail ? newPassword : undefined,
+        pin: newPin.trim() || undefined,
+        must_change_password: hasEmail ? true : undefined,
         assignment: newRoleId.trim()
           ? { role_id: newRoleId.trim(), scope_type: "tenant" }
           : undefined,
       });
+      if (created.temporary_pin) {
+        setGeneratedPinInfo({ name: created.name, pin: created.temporary_pin });
+      }
       setShowCreate(false);
       setNewName("");
       setNewEmail("");
@@ -236,26 +255,46 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
 
   const handleExport = async (format: ExportFormat) => {
     try {
-      await usersApi.exportUsers({
+      const res = await usersApi.exportUsers({
         search: searchQuery.trim() || undefined,
         status: statusFilter,
+        role_id: roleFilter || undefined,
+        outlet_id: outletFilter || undefined,
+        sort: sortBy,
+        order: sortOrder,
         format,
       });
+      if (res.truncated) {
+        toast.success(
+          "Export downloaded (truncated)",
+          `Exported ${res.rows ?? "maximum"} rows. Narrow your filters to export all records.`
+        );
+      } else {
+        toast.success("Export downloaded", res.filename);
+      }
     } catch (err) {
       notify("err", err instanceof ApiError ? err.message : "Export failed.");
     }
   };
 
-  const handleBulkAction = async () => {
+  const handleBulkAction = async (dryRun = false) => {
     if (selectedIds.length === 0) return;
     try {
-      await usersApi.bulkUsers({
+      const res = await usersApi.bulkUsers({
         action: bulkAction,
         user_ids: selectedIds,
-        password: bulkAction === "archive" ? adminPassword || undefined : undefined,
+        dry_run: dryRun,
+        password: bulkAction === "archive" && !dryRun ? adminPassword || undefined : undefined,
       });
+      if (dryRun) {
+        toast.success(
+          "Dry-run preview complete",
+          `${res.processed ?? selectedIds.length} user(s) would be affected by "${bulkAction}".`
+        );
+        return;
+      }
       setSelectedIds([]);
-      notify("ok", `Bulk action "${bulkAction}" executed.`);
+      notify("ok", `Bulk action "${bulkAction}" executed (${res.processed ?? selectedIds.length} processed).`);
       await loadUsers();
     } catch (err) {
       notify("err", err instanceof ApiError ? err.message : "Bulk action failed.");
@@ -282,10 +321,26 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
 
   return (
     <div className="d-flex flex-column gap-3">
+      <PageHeader
+        badge="Team Directory"
+        title="Staff & User Management"
+        subtitle="Create staff accounts, assign outlet roles, manage PINs, and inspect user audit history."
+        icon={<FaUsers size={11} />}
+      />
+
+      <SecretDialog
+        open={Boolean(generatedPinInfo)}
+        title={`Till PIN for ${generatedPinInfo?.name || "Staff"}`}
+        subtitle="Share this one-time PIN with the staff member. They will be asked to set their own PIN on first sign-in."
+        secretLabel="One-Time Till PIN"
+        secretValue={generatedPinInfo?.pin || ""}
+        onClose={() => setGeneratedPinInfo(null)}
+      />
+
       {/* Top Toolbar */}
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div className="d-flex flex-wrap gap-2">
-          {(["all", "active", "disabled", "invited", "archived"] as const).map((s) => (
+        <div className="df-seg-group overflow-auto">
+          {(["all", "active", "disabled", "locked", "archived"] as const).map((s) => (
             <button
               key={s}
               type="button"
@@ -293,49 +348,102 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                 setStatusFilter(s);
                 setPage(1);
               }}
-              className={`pos-pill text-capitalize ${statusFilter === s ? "active" : ""}`}
+              className={`df-seg-btn text-capitalize ${statusFilter === s ? "active" : ""}`}
             >
               {s}
             </button>
           ))}
         </div>
 
-        <div className="d-flex align-items-center gap-2">
-          <div className="dropdown">
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          <select
+            value={roleFilter}
+            onChange={(e) => {
+              setRoleFilter(e.target.value);
+              setPage(1);
+            }}
+            className="pos-input px-2 py-1"
+            style={{ fontSize: "0.8rem", height: 36 }}
+            aria-label="Filter by role"
+          >
+            <option value="">All Roles</option>
+            {roles.map((r) => (
+              <option key={r.id} value={r.id}>{r.name}</option>
+            ))}
+          </select>
+
+          <select
+            value={outletFilter}
+            onChange={(e) => {
+              setOutletFilter(e.target.value);
+              setPage(1);
+            }}
+            className="pos-input px-2 py-1"
+            style={{ fontSize: "0.8rem", height: 36 }}
+            aria-label="Filter by outlet"
+          >
+            <option value="">All Outlets</option>
+            {outlets.map((o) => (
+              <option key={o.id} value={o.id}>{o.name}</option>
+            ))}
+          </select>
+
+          <select
+            value={`${sortBy}:${sortOrder}`}
+            onChange={(e) => {
+              const [s, o] = e.target.value.split(":") as [typeof sortBy, typeof sortOrder];
+              setSortBy(s);
+              setSortOrder(o);
+            }}
+            className="pos-input px-2 py-1"
+            style={{ fontSize: "0.8rem", height: 36 }}
+            aria-label="Sort users"
+          >
+            <option value="created_at:desc">Newest First</option>
+            <option value="name:asc">Name (A–Z)</option>
+            <option value="last_login_at:desc">Last Sign-In</option>
+            <option value="status:asc">Status</option>
+          </select>
+
+          {hasPerm("user.export") && (
+            <div className="dropdown">
+              <button
+                type="button"
+                className="pos-btn-icon px-3 py-2 dropdown-toggle d-flex align-items-center gap-2"
+                data-bs-toggle="dropdown"
+                style={{ fontSize: "0.82rem" }}
+              >
+                <FaDownload size={12} />
+                <span>Export</span>
+              </button>
+              <ul className="dropdown-menu dropdown-menu-end">
+                {(["csv", "json", "ndjson", "xlsx", "pdf"] as ExportFormat[]).map((fmt) => (
+                  <li key={fmt}>
+                    <button
+                      type="button"
+                      className="dropdown-item text-uppercase"
+                      style={{ fontSize: "0.8rem" }}
+                      onClick={() => handleExport(fmt)}
+                    >
+                      {fmt}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {hasPerm("user.manage") && (
             <button
               type="button"
-              className="pos-btn-icon px-3 py-2 dropdown-toggle d-flex align-items-center gap-2"
-              data-bs-toggle="dropdown"
+              onClick={() => setShowCreate(true)}
+              className="pos-btn-primary px-3 py-2 d-flex align-items-center gap-2"
               style={{ fontSize: "0.82rem" }}
             >
-              <FaDownload size={12} />
-              <span>Export</span>
+              <FaPlus size={12} />
+              <span>New User</span>
             </button>
-            <ul className="dropdown-menu dropdown-menu-end">
-              {(["csv", "json", "ndjson", "xlsx", "pdf"] as ExportFormat[]).map((fmt) => (
-                <li key={fmt}>
-                  <button
-                    type="button"
-                    className="dropdown-item text-uppercase"
-                    style={{ fontSize: "0.8rem" }}
-                    onClick={() => handleExport(fmt)}
-                  >
-                    {fmt}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="pos-btn-primary px-3 py-2 d-flex align-items-center gap-2"
-            style={{ fontSize: "0.82rem" }}
-          >
-            <FaPlus size={12} />
-            <span>New User</span>
-          </button>
+          )}
         </div>
       </div>
 
@@ -353,14 +461,35 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
               style={{ fontSize: "0.82rem" }}
             >
               <option value="disable">Disable</option>
+              <option value="enable">Enable</option>
+              <option value="unlock">Unlock</option>
               <option value="archive">Archive</option>
               <option value="assign_role">Assign Role</option>
               <option value="end_access">End Access</option>
               <option value="transfer">Transfer</option>
             </select>
+            {bulkAction === "archive" && (
+              <div style={{ width: 180 }}>
+                <PasswordInput
+                  placeholder="Password *"
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  className="py-1"
+                  style={{ fontSize: "0.8rem" }}
+                />
+              </div>
+            )}
             <button
               type="button"
-              onClick={handleBulkAction}
+              onClick={() => void handleBulkAction(true)}
+              className="pos-btn-icon px-3 py-1"
+              style={{ fontSize: "0.8rem" }}
+            >
+              Preview
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleBulkAction(false)}
               className="pos-btn-primary px-3 py-1"
               style={{ fontSize: "0.8rem" }}
             >

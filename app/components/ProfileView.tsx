@@ -13,11 +13,14 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import PasswordInput from "./PasswordInput";
+import QrCodeSvg from "./ui/QrCodeSvg";
+import SecretDialog from "./ui/SecretDialog";
 import { authApi } from "../lib/api/authApi";
 import {
   formatUserRoles,
   OtpChannel,
   PendingEmailChange,
+  SessionPolicySummary,
   TwoFactorSetupResponse,
   TwoFactorStatus,
   UserSession,
@@ -43,6 +46,11 @@ export default function ProfileView({
 }: ProfileViewProps) {
   const { user, isAuthenticated, logoutAll, refreshUser } = useAuth();
   const toast = useToast();
+
+  type AccountTab = "profile" | "signin" | "two-step" | "devices";
+  const [activeTab, setActiveTab] = useState<AccountTab>(
+    user?.pin_must_change ? "signin" : "profile"
+  );
 
   const [name, setName] = useState(user?.name || "");
   const [phone, setPhone] = useState(user?.phone || "");
@@ -93,6 +101,7 @@ export default function ProfileView({
 
   // Sessions
   const [sessions, setSessions] = useState<UserSession[]>([]);
+  const [sessionPolicy, setSessionPolicy] = useState<SessionPolicySummary | null>(null);
   const [formErrors, setFormErrors] = useState<ValidationErrors>({});
 
   const showFeedback = (type: "ok" | "err", text: string) => {
@@ -114,6 +123,9 @@ export default function ProfileView({
           ? sessRes.value
           : sessRes.value.sessions || [];
         setSessions(list);
+        if (!Array.isArray(sessRes.value) && sessRes.value.policy) {
+          setSessionPolicy(sessRes.value.policy);
+        }
       }
       if (mfaRes.status === "fulfilled") {
         setTwoFa(mfaRes.value);
@@ -464,11 +476,38 @@ export default function ProfileView({
             </button>
           </div>
         </div>
+
+        {/* 4-Tab Bar (Section 7.25) */}
+        <div className="d-flex flex-wrap gap-2 mt-4 pt-3 border-top">
+          {(
+            [
+              { id: "profile", label: "Profile" },
+              { id: "signin", label: "Sign-in" },
+              { id: "two-step", label: "Two-step" },
+              { id: "devices", label: `My devices (${sessions.length})` },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={
+                activeTab === t.id
+                  ? "pos-btn-primary px-3 py-2"
+                  : "pos-btn-icon px-3 py-2"
+              }
+              style={{ fontSize: "0.82rem" }}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Personal Info + Password + PIN */}
+      {/* Tab 1: Profile (Personal Info + Email Change + Phone Verification) */}
+      {activeTab === "profile" && (
       <div className="row g-4">
-        <div className="col-12 col-lg-4">
+        <div className="col-12 col-lg-5">
           <form onSubmit={handleSaveProfile} noValidate className="pos-surface p-4 h-100 d-flex flex-column">
             <h3 className="h6 fw-bold mb-3">Personal Details</h3>
             <div className="mb-3">
@@ -503,177 +542,7 @@ export default function ProfileView({
           </form>
         </div>
 
-        <div className="col-12 col-lg-4">
-          <form onSubmit={handleChangePassword} noValidate className="pos-surface p-4 h-100 d-flex flex-column">
-            <h3 className="h6 fw-bold mb-3 d-flex align-items-center gap-2">
-              <FaKey size={13} style={{ color: "var(--accent)" }} />
-              <span>Change Password</span>
-            </h3>
-            <div className="mb-2">
-              <PasswordInput
-                placeholder="Current password"
-                value={currentPwd}
-                onChange={(e) => {
-                  setCurrentPwd(e.target.value);
-                  if (formErrors.currentPwd) setFormErrors((p) => ({ ...p, currentPwd: undefined }));
-                }}
-                isInvalid={Boolean(formErrors.currentPwd)}
-              />
-              {formErrors.currentPwd && <div className="pos-field-error">{formErrors.currentPwd}</div>}
-            </div>
-            <div className="mb-2">
-              <PasswordInput
-                placeholder="New password (min 8 chars)"
-                value={newPwd}
-                onChange={(e) => {
-                  setNewPwd(e.target.value);
-                  if (formErrors.newPwd) setFormErrors((p) => ({ ...p, newPwd: undefined }));
-                }}
-                isInvalid={Boolean(formErrors.newPwd)}
-              />
-              {formErrors.newPwd && <div className="pos-field-error">{formErrors.newPwd}</div>}
-            </div>
-            <div className="mb-4">
-              <PasswordInput
-                placeholder="Confirm new password"
-                value={confirmPwd}
-                onChange={(e) => {
-                  setConfirmPwd(e.target.value);
-                  if (formErrors.confirmPwd) setFormErrors((p) => ({ ...p, confirmPwd: undefined }));
-                }}
-                isInvalid={Boolean(formErrors.confirmPwd)}
-              />
-              {formErrors.confirmPwd && <div className="pos-field-error">{formErrors.confirmPwd}</div>}
-            </div>
-            <button type="submit" className="pos-btn-primary py-2 mt-auto">
-              Update Password
-            </button>
-          </form>
-        </div>
-
-        <div className="col-12 col-lg-4">
-          <form onSubmit={handleChangePin} noValidate className="pos-surface p-4 h-100 d-flex flex-column">
-            <h3 className="h6 fw-bold mb-3">Change Till PIN</h3>
-            <div className="mb-3">
-              <label className="form-label small fw-semibold">New PIN (4–8 digits)</label>
-              <PasswordInput
-                maxLength={8}
-                value={newPin}
-                onChange={(e) => {
-                  setNewPin(e.target.value);
-                  if (formErrors.newPin) setFormErrors((p) => ({ ...p, newPin: undefined }));
-                }}
-                placeholder="••••"
-                isInvalid={Boolean(formErrors.newPin)}
-                className="tabular-nums"
-              />
-              {formErrors.newPin && <div className="pos-field-error">{formErrors.newPin}</div>}
-            </div>
-            <div className="mb-4">
-              <label className="form-label small fw-semibold">Account Password</label>
-              <PasswordInput
-                value={pinPwd}
-                onChange={(e) => setPinPwd(e.target.value)}
-                placeholder="Required for password login"
-              />
-            </div>
-            <button type="submit" className="pos-btn-primary py-2 mt-auto">
-              Update Till PIN
-            </button>
-          </form>
-        </div>
-      </div>
-
-      {/* 2FA + Email Change + Phone Verification */}
-      <div className="row g-4">
-        <div className="col-12 col-lg-6">
-          <div className="pos-surface p-4 h-100">
-            <div className="d-flex align-items-center justify-content-between mb-3">
-              <h3 className="h6 fw-bold mb-0 d-flex align-items-center gap-2">
-                <FaShieldAlt size={14} style={{ color: "var(--accent)" }} />
-                <span>Two-Factor Authentication (2FA)</span>
-              </h3>
-              <span
-                className="badge rounded-pill"
-                style={{
-                  background: twoFa.enabled ? "rgba(34,197,94,0.15)" : "var(--bg-surface-muted)",
-                  color: twoFa.enabled ? "#22c55e" : "var(--text-secondary)",
-                }}
-              >
-                {twoFa.enabled ? "Enabled" : "Disabled"}
-              </span>
-            </div>
-
-            <div className="row g-2 mb-3">
-              <div className="col-6">
-                <PasswordInput
-                  placeholder="Current password"
-                  value={twoFaPwd}
-                  onChange={(e) => setTwoFaPwd(e.target.value)}
-                />
-              </div>
-              <div className="col-6">
-                <input
-                  type="text"
-                  placeholder="6-digit code"
-                  value={twoFaCode}
-                  onChange={(e) => setTwoFaCode(e.target.value)}
-                  className="pos-input w-100 px-3 py-2 tabular-nums"
-                />
-              </div>
-            </div>
-
-            {twoFaSetup && (
-              <div className="pos-surface-muted p-3 mb-3" style={{ fontSize: "0.78rem" }}>
-                <div className="fw-semibold mb-1">Authenticator Secret</div>
-                <code className="d-block text-break mb-1">{twoFaSetup.secret}</code>
-                {(twoFaSetup.otpauth_uri || twoFaSetup.otpauth_url) && (
-                  <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
-                    URI: <code className="text-break">{twoFaSetup.otpauth_uri || twoFaSetup.otpauth_url}</code>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {recoveryCodes && (
-              <div className="pos-surface-muted p-3 mb-3" style={{ fontSize: "0.78rem" }}>
-                <div className="fw-semibold mb-1">Recovery Codes</div>
-                <div className="d-flex flex-wrap gap-2">
-                  {recoveryCodes.map((c) => (
-                    <code key={c}>{c}</code>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="d-flex flex-wrap gap-2">
-              {!twoFa.enabled ? (
-                <>
-                  <button type="button" onClick={handleSetup2fa} className="pos-btn-icon px-3 py-2" style={{ fontSize: "0.8rem" }}>
-                    Setup 2FA
-                  </button>
-                  <button type="button" onClick={handleEnable2fa} className="pos-btn-primary px-3 py-2" style={{ fontSize: "0.8rem" }}>
-                    Enable with Code
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button type="button" onClick={handleStepUp2fa} className="pos-btn-primary px-3 py-2" style={{ fontSize: "0.8rem" }}>
-                    Step-Up Verify
-                  </button>
-                  <button type="button" onClick={handleRegenRecovery} className="pos-btn-icon px-3 py-2" style={{ fontSize: "0.8rem" }}>
-                    Regenerate Codes
-                  </button>
-                  <button type="button" onClick={handleDisable2fa} className="pos-btn-icon px-3 py-2 text-danger" style={{ fontSize: "0.8rem" }}>
-                    Disable 2FA
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="col-12 col-lg-6">
+        <div className="col-12 col-lg-7">
           <div className="pos-surface p-4 h-100 d-flex flex-column gap-4">
             {/* Email Change */}
             <div>
@@ -805,11 +674,229 @@ export default function ProfileView({
           </div>
         </div>
       </div>
+      )}
 
-      {/* Active Sessions */}
+      {/* Tab 2: Sign-in (Password + PIN) */}
+      {activeTab === "signin" && (
+      <div className="row g-4">
+        <div className="col-12 col-lg-6">
+          <form onSubmit={handleChangePassword} noValidate className="pos-surface p-4 h-100 d-flex flex-column">
+            <h3 className="h6 fw-bold mb-3 d-flex align-items-center gap-2">
+              <FaKey size={13} style={{ color: "var(--accent)" }} />
+              <span>Change Password</span>
+            </h3>
+            <div className="mb-2">
+              <PasswordInput
+                placeholder="Current password"
+                value={currentPwd}
+                onChange={(e) => {
+                  setCurrentPwd(e.target.value);
+                  if (formErrors.currentPwd) setFormErrors((p) => ({ ...p, currentPwd: undefined }));
+                }}
+                isInvalid={Boolean(formErrors.currentPwd)}
+              />
+              {formErrors.currentPwd && <div className="pos-field-error">{formErrors.currentPwd}</div>}
+            </div>
+            <div className="mb-2">
+              <PasswordInput
+                placeholder="New password (min 8 chars)"
+                value={newPwd}
+                onChange={(e) => {
+                  setNewPwd(e.target.value);
+                  if (formErrors.newPwd) setFormErrors((p) => ({ ...p, newPwd: undefined }));
+                }}
+                isInvalid={Boolean(formErrors.newPwd)}
+              />
+              {formErrors.newPwd && <div className="pos-field-error">{formErrors.newPwd}</div>}
+            </div>
+            <div className="mb-4">
+              <PasswordInput
+                placeholder="Confirm new password"
+                value={confirmPwd}
+                onChange={(e) => {
+                  setConfirmPwd(e.target.value);
+                  if (formErrors.confirmPwd) setFormErrors((p) => ({ ...p, confirmPwd: undefined }));
+                }}
+                isInvalid={Boolean(formErrors.confirmPwd)}
+              />
+              {formErrors.confirmPwd && <div className="pos-field-error">{formErrors.confirmPwd}</div>}
+            </div>
+            <button type="submit" className="pos-btn-primary py-2 mt-auto">
+              Update Password
+            </button>
+          </form>
+        </div>
+
+        <div className="col-12 col-lg-6">
+          <form onSubmit={handleChangePin} noValidate className="pos-surface p-4 h-100 d-flex flex-column">
+            <h3 className="h6 fw-bold mb-3">Change Till PIN</h3>
+            <div className="mb-3">
+              <label className="form-label small fw-semibold">New PIN (4–8 digits)</label>
+              <PasswordInput
+                maxLength={8}
+                value={newPin}
+                onChange={(e) => {
+                  setNewPin(e.target.value);
+                  if (formErrors.newPin) setFormErrors((p) => ({ ...p, newPin: undefined }));
+                }}
+                placeholder="••••"
+                isInvalid={Boolean(formErrors.newPin)}
+                className="tabular-nums"
+              />
+              {formErrors.newPin && <div className="pos-field-error">{formErrors.newPin}</div>}
+            </div>
+            <div className="mb-4">
+              <label className="form-label small fw-semibold">Account Password</label>
+              <PasswordInput
+                value={pinPwd}
+                onChange={(e) => setPinPwd(e.target.value)}
+                placeholder="Required for password login"
+              />
+            </div>
+            <button type="submit" className="pos-btn-primary py-2 mt-auto">
+              Update Till PIN
+            </button>
+          </form>
+        </div>
+      </div>
+      )}
+
+      {/* Tab 3: Two-step */}
+      {activeTab === "two-step" && (
+      <div className="row g-4">
+        <div className="col-12 col-lg-8">
+          <div className="pos-surface p-4 h-100">
+            <div className="d-flex align-items-center justify-content-between mb-3">
+              <h3 className="h6 fw-bold mb-0 d-flex align-items-center gap-2">
+                <FaShieldAlt size={14} style={{ color: "var(--accent)" }} />
+                <span>Two-Factor Authentication (2FA)</span>
+              </h3>
+              <span
+                className="badge rounded-pill"
+                style={{
+                  background: twoFa.enabled ? "rgba(34,197,94,0.15)" : "var(--bg-surface-muted)",
+                  color: twoFa.enabled ? "#22c55e" : "var(--text-secondary)",
+                }}
+              >
+                {twoFa.enabled
+                  ? `Enabled${
+                      twoFa.recovery_codes_remaining !== undefined
+                        ? ` · ${twoFa.recovery_codes_remaining} codes left`
+                        : ""
+                    }`
+                  : "Disabled"}
+              </span>
+            </div>
+
+            <div className="row g-2 mb-3">
+              <div className="col-6">
+                <PasswordInput
+                  placeholder="Current password"
+                  value={twoFaPwd}
+                  onChange={(e) => setTwoFaPwd(e.target.value)}
+                />
+              </div>
+              <div className="col-6">
+                <input
+                  type="text"
+                  placeholder="6-digit code"
+                  value={twoFaCode}
+                  onChange={(e) => setTwoFaCode(e.target.value)}
+                  className="pos-input w-100 px-3 py-2 tabular-nums"
+                />
+              </div>
+            </div>
+
+            {twoFaSetup && (
+              <div className="pos-surface-muted p-3 mb-3 d-flex flex-column flex-sm-row align-items-center gap-3" style={{ fontSize: "0.78rem" }}>
+                <QrCodeSvg
+                  value={twoFaSetup.otpauth_uri || twoFaSetup.otpauth_url || twoFaSetup.secret}
+                  size={156}
+                  label="Authenticator QR code"
+                />
+                <div className="flex-grow-1">
+                  <div className="fw-semibold mb-1">Scan QR or enter secret manually</div>
+                  <code className="d-block text-break mb-1">{twoFaSetup.secret}</code>
+                  {(twoFaSetup.otpauth_uri || twoFaSetup.otpauth_url) && (
+                    <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
+                      Authenticator app: Google Authenticator, 1Password, or Authy
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="d-flex flex-wrap gap-2">
+              {!twoFa.enabled ? (
+                <>
+                  <button type="button" onClick={handleSetup2fa} className="pos-btn-icon px-3 py-2" style={{ fontSize: "0.8rem" }}>
+                    Setup 2FA
+                  </button>
+                  <button type="button" onClick={handleEnable2fa} className="pos-btn-primary px-3 py-2" style={{ fontSize: "0.8rem" }}>
+                    Enable with Code
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" onClick={handleStepUp2fa} className="pos-btn-primary px-3 py-2" style={{ fontSize: "0.8rem" }}>
+                    Step-Up Verify
+                  </button>
+                  <button type="button" onClick={handleRegenRecovery} className="pos-btn-icon px-3 py-2" style={{ fontSize: "0.8rem" }}>
+                    Regenerate Codes
+                  </button>
+                  <button
+                    type="button"
+                    disabled={twoFa.can_disable === false}
+                    onClick={handleDisable2fa}
+                    className="pos-btn-icon px-3 py-2 text-danger"
+                    style={{ fontSize: "0.8rem", opacity: twoFa.can_disable === false ? 0.5 : 1 }}
+                    title={
+                      twoFa.can_disable === false
+                        ? "Workspace policy requires two-step verification for your account"
+                        : "Disable 2FA"
+                    }
+                  >
+                    Disable 2FA
+                  </button>
+                </>
+              )}
+            </div>
+            {twoFa.enabled && twoFa.can_disable === false && (
+              <div className="small text-secondary mt-2">
+                Your workspace policy requires 2-step verification on this account, so it cannot be turned off.
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+      )}
+
+      {/* Tab 4: My devices */}
+      {activeTab === "devices" && (
       <div className="pos-surface p-4">
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-          <h3 className="h6 fw-bold mb-0">Signed-in Devices &amp; Sessions</h3>
+          <div>
+            <h3 className="h6 fw-bold mb-0">Signed-in Devices &amp; Sessions</h3>
+            {sessionPolicy && (
+              <div className="d-flex flex-wrap gap-2 mt-2">
+                {sessionPolicy.max_devices !== undefined && (
+                  <span className="badge rounded-pill text-bg-light border">
+                    Max devices: {String(sessionPolicy.max_devices)}
+                  </span>
+                )}
+                {sessionPolicy.idle_timeout_minutes !== undefined && (
+                  <span className="badge rounded-pill text-bg-light border">
+                    Idle timeout: {String(sessionPolicy.idle_timeout_minutes)}m
+                  </span>
+                )}
+                {sessionPolicy.absolute_hours !== undefined && (
+                  <span className="badge rounded-pill text-bg-light border">
+                    Max session: {String(sessionPolicy.absolute_hours)}h
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
           {isAuthenticated && sessions.length > 1 && (
             <button
               type="button"
@@ -836,10 +923,14 @@ export default function ProfileView({
                 <div>
                   <div className="fw-semibold" style={{ fontSize: "0.86rem" }}>
                     {sess.device_name || sess.user_agent || "POS Device"}
+                    {sess.device_kind ? ` (${sess.device_kind})` : ""}
                   </div>
                   <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
-                    {sess.location || sess.ip_address || "Unknown location"} ·{" "}
-                    {sess.last_active_at || "Active"}
+                    {sess.ip || sess.location || sess.ip_address || "Unknown IP"}
+                    {sess.auth_method ? ` · ${sess.auth_method}` : ""} ·{" "}
+                    {sess.last_active_at
+                      ? `Last active ${new Date(sess.last_active_at).toLocaleString()}`
+                      : "Active"}
                   </div>
                 </div>
               </div>
@@ -868,6 +959,15 @@ export default function ProfileView({
           ))}
         </div>
       </div>
+      )}
+
+      <SecretDialog
+        open={Boolean(recoveryCodes && recoveryCodes.length > 0)}
+        title="Save Your 10 Recovery Codes"
+        subtitle="Each recovery code can be used once if you lose access to your authenticator app."
+        codes={recoveryCodes || []}
+        onClose={() => setRecoveryCodes(null)}
+      />
     </div>
   );
 }

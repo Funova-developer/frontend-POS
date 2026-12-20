@@ -189,4 +189,91 @@ export const platformUsersApi = {
       body: { password },
     });
   },
+
+  // Platform Businesses (/platform/tenants)
+  listTenants(query?: { page?: number; limit?: number; search?: string; status?: string }) {
+    return apiRequest<
+      PaginatedResponse<Record<string, unknown>> | Array<Record<string, unknown>>
+    >("/platform/tenants", { query });
+  },
+
+  createTenant(payload: {
+    name: string;
+    slug?: string;
+    owner_name: string;
+    owner_email: string;
+    owner_password?: string;
+  }) {
+    return apiRequest<Record<string, unknown>>("/platform/tenants", {
+      method: "POST",
+      body: payload,
+    });
+  },
+
+  getTenant(id: string) {
+    return apiRequest<Record<string, unknown>>(`/platform/tenants/${id}`);
+  },
+
+  suspendTenant(id: string, reason?: string) {
+    return apiRequest<void>(`/platform/tenants/${id}/suspend`, {
+      method: "POST",
+      body: reason ? { reason } : {},
+    });
+  },
+
+  resumeTenant(id: string) {
+    return apiRequest<void>(`/platform/tenants/${id}/resume`, {
+      method: "POST",
+    });
+  },
+
+  updateTenantLimits(id: string, payload: Record<string, unknown>) {
+    return apiRequest<Record<string, unknown>>(`/platform/tenants/${id}/limits`, {
+      method: "PUT",
+      body: payload,
+    });
+  },
+
+  updateTenantPolicies(id: string, payload: Record<string, unknown>) {
+    return apiRequest<Record<string, unknown>>(`/platform/tenants/${id}/policies`, {
+      method: "PUT",
+      body: payload,
+    });
+  },
+
+  inviteTenantOwner(id: string, payload: { email: string; name?: string }) {
+    return apiRequest<Record<string, unknown>>(`/platform/tenants/${id}/invites`, {
+      method: "POST",
+      body: payload,
+    });
+  },
+
+  // Platform Audit & Policies
+  getPlatformAuditStatus() {
+    return apiRequest<Record<string, unknown>>("/platform/audit/status");
+  },
+
+  listPlatformAudit(query?: { page?: number; limit?: number; action?: string; category?: string }) {
+    return apiRequest<PaginatedResponse<AuditHistoryEntry> | AuditHistoryEntry[]>(
+      "/platform/audit",
+      { query }
+    );
+  },
+
+  verifyPlatformAudit() {
+    return apiRequest<Record<string, unknown>>("/platform/audit/verify", {
+      method: "POST",
+    });
+  },
+
+  setLegalHold(payload: { enabled: boolean; reason?: string; tenant_id?: string }) {
+    return apiRequest<Record<string, unknown>>("/platform/audit/legal-hold", {
+      method: "POST",
+      body: payload,
+    });
+  },
+
+  exportPlatformAudit(format: ExportFormat = "csv") {
+    return apiDownload("/platform/audit/export", { format }, `platform-audit.${format}`);
+  },
 };

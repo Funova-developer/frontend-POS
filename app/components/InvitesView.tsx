@@ -5,6 +5,7 @@ import { FaPaperPlane, FaPlus, FaRedo, FaTimes, FaUserPlus } from "react-icons/f
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { orgApi } from "../lib/api/orgApi";
+import PageHeader from "./PageHeader";
 import { Outlet, Role, ScopeType, StaffInvite } from "../lib/api/types";
 import { usersApi } from "../lib/api/usersApi";
 import { ApiError } from "../lib/apiClient";
@@ -125,6 +126,24 @@ export default function InvitesView() {
 
   return (
     <div className="d-flex flex-column gap-3">
+      <PageHeader
+        badge="Team Onboarding"
+        title="Staff Invitations"
+        subtitle="Send 7-day email invitations, track acceptance status, and manage pending onboarding."
+        icon={<FaUserPlus size={11} />}
+        actions={
+          <button
+            type="button"
+            onClick={() => setShowModal(true)}
+            className="pos-btn-primary px-3 py-2 d-flex align-items-center gap-2"
+            style={{ fontSize: "0.84rem" }}
+          >
+            <FaPlus size={12} />
+            <span>Send Invite</span>
+          </button>
+        }
+      />
+
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div className="d-flex flex-wrap gap-2">
           {(["all", "pending", "accepted", "cancelled", "expired"] as const).map((s) => (
@@ -138,15 +157,9 @@ export default function InvitesView() {
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          onClick={() => setShowModal(true)}
-          className="pos-btn-primary px-3 py-2 d-flex align-items-center gap-2"
-          style={{ fontSize: "0.82rem" }}
-        >
-          <FaPlus size={12} />
-          <span>Send Invite</span>
-        </button>
+        <span className="small fw-medium" style={{ color: "var(--text-secondary)" }}>
+          Showing {invites.length} invitation{invites.length === 1 ? "" : "s"}
+        </span>
       </div>
 
       <div className="pos-surface p-3 p-md-4">

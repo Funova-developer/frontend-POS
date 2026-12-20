@@ -56,6 +56,12 @@ export function validatePin(value: string, required = true): string | undefined 
   const trimmed = value.trim();
   if (!trimmed) return required ? "Till PIN is required." : undefined;
   if (!PIN_RE.test(trimmed)) return "Till PIN must be 4 to 8 digits (numbers only).";
+  if (/^(\d)\1+$/.test(trimmed)) {
+    return "PIN cannot be all repeating digits.";
+  }
+  if (/^(0123|1234|2345|3456|4567|5678|6789|9876|8765|7654|6543|5432|4321|3210|2580)/.test(trimmed)) {
+    return "PIN is too easy to guess. Choose a stronger PIN.";
+  }
   return undefined;
 }
 
@@ -63,6 +69,15 @@ export function validateOtp(value: string, label = "Verification code"): string 
   const trimmed = value.trim();
   if (!trimmed) return `${label} is required.`;
   if (!OTP_RE.test(trimmed)) return `${label} must be exactly 6 digits.`;
+  return undefined;
+}
+
+export function validateTotp(value: string, label = "2FA code"): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return `${label} is required.`;
+  if (trimmed.length < 6 || trimmed.length > 12) {
+    return `${label} must be 6 to 12 characters.`;
+  }
   return undefined;
 }
 
