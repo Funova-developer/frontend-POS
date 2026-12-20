@@ -31,6 +31,7 @@ import ScopePicker from "./ScopePicker";
 import FormField from "./ui/FormField";
 import PasswordField from "./ui/PasswordField";
 import Avatar from "./ui/Avatar";
+import BulkActionBar, { BulkKind, BulkOutcome } from "./BulkActionBar";
 import OffboardingSummary from "./OffboardingSummary";
 import MenuButton, { MenuItem } from "./ui/MenuButton";
 import { timeAgo } from "../lib/format";
@@ -130,9 +131,11 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
   const [transferFrom, setTransferFrom] = useState("");
   const [transferTo, setTransferTo] = useState("");
   const [targetNewEmail, setTargetNewEmail] = useState("");
-  const [bulkAction, setBulkAction] = useState<
-    "disable" | "enable" | "unlock" | "archive" | "assign_role" | "end_access" | "transfer"
-  >("disable");
+  const [bulkAction, setBulkAction] = useState<BulkKind>("disable");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkOutcome, setBulkOutcome] = useState<BulkOutcome[] | null>(null);
+  /** Everyone seen so far, so the bulk bar knows each ticked person's status even after changing page. */
+  const [knownPeople, setKnownPeople] = useState<Record<string, IdentityUser>>({});
 
   const notify = useCallback(
     (type: "ok" | "err", text: string) => {
@@ -175,6 +178,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           ? val
           : val.data || val.items || [];
         setUsers(list);
+        setKnownPeople((prev) => ({ ...prev, ...Object.fromEntries(list.map((u: IdentityUser) => [u.id, u])) }));
         if (!Array.isArray(val)) {
           setTotalUsers(val.meta?.total ?? val.total ?? list.length);
           setTotalPages(val.meta?.pages ?? val.total_pages ?? 1);
@@ -333,35 +337,28 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     }
   };
 
-  const handleBulkAction = async (dryRun = false) => {
-    if (selectedIds.length === 0) return;
+  const handleBulkApply = async (ids: string[]) => {
+    if (ids.length === 0) return;
+    setBulkBusy(true);
     try {
       const res = await usersApi.bulkUsers({
         action: bulkAction,
-        user_ids: selectedIds,
-        dry_run: dryRun,
-        password: bulkAction === "archive" && !dryRun ? adminPassword || undefined : undefined,
+        user_ids: ids,
+        password: bulkAction === "archive" ? adminPassword || undefined : undefined,
       });
-      if (dryRun) {
-        toast.info(`${res.succeeded ?? selectedIds.length} of ${res.total ?? selectedIds.length} people can be changed. ${res.failed ? `${res.failed} cannot.` : ""}`.trim(), "Preview");
-        return;
-      }
+      setBulkOutcome((res.results ?? []) as BulkOutcome[]);
       setSelectedIds([]);
-      if (res.failed) {
-        toast.warning(`${res.succeeded ?? 0} done, ${res.failed} could not be changed. Open a person to see why.`, "Partly done");
-      } else {
-        notify("ok", `Done for ${res.succeeded ?? selectedIds.length} people.`);
-      }
+      setAdminPassword("");
       await loadUsers();
     } catch (err) {
       notify("err", err instanceof ApiError ? err.message : "Bulk action failed.");
+    } finally {
+      setBulkBusy(false);
     }
   };
 
   const toggleSelect = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   const rowItems = (u: IdentityUser): MenuItem[] => {
@@ -682,53 +679,22 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
         </div>
       </div>
 
-      {/* Bulk Action Bar */}
-      {selectedIds.length > 0 && (
-        <div className="pos-surface p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-          <span className="fw-semibold tabular-nums" style={{ fontSize: "0.84rem" }}>
-            {selectedIds.length} user(s) selected
-          </span>
-          <div className="d-flex align-items-center gap-2">
-            <Select size="sm"
-              value={bulkAction}
-              onChange={(e) => setBulkAction(e.target.value as typeof bulkAction)}
-              
-              style={{ fontSize: "0.82rem" }}
-            >
-              <option value="disable">Disable</option>
-              <option value="enable">Enable</option>
-              <option value="unlock">Unlock</option>
-              <option value="archive">Archive</option>
-            </Select>
-            {bulkAction === "archive" && (
-              <div style={{ width: 180 }}>
-                <PasswordInput
-                  placeholder="Password *"
-                  value={adminPassword}
-                  onChange={(e) => setAdminPassword(e.target.value)}
-                  className="py-1"
-                  style={{ fontSize: "0.8rem" }}
-                />
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => void handleBulkAction(true)}
-              className="pos-btn-icon px-3 py-1"
-              style={{ fontSize: "0.8rem" }}
-            >
-              Preview
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleBulkAction(false)}
-              className="pos-btn-primary px-3 py-1"
-              style={{ fontSize: "0.8rem" }}
-            >
-              Run Bulk Action
-            </button>
-          </div>
-        </div>
+      {(selectedIds.length > 0 || bulkOutcome) && (
+        <BulkActionBar
+          people={selectedIds.map((id) => knownPeople[id]).filter((u): u is IdentityUser => Boolean(u))}
+          action={bulkAction}
+          onActionChange={setBulkAction}
+          password={adminPassword}
+          onPasswordChange={setAdminPassword}
+          busy={bulkBusy}
+          outcome={bulkOutcome}
+          onApply={(ids) => void handleBulkApply(ids)}
+          onClear={() => {
+            setSelectedIds([]);
+            setAdminPassword("");
+          }}
+          onDismissOutcome={() => setBulkOutcome(null)}
+        />
       )}
 
       {/* Users Table */}
@@ -795,6 +761,11 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                           >
                             {u.name}
                           </button>
+                          {isSelf(u.id) && (
+                            <span className="ms-2 align-middle">
+                              <StatusChip tone="info" dot={false}>You</StatusChip>
+                            </span>
+                          )}
                           <div className="text-truncate" style={{ fontSize: "0.76rem", color: "var(--text-secondary)", maxWidth: 260 }}>
                             {u.email || u.phone || "Counter PIN only"}
                           </div>
@@ -819,7 +790,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                       {u.last_login_at ? timeAgo(u.last_login_at) : "Never"}
                     </td>
                     <td className="text-end">
-                      {hasPerm("user.manage") ? (
+                      {isSelf(u.id) ? null : hasPerm("user.manage") ? (
                         <MenuButton label={`Actions for ${u.name}`} items={rowItems(u)} />
                       ) : (
                         <Button variant="ghost" size="sm" onClick={() => openUserDetail(u)}>
@@ -1104,10 +1075,13 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                     variant="secondary"
                     size="sm"
                     onClick={() =>
-                      run(async () => setOffboarding(await usersApi.getOffboarding(activeUser.id)), {})
+                      offboarding
+                        ? setOffboarding(null)
+                        : run(async () => setOffboarding(await usersApi.getOffboarding(activeUser.id)), {})
                     }
+                    aria-expanded={Boolean(offboarding)}
                   >
-                    What changes if archived?
+                    {offboarding ? "Hide what changes" : "What changes if archived?"}
                   </Button>
                 </div>
 
@@ -1242,14 +1216,16 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                   >
                     Reset counter PIN
                   </button>
+                  {(activeUser.mfa_enabled || activeUser.mfa?.enabled) && (
                   <button
-                    type="button"
-                    onClick={() => setConfirm({ kind: "reset2fa" })}
-                    className="pos-btn-icon px-3 py-2 text-danger d-flex align-items-center gap-2"
-                    style={{ fontSize: "0.8rem" }}
-                  >
-                    <FaShieldAlt size={12} /> Reset two-step sign-in
-                  </button>
+                      type="button"
+                      onClick={() => setConfirm({ kind: "reset2fa" })}
+                      className="pos-btn-icon px-3 py-2 text-danger d-flex align-items-center gap-2"
+                      style={{ fontSize: "0.8rem" }}
+                    >
+                      <FaShieldAlt size={12} /> Reset two-step sign-in
+                    </button>
+                  )}
                 </div>
 
                 <div className="pos-surface-muted p-3 d-flex flex-column gap-3">

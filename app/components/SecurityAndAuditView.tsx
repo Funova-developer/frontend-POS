@@ -4,6 +4,7 @@ import { useTabParam } from "../lib/useTabParam";
 
 import Select from "./ui/Select";
 import { describeAudit } from "../lib/auditText";
+import { describeVerify, humanLines } from "../lib/format";
 import StatusChip from "./ui/StatusChip";
 import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
@@ -50,7 +51,7 @@ export default function SecurityAndAuditView({
   const [mfaPolicy, setMfaPolicy] = useState<MfaPolicyResponse | null>(null);
   const [devicePolicy, setDevicePolicy] = useState<Record<string, unknown> | null>(null);
   const [auditStatus, setAuditStatus] = useState<AuditStatusResponse | null>(null);
-  const [verifyResult, setVerifyResult] = useState<string | null>(null);
+  const [verifyResult, setVerifyResult] = useState<{ ok: boolean; headline: string; problems: string[] } | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Audit filters & proof modal
@@ -137,11 +138,13 @@ export default function SecurityAndAuditView({
   const handleVerifyChain = async () => {
     try {
       const res = await orgApi.verifyAuditChain();
-      setVerifyResult(JSON.stringify(res));
-      toast.success("Audit chain verified");
+      const verdict = describeVerify(res);
+      setVerifyResult(verdict);
+      if (verdict.ok) toast.success("Audit log is intact");
+      else toast.warning(verdict.headline);
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Verification failed.";
-      setVerifyResult(msg);
+      setVerifyResult({ ok: false, headline: msg, problems: [] });
       toast.error(msg);
     }
   };
@@ -412,15 +415,30 @@ export default function SecurityAndAuditView({
 
             {verifyResult && (
               <div className="pos-surface-muted p-2 px-3 mb-3" style={{ fontSize: "0.78rem" }}>
-                <strong>Chain Verification:</strong> <code>{verifyResult}</code>
+                <strong>Audit check:</strong> {verifyResult.headline}
+                {verifyResult.problems.length > 0 && (
+                  <ul className="mb-0 mt-1 ps-3">
+                    {verifyResult.problems.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
 
             {retentionPreview && (
               <div className="pos-surface-muted p-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2" style={{ fontSize: "0.8rem" }}>
                 <div>
-                  <strong>Retention Preview:</strong>{" "}
-                  <code>{JSON.stringify(retentionPreview)}</code>
+                  <strong>Clean-up preview</strong>
+                  {humanLines(retentionPreview).length > 0 ? (
+                    <ul className="mb-0 mt-1 ps-3">
+                      {humanLines(retentionPreview).map((l) => (
+                        <li key={l}>{l}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div>Nothing to remove right now.</div>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -723,34 +741,33 @@ export default function SecurityAndAuditView({
         {selectedEntry && (
           <div className="d-flex flex-column gap-3">
             <div className="row g-3">
-              <div className="col-sm-4">
+              <div className="col-sm-6">
                 <div className="fv-hint">When</div>
                 <div className="fw-semibold">{describeAudit(selectedEntry).when}</div>
               </div>
-              <div className="col-sm-4">
+              <div className="col-sm-6">
                 <div className="fv-hint">Done by</div>
                 <div className="fw-semibold">{selectedEntry.actor_name || "The system"}</div>
               </div>
-              <div className="col-sm-4">
+              <div className="col-sm-6">
+                <div className="fv-hint">Type</div>
+                <div className="fw-semibold">{describeAudit(selectedEntry).label}</div>
+              </div>
+              <div className="col-sm-6">
                 <div className="fv-hint">From</div>
                 <div className="fw-semibold">{describeAudit(selectedEntry).where || "-"}</div>
               </div>
             </div>
             {describeAudit(selectedEntry).details.length > 0 && (
-              <ul className="mb-0 ps-3" style={{ fontSize: "0.88rem", lineHeight: 1.7 }}>
-                {describeAudit(selectedEntry).details.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
+              <div className="pos-surface-muted p-3">
+                <div className="fv-hint mb-1">Details</div>
+                <ul className="mb-0 ps-3" style={{ fontSize: "0.9rem", lineHeight: 1.7 }}>
+                  {describeAudit(selectedEntry).details.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
             )}
-            <details>
-              <summary className="fw-semibold" style={{ cursor: "pointer", fontSize: "0.84rem" }}>
-                Technical details (for support)
-              </summary>
-              <pre className="pos-surface-muted p-3 mt-2 mb-0 small" style={{ whiteSpace: "pre-wrap" }}>
-                {JSON.stringify(selectedEntry, null, 2)}
-              </pre>
-            </details>
           </div>
         )}
       </Modal>

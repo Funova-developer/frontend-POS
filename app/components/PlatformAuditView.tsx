@@ -1,5 +1,7 @@
 "use client";
 
+import { describeVerify, humanLines } from "../lib/format";
+
 import { useCallback, useEffect, useState } from "react";
 import { FaCheckCircle, FaDownload, FaHistory, FaLock } from "react-icons/fa";
 import { useToast } from "../context/ToastContext";
@@ -56,7 +58,7 @@ export default function PlatformAuditView() {
               onClick={async () => {
                 try {
                   const r = await platformUsersApi.verifyPlatformAudit();
-                  setVerifyRes(JSON.stringify(r));
+                  setVerifyRes(describeVerify(r).headline);
                   toast.success("Platform audit chain verified");
                 } catch (err) {
                   toast.error(err instanceof ApiError ? err.message : "Verify failed.");
@@ -102,12 +104,17 @@ export default function PlatformAuditView() {
 
         {status && (
           <div className="pos-surface-muted p-2 px-3 mb-3 small">
-            <strong>Status:</strong> <code>{JSON.stringify(status)}</code>
+            <strong>Status</strong>
+            <ul className="mb-0 mt-1 ps-3">
+              {humanLines(status).map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
           </div>
         )}
         {verifyRes && (
           <div className="pos-surface-muted p-2 px-3 mb-3 small">
-            <strong>Verify:</strong> <code>{verifyRes}</code>
+            <strong>Audit check:</strong> {verifyRes}
           </div>
         )}
 
