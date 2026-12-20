@@ -666,7 +666,7 @@ export default function AuthViews({
 
                     <details className="mb-4 fv-device-details">
                       <summary style={{ fontSize: "0.8rem", color: "var(--text-secondary)", cursor: "pointer" }}>
-                        Signing in as <strong>{deviceName.trim() || "this device"}</strong> — change
+                        Signing in as <strong suppressHydrationWarning>{deviceName.trim() || "this device"}</strong> — change
                       </summary>
                       <div className="mt-2">
                       <label className="form-label small fw-semibold">Device Name</label>

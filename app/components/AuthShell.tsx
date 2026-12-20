@@ -65,7 +65,7 @@ export default function AuthShell({ children, width = 420 }: { children: ReactNo
         </div>
 
         <div className="position-relative d-flex align-items-end justify-content-between">
-          <span style={{ fontSize: "0.76rem", color: "rgba(255,255,255,0.6)" }}>© {new Date().getFullYear()} {BRAND_NAME}</span>
+          <span style={{ fontSize: "0.76rem", color: "rgba(255,255,255,0.6)" }}>© {BRAND_NAME}</span>
           <div style={{ opacity: 0.95 }}><PosTerminalIllustration size={120} /></div>
         </div>
       </aside>
