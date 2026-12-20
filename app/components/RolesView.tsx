@@ -283,7 +283,6 @@ export default function RolesView() {
       {mode === "person" && (
         <RolesByPerson
           roles={roles}
-          people={people}
           serverPerms={serverPerms}
           canManageRoles={canManageRoles}
           onMakeRoleFor={(u, from) => { setNewError(null); setNewFrom(from ?? ""); setNewName(`${u.name.split(" ")[0]}'s role`); setNewOpen(true); }}

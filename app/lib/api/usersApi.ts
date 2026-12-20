@@ -8,6 +8,7 @@ import {
   OffboardingPreview,
   PaginatedResponse,
   PendingEmailChange,
+  PersonAccess,
   RoleAssignment,
   RoleAssignmentInput,
   StaffInvite,
@@ -33,6 +34,19 @@ export const usersApi = {
       method: "POST",
       body: payload,
     });
+  },
+
+  /** What this person can do: from their roles, plus anything changed for them only. */
+  getAccess(id: string) {
+    return apiRequest<PersonAccess>(`/users/${id}/permissions`);
+  },
+  /** Send the complete list of what the person should be able to do. */
+  setAccess(id: string, permissions: { key: string; limit: number | null }[]) {
+    return apiRequest<PersonAccess>(`/users/${id}/permissions`, { method: "PUT", body: { permissions } });
+  },
+  /** Drop every change made for this person: they get exactly what their roles give. */
+  resetAccess(id: string) {
+    return apiRequest<PersonAccess>(`/users/${id}/permissions`, { method: "DELETE" });
   },
 
   getUser(id: string) {

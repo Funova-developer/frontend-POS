@@ -431,3 +431,15 @@ export interface TenantInfo {
   status?: string;
   created_at?: string;
 }
+
+/** One person's access: what their roles give, what is changed for them only, and what they can do right now. */
+export interface PersonAccess {
+  person: { id: string; name: string };
+  roles: { id: string; name: string }[];
+  base: { key: string; limit: number | null; from: string[] }[];
+  exceptions: { key: string; effect: "allow" | "deny"; limit: number | null }[];
+  effective: { key: string; limit: number | null }[];
+  summary: { added: number; removed: number; limits_changed: number };
+  has_exceptions: boolean;
+  can_change: boolean;
+}
