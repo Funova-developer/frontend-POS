@@ -1,5 +1,7 @@
 "use client";
 
+import { useTabParam } from "../lib/useTabParam";
+
 import Select from "./ui/Select";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -42,16 +44,18 @@ interface ProfileViewProps {
   onSignOut: () => void;
 }
 
+const ACCOUNT_TABS = ["profile", "signin", "two-step", "devices"] as const;
+type AccountTab = (typeof ACCOUNT_TABS)[number];
+
 export default function ProfileView({
   onSignOut,
 }: ProfileViewProps) {
   const { user, isAuthenticated, logoutAll, refreshUser } = useAuth();
   const toast = useToast();
 
-  type AccountTab = "profile" | "signin" | "two-step" | "devices";
-  const [activeTab, setActiveTab] = useState<AccountTab>(
-    user?.pin_must_change ? "signin" : "profile"
-  );
+  const [tabFromUrl, setActiveTab] = useTabParam(ACCOUNT_TABS);
+  // A forced PIN change always shows the sign-in tab.
+  const activeTab: AccountTab = user?.pin_must_change ? "signin" : tabFromUrl;
 
   const [name, setName] = useState(user?.name || "");
   const [phone, setPhone] = useState(user?.phone || "");

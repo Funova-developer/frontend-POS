@@ -15,6 +15,7 @@ import {
   FaUserSlash,
   FaUsers,
 } from "react-icons/fa";
+import { useRouter } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import PasswordInput from "./PasswordInput";
@@ -30,6 +31,7 @@ import ScopePicker from "./ScopePicker";
 import FormField from "./ui/FormField";
 import PasswordField from "./ui/PasswordField";
 import Avatar from "./ui/Avatar";
+import OffboardingSummary from "./OffboardingSummary";
 import MenuButton, { MenuItem } from "./ui/MenuButton";
 import { timeAgo } from "../lib/format";
 import { useAction } from "../lib/useAction";
@@ -70,7 +72,10 @@ const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "neutral"> 
 const STATUS_LABEL: Record<string, string> = { active: "Active", disabled: "Disabled", locked: "Locked", archived: "Archived" };
 
 export default function UsersView({ searchQuery }: { searchQuery: string }) {
-  const { isAuthenticated, hasPerm } = useAuth();
+  const { isAuthenticated, hasPerm, user: me } = useAuth();
+  const router = useRouter();
+  /** Your own row: you can look, but account changes are made in My profile. */
+  const isSelf = (id?: string | null) => Boolean(me?.id && id && id === me.id);
   const toast = useToast();
   const [users, setUsers] = useState<IdentityUser[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
@@ -361,6 +366,8 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
 
   const rowItems = (u: IdentityUser): MenuItem[] => {
     const items: MenuItem[] = [{ label: "View profile", icon: <FaUsers size={12} />, onSelect: () => openUserDetail(u) }];
+    if (isSelf(u.id))
+      return [...items, { label: "Edit in My profile", icon: <FaKey size={12} />, onSelect: () => router.push("/profile") }];
     if (u.status === "disabled")
       items.push({
         label: "Enable",
@@ -735,8 +742,8 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                     type="checkbox"
                     className="form-check-input"
                     aria-label="Select all on this page"
-                    checked={users.length > 0 && users.every((u) => selectedIds.includes(u.id))}
-                    onChange={(e) => setSelectedIds(e.target.checked ? users.map((u) => u.id) : [])}
+                    checked={users.some((u) => !isSelf(u.id)) && users.filter((u) => !isSelf(u.id)).every((u) => selectedIds.includes(u.id))}
+                    onChange={(e) => setSelectedIds(e.target.checked ? users.filter((u) => !isSelf(u.id)).map((u) => u.id) : [])}
                   />
                 </th>
                 <th>Staff member</th>
@@ -769,6 +776,8 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                         type="checkbox"
                         checked={selectedIds.includes(u.id)}
                         onChange={() => toggleSelect(u.id)}
+                        disabled={isSelf(u.id)}
+                        title={isSelf(u.id) ? "This is you. Use My profile for your own account." : undefined}
                         className="form-check-input"
                         aria-label={`Select ${u.name}`}
                       />
@@ -995,7 +1004,24 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
               ))}
             </div>
 
-            {detailTab === "overview" && (
+            {isSelf(activeUser.id) && (detailTab === "overview" || detailTab === "credentials") && (
+              <div className="pos-surface-muted p-4 d-flex flex-column gap-3" style={{ fontSize: "0.88rem" }}>
+                <div>
+                  <div className="fw-semibold">This is your own account</div>
+                  <div style={{ color: "var(--text-secondary)" }}>
+                    To keep you from locking yourself out, you cannot disable, archive or change your own sign-in from the staff list.
+                    Change your name, phone, password, PIN and two-step sign-in in My profile.
+                  </div>
+                </div>
+                <div>
+                  <Button variant="primary" size="sm" onClick={() => router.push("/profile")}>
+                    Open My profile
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {detailTab === "overview" && !isSelf(activeUser.id) && (
               <div className="d-flex flex-column gap-3">
                 <div className="row g-2">
                   <div className="col-sm-5">
@@ -1081,19 +1107,12 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                       run(async () => setOffboarding(await usersApi.getOffboarding(activeUser.id)), {})
                     }
                   >
-                    What happens if removed?
+                    What changes if archived?
                   </Button>
                 </div>
 
                 {offboarding && (
-                  <details className="pos-surface-muted p-3" open>
-                    <summary className="fw-semibold" style={{ fontSize: "0.82rem", cursor: "pointer" }}>
-                      What would change if this person is removed
-                    </summary>
-                    <pre className="mb-0 mt-2" style={{ fontSize: "0.75rem", whiteSpace: "pre-wrap" }}>
-                      {JSON.stringify(offboarding, null, 2)}
-                    </pre>
-                  </details>
+                  <OffboardingSummary preview={offboarding} />
                 )}
 
                 <div className="pos-surface-muted p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -1170,7 +1189,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
               </div>
             )}
 
-            {detailTab === "credentials" && (
+            {detailTab === "credentials" && !isSelf(activeUser.id) && (
               <div className="d-flex flex-column gap-3">
                 <div className="d-flex flex-wrap gap-2">
                   <button
@@ -1379,6 +1398,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                         {" "}· {a.scope_type === "tenant" ? "Whole business" : `${SCOPE_LABEL[a.scope_type] ?? a.scope_type}${a.scope_name ? `: ${a.scope_name}` : ""}`}
                       </span>
                     </div>
+                    {!isSelf(activeUser.id) && (
                     <button
                       type="button"
                       onClick={() => setConfirm({ kind: "removeRole", assignmentId: a.id, roleName: a.role_name || a.role_key })}
@@ -1388,6 +1408,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                     >
                       <FaTrash size={12} />
                     </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1451,6 +1472,9 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                   return (
                     <div key={h.id} className="pos-surface-muted p-2 px-3" style={{ fontSize: "0.82rem" }}>
                       <div className="fw-semibold">{d.sentence}</div>
+                      {d.details.length > 0 && (
+                        <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>{d.details.join(" · ")}</div>
+                      )}
                       <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
                         {d.when}
                         {d.where ? ` · ${d.where}` : ""}

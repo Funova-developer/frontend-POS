@@ -1,7 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import {
   FaBuilding,
+  FaClipboardList,
+  FaCity,
+  FaSlidersH,
   FaCashRegister,
   FaCog,
   FaDesktop,
@@ -14,13 +18,14 @@ import {
 } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import { usePreferences } from "../context/PreferencesContext";
-import { NavPageId } from "../data/navData";
+import { NavPageId, PAGE_PATH, PAGE_PERMS } from "../data/navData";
 import BrandMark from "./ui/BrandMark";
 import { BRAND_NAME } from "../lib/brand";
 
 interface SidebarProps {
-  activePage: NavPageId;
-  onSelectPage: (page: NavPageId) => void;
+  activePage: NavPageId | null;
+  /** True while a forced step (like changing a PIN) must be finished first. */
+  locked?: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
   isPlatformRealm?: boolean;
@@ -37,7 +42,7 @@ interface NavItem {
 
 export default function Sidebar({
   activePage,
-  onSelectPage,
+  locked = false,
   mobileOpen,
   onCloseMobile,
   isPlatformRealm = false,
@@ -58,55 +63,61 @@ export default function Sidebar({
       label: "Counter POS",
       icon: <FaCashRegister size={15} />,
       group: "main",
-      requiredAnyPerms: [
-        "order.create",
-        "order.view",
-        "table.operate",
-        "bill.create",
-        "payment.take",
-        "shift.operate",
-        "catalog.view",
-      ],
+      requiredAnyPerms: PAGE_PERMS.pos,
     },
     {
       id: "users",
       label: "Staff",
       icon: <FaUsers size={15} />,
       group: "main",
-      requiredAnyPerms: ["user.view", "user.manage"],
+      requiredAnyPerms: PAGE_PERMS.users,
     },
     {
       id: "organization",
       label: "Organization",
       icon: <FaBuilding size={15} />,
       group: "main",
-      requiredAnyPerms: [
-        "org.manage",
-        "role.view",
-        "role.manage",
-        "outlet.manage",
-        "property.manage",
-        "user.manage",
-      ],
+      requiredAnyPerms: PAGE_PERMS.organization,
     },
     {
       id: "devices",
       label: "POS Devices",
       icon: <FaDesktop size={15} />,
       group: "main",
-      requiredAnyPerms: ["device.view", "device.manage"],
+      requiredAnyPerms: PAGE_PERMS.devices,
     },
     {
       id: "security",
       label: "Security & Audit",
       icon: <FaShieldAlt size={15} />,
       group: "manage",
-      requiredAnyPerms: ["audit.view", "session.view", "policy.manage"],
+      requiredAnyPerms: PAGE_PERMS.security,
     },
     {
       id: "platform-users",
       label: "Platform Admins",
       icon: <FaUserShield size={15} />,
+      group: "manage",
+      platformOnly: true,
+    },
+    {
+      id: "platform-businesses",
+      label: "Businesses",
+      icon: <FaCity size={15} />,
+      group: "manage",
+      platformOnly: true,
+    },
+    {
+      id: "platform-audit",
+      label: "Platform Audit",
+      icon: <FaClipboardList size={15} />,
+      group: "manage",
+      platformOnly: true,
+    },
+    {
+      id: "platform-rules",
+      label: "Platform Rules",
+      icon: <FaSlidersH size={15} />,
       group: "manage",
       platformOnly: true,
     },
@@ -121,7 +132,7 @@ export default function Sidebar({
       label: "Settings",
       icon: <FaCog size={15} />,
       group: "manage",
-      requiredAnyPerms: ["policy.manage", "org.manage", "user.manage", "device.manage"],
+      requiredAnyPerms: PAGE_PERMS.settings,
     },
   ];
 
@@ -133,10 +144,6 @@ export default function Sidebar({
     return true;
   };
 
-  const handleSelect = (id: NavPageId) => {
-    onSelectPage(id);
-    onCloseMobile();
-  };
 
   const renderSidebarContent = (isCollapsed: boolean) => (
     <div className="d-flex flex-column h-100 p-3">
@@ -194,19 +201,24 @@ export default function Sidebar({
         {navItems
           .filter((item) => item.group === "main" && isNavItemVisible(item))
           .map((item) => (
-            <button
+            <Link
               key={item.id}
-              type="button"
+              href={PAGE_PATH[item.id]}
               title={isCollapsed ? item.label : undefined}
-              className={`pos-nav-btn ${activePage === item.id ? "active" : ""} ${isCollapsed ? "justify-content-center px-2" : ""
-                }`}
-              onClick={() => handleSelect(item.id)}
+              aria-current={activePage === item.id ? "page" : undefined}
+              aria-disabled={locked && item.id !== "profile" ? true : undefined}
+              className={`pos-nav-btn ${activePage === item.id ? "active" : ""} ${isCollapsed ? "justify-content-center px-2" : ""} ${locked && item.id !== "profile" ? "opacity-50" : ""}`}
+              style={{ textDecoration: "none" }}
+              onClick={(e) => {
+                if (locked && item.id !== "profile") e.preventDefault();
+                else onCloseMobile();
+              }}
             >
               <span className="d-flex align-items-center gap-2">
                 {item.icon}
                 {!isCollapsed && <span>{item.label}</span>}
               </span>
-            </button>
+            </Link>
           ))}
       </nav>
 
@@ -227,19 +239,24 @@ export default function Sidebar({
         {navItems
           .filter((item) => item.group === "manage" && isNavItemVisible(item))
           .map((item) => (
-            <button
+            <Link
               key={item.id}
-              type="button"
+              href={PAGE_PATH[item.id]}
               title={isCollapsed ? item.label : undefined}
-              className={`pos-nav-btn ${activePage === item.id ? "active" : ""} ${isCollapsed ? "justify-content-center px-2" : ""
-                }`}
-              onClick={() => handleSelect(item.id)}
+              aria-current={activePage === item.id ? "page" : undefined}
+              aria-disabled={locked && item.id !== "profile" ? true : undefined}
+              className={`pos-nav-btn ${activePage === item.id ? "active" : ""} ${isCollapsed ? "justify-content-center px-2" : ""} ${locked && item.id !== "profile" ? "opacity-50" : ""}`}
+              style={{ textDecoration: "none" }}
+              onClick={(e) => {
+                if (locked && item.id !== "profile") e.preventDefault();
+                else onCloseMobile();
+              }}
             >
               <span className="d-flex align-items-center gap-2">
                 {item.icon}
                 {!isCollapsed && <span>{item.label}</span>}
               </span>
-            </button>
+            </Link>
           ))}
       </nav>
 

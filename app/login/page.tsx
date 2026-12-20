@@ -9,11 +9,16 @@ export default function LoginPage() {
   const router = useRouter();
   const { isAuthenticated, isLoading } = useAuth();
 
+  // Where to go after signing in: the address the person came from, if it is one of our own pages.
+  const goNext = () => {
+    const next = new URLSearchParams(window.location.search).get("next");
+    router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+  };
+
   useEffect(() => {
-    if (!isLoading && isAuthenticated) {
-      router.replace("/");
-    }
-  }, [isAuthenticated, isLoading, router]);
+    if (!isLoading && isAuthenticated) goNext();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, isLoading]);
 
   return (
     <AuthViews
@@ -23,7 +28,7 @@ export default function LoginPage() {
         else if (next === "accept-invite") router.push("/accept-invite");
         else if (next === "terminal-pin") router.push("/terminal");
       }}
-      onLoginSuccess={() => router.replace("/")}
+      onLoginSuccess={goNext}
     />
   );
 }

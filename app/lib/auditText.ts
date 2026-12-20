@@ -7,6 +7,7 @@ import { formatDateTime, ipLabel } from "./format";
  * so the wording is the same everywhere and nobody sees a raw key.
  */
 export interface AuditLike {
+  data?: Record<string, unknown> | null;
   action: string;
   category?: string;
   actor_name?: string | null;
@@ -124,6 +125,8 @@ function humanizeKey(key: string): string {
 }
 
 export interface AuditDescription {
+  /** Extra readable lines, e.g. "Changed: name, phone". */
+  details: string[];
   /** Short heading, e.g. "Account disabled". */
   label: string;
   /** Full sentence, e.g. "Olivia Owner disabled the account of Vivek". */
@@ -147,7 +150,48 @@ export function describeAudit(entry: AuditLike): AuditDescription {
     tone: rule?.tone ?? "neutral",
     when: formatDateTime(entry.created_at),
     where: ipLabel(entry.ip || entry.ip_address),
+    details: detailLines(entry),
   };
+}
+
+const FIELD_LABEL: Record<string, string> = {
+  name: "name",
+  phone: "phone number",
+  email: "email",
+  password: "password",
+  password_changed: "password",
+};
+
+function list(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/** Turns the extra data the backend stores with an entry into short readable lines. Ids are never shown. */
+export function detailLines(entry: AuditLike): string[] {
+  const d = entry.data;
+  if (!d || typeof d !== "object") return [];
+  const out: string[] = [];
+  const str = (k: string) => (typeof d[k] === "string" && (d[k] as string).trim() ? (d[k] as string).trim() : null);
+
+  if (Array.isArray(d.fields) && d.fields.length) {
+    const names = (d.fields as unknown[]).map((f) => FIELD_LABEL[String(f)] ?? String(f).replace(/_/g, " "));
+    if (d.password_changed === true && !names.includes("password")) names.push("password");
+    out.push(`Changed: ${list(names)}`);
+  }
+  if (str("reason")) out.push(`Reason: ${str("reason")}`);
+  const role = str("role_name") || str("role_key") || str("role");
+  if (role) out.push(`Role: ${role.replace(/_/g, " ")}`);
+  if (str("scope_type") && str("scope_type") !== "platform")
+    out.push(`Applies to: ${str("scope_type") === "tenant" ? "whole business" : str("scope_type")}`);
+  if (str("from_outlet") && str("to_outlet")) out.push(`Moved from ${str("from_outlet")} to ${str("to_outlet")}`);
+  if (str("email") && /^invite\./.test(entry.action)) out.push(`Email: ${str("email")}`);
+  if (str("phone")) out.push(`Phone: ${str("phone")}`);
+  if (typeof d.sessions_ended === "number" && d.sessions_ended > 0)
+    out.push(`${d.sessions_ended} active sign-in${d.sessions_ended === 1 ? "" : "s"} ended`);
+  if (d.generated === true) out.push("A new PIN was created for them");
+  if (d.by_platform === true) out.push("Done by the Funova team");
+  return out;
 }
 
 function defaultTarget(type?: string | null): string {

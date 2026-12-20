@@ -1,5 +1,7 @@
 "use client";
 
+import { useTabParam } from "../lib/useTabParam";
+
 import Select from "./ui/Select";
 import { describeAudit } from "../lib/auditText";
 import StatusChip from "./ui/StatusChip";
@@ -35,11 +37,13 @@ function asRecord(val: unknown): Record<string, unknown> {
   return val && typeof val === "object" ? (val as Record<string, unknown>) : {};
 }
 
+const SECURITY_TABS = ["audit", "sessions", "policies"] as const;
+
 export default function SecurityAndAuditView({
   initialTab = "audit",
 }: SecurityAndAuditViewProps) {
   const toast = useToast();
-  const [tab, setTab] = useState<"audit" | "sessions" | "policies">(initialTab);
+  const [tab, setTab] = useTabParam(SECURITY_TABS, initialTab);
   const [logs, setLogs] = useState<AuditHistoryEntry[]>([]);
   const [sessions, setSessions] = useState<UserSession[]>([]);
   const [sessionPolicy, setSessionPolicy] = useState<Record<string, unknown> | null>(null);
@@ -374,7 +378,7 @@ export default function SecurityAndAuditView({
                   <input
                     type="text"
                     className="form-control"
-                    placeholder="Filter by action (e.g. auth.login)"
+                    placeholder="Filter by action key, e.g. auth.login"
                     value={auditAction}
                     onChange={(e) => setAuditAction(e.target.value)}
                   />
@@ -449,7 +453,12 @@ export default function SecurityAndAuditView({
                       const d = describeAudit(l);
                       return (
                         <tr key={l.id} style={{ cursor: "pointer" }} onClick={() => setSelectedEntry(l)}>
-                          <td className="fw-semibold">{d.sentence}</td>
+                          <td>
+                            <div className="fw-semibold">{d.sentence}</div>
+                            {d.details.length > 0 && (
+                              <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>{d.details.join(" · ")}</div>
+                            )}
+                          </td>
                           <td>
                             <StatusChip tone={d.tone === "neutral" ? "neutral" : d.tone}>{d.label}</StatusChip>
                           </td>
@@ -727,6 +736,13 @@ export default function SecurityAndAuditView({
                 <div className="fw-semibold">{describeAudit(selectedEntry).where || "-"}</div>
               </div>
             </div>
+            {describeAudit(selectedEntry).details.length > 0 && (
+              <ul className="mb-0 ps-3" style={{ fontSize: "0.88rem", lineHeight: 1.7 }}>
+                {describeAudit(selectedEntry).details.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
             <details>
               <summary className="fw-semibold" style={{ cursor: "pointer", fontSize: "0.84rem" }}>
                 Technical details (for support)

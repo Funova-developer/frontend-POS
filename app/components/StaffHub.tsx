@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import UsersView from "./UsersView";
 import InvitesView from "./InvitesView";
@@ -9,15 +10,12 @@ import { usersApi } from "../lib/api/usersApi";
 export type StaffTab = "staff" | "invitations";
 
 /** One "Staff" screen: the people, and the email invitations that bring new back-office people in. */
-export default function StaffHub({
-  searchQuery,
-  initialTab = "staff",
-}: {
-  searchQuery: string;
-  initialTab?: StaffTab;
-}) {
+export default function StaffHub({ searchQuery }: { searchQuery: string }) {
   const { isAuthenticated } = useAuth();
-  const [tab, setTab] = useState<StaffTab>(initialTab);
+  const router = useRouter();
+  const pathname = usePathname();
+  const tab: StaffTab = pathname.startsWith("/staff/invitations") ? "invitations" : "staff";
+  const setTab = (next: StaffTab) => router.push(next === "invitations" ? "/staff/invitations" : "/staff");
   const [pending, setPending] = useState<number | null>(null);
 
   useEffect(() => {

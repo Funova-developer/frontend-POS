@@ -79,9 +79,6 @@ export const posCoreApi = {
       timezone?: string;
       revision?: string | number;
     }>("/menu/outlet");
-    if (process.env.NODE_ENV === "development") {
-      console.log("[POS] GET /menu/outlet response:", res);
-    }
     const categories = res.categories || [];
     const flatItems =
       res.items && res.items.length > 0
@@ -137,9 +134,6 @@ export const posCoreApi = {
     const res = await coreRequest<
       PosTable[] | { floors?: PosFloor[]; tables?: PosTable[]; data?: PosTable[] }
     >("/dining/map");
-    if (process.env.NODE_ENV === "development") {
-      console.log("[POS] GET /dining/map response:", res);
-    }
     if (Array.isArray(res)) {
       return { floors: [], tables: res };
     }

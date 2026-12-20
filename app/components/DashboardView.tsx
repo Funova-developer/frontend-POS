@@ -866,7 +866,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                                 </span>
                               </div>
                               <div className="text-truncate" style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
-                                {described.label}
+                                {described.details.length > 0 ? described.details.join(" · ") : described.label}
                                 {described.where ? ` · ${described.where}` : ""}
                               </div>
                             </div>

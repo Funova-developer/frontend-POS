@@ -163,6 +163,7 @@ export interface AuditHistoryEntry {
   ip?: string | null;
   ip_address?: string;
   metadata?: Record<string, unknown>;
+  data?: Record<string, unknown> | null;
   created_at: string;
 }
 

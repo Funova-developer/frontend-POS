@@ -1,5 +1,7 @@
 "use client";
 
+import { useTabParam } from "../lib/useTabParam";
+
 import Select from "./ui/Select";
 import { useCallback, useEffect, useState } from "react";
 import { FaBuilding, FaKey, FaPlus, FaStore, FaUserTag } from "react-icons/fa";
@@ -10,9 +12,11 @@ import { Outlet, Permission, Property, Role } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
 import { hasErrors, validateRequired, ValidationErrors } from "../lib/validation";
 
+const ORG_TABS = ["outlets", "properties", "roles", "permissions"] as const;
+
 export default function OrganizationView() {
   const toast = useToast();
-  const [tab, setTab] = useState<"outlets" | "properties" | "roles" | "permissions">("outlets");
+  const [tab, setTab] = useTabParam(ORG_TABS);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
