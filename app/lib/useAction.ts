@@ -12,6 +12,8 @@ export interface RunOptions {
   onError?: (message: string, error: unknown) => void;
   /** Do not toast the error (use with `onError` when the form shows it inline). */
   silent?: boolean;
+  /** Runs after success (e.g. to reload data). */
+  onSuccess?: () => void | Promise<void>;
 }
 
 export function errorMessage(err: unknown, fallback = "Something went wrong. Please try again."): string {
@@ -40,6 +42,7 @@ export function useAction() {
       try {
         const result = await fn();
         if (opts.success) toast.success(opts.success, opts.successTitle);
+        await opts.onSuccess?.();
         return result;
       } catch (err) {
         const message = errorMessage(err);

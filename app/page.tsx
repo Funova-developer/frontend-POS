@@ -7,7 +7,6 @@ import DevicesView from "./components/DevicesView";
 import ForcedPasswordChangeGate from "./components/ForcedPasswordChangeGate";
 import ForcedTwoStepSetupGate from "./components/ForcedTwoStepSetupGate";
 import Header from "./components/Header";
-import InvitesView from "./components/InvitesView";
 import OrganizationView from "./components/OrganizationView";
 import PlatformUsersView from "./components/PlatformUsersView";
 import PosCounterView from "./components/pos/PosCounterView";
@@ -15,7 +14,7 @@ import ProfileView from "./components/ProfileView";
 import SecurityAndAuditView from "./components/SecurityAndAuditView";
 import SettingsView from "./components/SettingsView";
 import Sidebar from "./components/Sidebar";
-import UsersView from "./components/UsersView";
+import StaffHub from "./components/StaffHub";
 import PermissionGuard from "./components/ui/PermissionGuard";
 import { useAuth } from "./context/AuthContext";
 import { NavPageId } from "./data/navData";
@@ -136,7 +135,7 @@ export default function Home() {
   return (
     <div className="d-flex min-vh-100 w-100">
       <Sidebar
-        activePage={effectivePage}
+        activePage={effectivePage === "invites" ? "users" : effectivePage}
         onSelectPage={(next) => {
           if (!isForcedSecurityStep) setActivePage(next);
         }}
@@ -216,7 +215,7 @@ export default function Home() {
               anyOf={["user.view", "user.manage"]}
               onFallback={() => setActivePage("dashboard")}
             >
-              <UsersView searchQuery={searchQuery} />
+              <StaffHub key="staff" searchQuery={searchQuery} />
             </PermissionGuard>
           )}
 
@@ -225,7 +224,7 @@ export default function Home() {
               anyOf={["user.view", "user.manage"]}
               onFallback={() => setActivePage("dashboard")}
             >
-              <InvitesView />
+              <StaffHub key="invites" searchQuery={searchQuery} initialTab="invitations" />
             </PermissionGuard>
           )}
 

@@ -77,6 +77,7 @@ export interface IdentityUser {
     enabled?: boolean;
     required?: boolean;
     setup_required?: boolean;
+    reason?: "platform" | "policy" | null;
     setup_deadline?: string | null;
     verified?: boolean;
   };

@@ -58,7 +58,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(me);
       setBackendReachable(true);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 0) {
+      if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
+        // Server down or failing: keep the person signed in, the tokens are still valid.
         setBackendReachable(false);
       } else {
         tokenStorage.clear();

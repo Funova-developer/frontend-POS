@@ -2,7 +2,8 @@
 
 import { ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FaTimes } from "react-icons/fa";
+import { FaExclamationTriangle, FaTimes } from "react-icons/fa";
+import { layers } from "../../lib/layers";
 import { useBodyScrollLock } from "../../lib/useBodyScrollLock";
 import Button from "./Button";
 
@@ -31,9 +32,6 @@ export interface ModalProps {
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/** Open modals, topmost last: ESC closes only the top one, and later modals stack above earlier ones. */
-const stack: symbol[] = [];
 
 /**
  * The one modal for the whole app.
@@ -83,8 +81,8 @@ export default function Modal({
   useEffect(() => {
     if (!open) return;
     const token = tokenRef.current;
-    stack.push(token);
-    const layerId = setTimeout(() => setLayer(stack.indexOf(token)), 0);
+    layers.push(token);
+    const layerId = setTimeout(() => setLayer(layers.indexOf(token)), 0);
     const opener = document.activeElement as HTMLElement | null;
 
     const focusId = setTimeout(() => {
@@ -99,7 +97,7 @@ export default function Modal({
     }, 30);
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (stack[stack.length - 1] !== token) return;
+      if (!layers.isTop(token)) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         requestCloseRef.current();
@@ -131,15 +129,16 @@ export default function Modal({
       clearTimeout(layerId);
       clearTimeout(focusId);
       document.removeEventListener("keydown", onKeyDown, true);
-      const i = stack.indexOf(token);
-      if (i >= 0) stack.splice(i, 1);
+      layers.remove(token);
       if (opener && document.contains(opener)) opener.focus();
     };
   }, [open, initialFocusRef]);
 
   if (!open || typeof document === "undefined") return null;
 
-  return createPortal(
+  return (
+    <>
+    {createPortal(
     <div
       className="fv-modal-backdrop"
       style={{ zIndex: 1080 + layer * 10 }}
@@ -186,36 +185,37 @@ export default function Modal({
         <div className="fv-modal-body">{children}</div>
         {footer && <div className="fv-modal-foot">{footer}</div>}
 
-        {askDiscard && (
-          <div
-            className="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-4"
-            style={{ background: "color-mix(in srgb, var(--bg-surface) 88%, transparent)", borderRadius: 16 }}
-            role="alertdialog"
-            aria-label="Discard changes?"
-          >
-            <div className="text-center" style={{ maxWidth: 320 }}>
-              <div className="fw-bold mb-1">Discard your changes?</div>
-              <div className="fv-hint mb-3">What you typed will be lost.</div>
-              <div className="d-flex justify-content-center gap-2">
-                <Button variant="secondary" size="sm" onClick={() => setAskDiscard(false)} autoFocus>
-                  Keep editing
-                </Button>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() => {
-                    setAskDiscard(false);
-                    onClose();
-                  }}
-                >
-                  Discard
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </div>,
     document.body
+  )}
+      <Modal
+        open={askDiscard}
+        onClose={() => setAskDiscard(false)}
+        size="sm"
+        title="Discard your changes?"
+        icon={<FaExclamationTriangle size={15} />}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setAskDiscard(false)}>
+              Keep editing
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setAskDiscard(false);
+                onClose();
+              }}
+            >
+              Discard
+            </Button>
+          </>
+        }
+      >
+        <p className="mb-0" style={{ fontSize: "0.88rem", color: "var(--text-secondary)" }}>
+          What you typed will be lost if you close this form now.
+        </p>
+      </Modal>
+    </>
   );
 }

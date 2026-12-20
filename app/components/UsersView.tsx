@@ -19,6 +19,13 @@ import { useToast } from "../context/ToastContext";
 import PageHeader from "./PageHeader";
 import PasswordInput from "./PasswordInput";
 import SecretDialog from "./ui/SecretDialog";
+import ConfirmDialog from "./ui/ConfirmDialog";
+import Button from "./ui/Button";
+import Select from "./ui/Select";
+import StatusChip from "./ui/StatusChip";
+import { describeAudit } from "../lib/auditText";
+import { roleDescription } from "../lib/roleText";
+import { useAction } from "../lib/useAction";
 import { orgApi } from "../lib/api/orgApi";
 import {
   AuditHistoryEntry,
@@ -45,6 +52,14 @@ import {
   validateRequired,
   ValidationErrors,
 } from "../lib/validation";
+
+const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "neutral"> = {
+  active: "success",
+  disabled: "warning",
+  locked: "danger",
+  archived: "neutral",
+};
+const STATUS_LABEL: Record<string, string> = { active: "Active", disabled: "Disabled", locked: "Locked", archived: "Archived" };
 
 export default function UsersView({ searchQuery }: { searchQuery: string }) {
   const { isAuthenticated, hasPerm } = useAuth();
@@ -106,6 +121,14 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     },
     [toast]
   );
+
+  const { run } = useAction();
+  const [confirm, setConfirm] = useState<
+    null | { kind: "disable" | "archive" | "restore" | "reset2fa" | "removeRole" | "revokeAll"; assignmentId?: string; roleName?: string }
+  >(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [secret, setSecret] = useState<{ title: string; subtitle: string; label: string; value: string } | null>(null);
 
   const loadUsers = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -288,14 +311,15 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
         password: bulkAction === "archive" && !dryRun ? adminPassword || undefined : undefined,
       });
       if (dryRun) {
-        toast.success(
-          "Dry-run preview complete",
-          `${res.processed ?? selectedIds.length} user(s) would be affected by "${bulkAction}".`
-        );
+        toast.info(`${res.succeeded ?? selectedIds.length} of ${res.total ?? selectedIds.length} people can be changed. ${res.failed ? `${res.failed} cannot.` : ""}`.trim(), "Preview");
         return;
       }
       setSelectedIds([]);
-      notify("ok", `Bulk action "${bulkAction}" executed (${res.processed ?? selectedIds.length} processed).`);
+      if (res.failed) {
+        toast.warning(`${res.succeeded ?? 0} done, ${res.failed} could not be changed. Open a person to see why.`, "Partly done");
+      } else {
+        notify("ok", `Done for ${res.succeeded ?? selectedIds.length} people.`);
+      }
       await loadUsers();
     } catch (err) {
       notify("err", err instanceof ApiError ? err.message : "Bulk action failed.");
@@ -306,6 +330,120 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
+  };
+
+  const refreshActive = async () => {
+    if (!activeUser) return;
+    try {
+      const fresh = await usersApi.getUser(activeUser.id);
+      setActiveUser(fresh);
+    } catch {
+      /* the list reload below still shows the latest state */
+    }
+    await loadUsers();
+  };
+
+  const confirmCopy = {
+    disable: {
+      title: "Disable this staff member?",
+      description: "They will be signed out and cannot sign in until you enable them again. Their records are kept.",
+      label: "Disable",
+      danger: false,
+      reason: true,
+      password: false,
+    },
+    archive: {
+      title: "Archive this staff member?",
+      description: "They are removed from the active team and can no longer sign in. You can restore them later.",
+      label: "Archive",
+      danger: true,
+      reason: false,
+      password: true,
+    },
+    restore: {
+      title: "Restore this staff member?",
+      description: "They will be able to sign in again. A new till PIN is created for them.",
+      label: "Restore",
+      danger: false,
+      reason: false,
+      password: true,
+    },
+    reset2fa: {
+      title: "Reset two-step sign-in?",
+      description: "Their authenticator app stops working and they must set it up again at next sign-in.",
+      label: "Reset",
+      danger: true,
+      reason: false,
+      password: true,
+    },
+    removeRole: {
+      title: "Remove this role?",
+      description: "They lose everything this role allows, immediately.",
+      label: "Remove role",
+      danger: true,
+      reason: false,
+      password: false,
+    },
+    revokeAll: {
+      title: "Sign out everywhere?",
+      description: "Every device this person is signed in on will be signed out.",
+      label: "Sign out everywhere",
+      danger: true,
+      reason: false,
+      password: false,
+    },
+  } as const;
+
+  const handleConfirm = async (data: { password?: string; reason?: string }) => {
+    if (!activeUser || !confirm) return;
+    setConfirmBusy(true);
+    setConfirmError(null);
+    try {
+      switch (confirm.kind) {
+        case "disable":
+          await usersApi.disableUser(activeUser.id, data.reason);
+          notify("ok", "Staff member disabled.");
+          break;
+        case "archive":
+          await usersApi.archiveUser(activeUser.id, { password: data.password || "" });
+          notify("ok", "Staff member archived.");
+          break;
+        case "restore": {
+          const res = await usersApi.restoreUser(activeUser.id, { password: data.password || "", give_pin: true });
+          const pin = (res as { temporary_pin?: string } | undefined)?.temporary_pin;
+          if (pin) {
+            setSecret({
+              title: `Till PIN for ${activeUser.name}`,
+              subtitle: "Share this one-time PIN privately.",
+              label: "One-time till PIN",
+              value: pin,
+            });
+          }
+          notify("ok", "Staff member restored.");
+          break;
+        }
+        case "reset2fa":
+          await usersApi.resetUser2fa(activeUser.id, data.password || "");
+          notify("ok", "Two-step sign-in reset.");
+          break;
+        case "removeRole":
+          await usersApi.deleteAssignment(activeUser.id, confirm.assignmentId || "");
+          setAssignments((prev) => prev.filter((x) => x.id !== confirm.assignmentId));
+          notify("ok", "Role removed.");
+          break;
+        case "revokeAll":
+          await usersApi.revokeAllUserSessions(activeUser.id);
+          setSessions([]);
+          notify("ok", "Signed out everywhere.");
+          break;
+      }
+      setConfirm(null);
+      if (["disable", "archive", "restore", "reset2fa"].includes(confirm.kind)) await refreshActive();
+    } catch (err) {
+      setConfirmError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
+    } finally {
+      setConfirmBusy(false);
+    }
   };
 
   if (!isAuthenticated) {
@@ -338,6 +476,40 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
         onClose={() => setGeneratedPinInfo(null)}
       />
 
+      <SecretDialog
+        open={Boolean(secret)}
+        title={secret?.title || ""}
+        subtitle={secret?.subtitle}
+        secretLabel={secret?.label || "Secret"}
+        secretValue={secret?.value || ""}
+        onClose={() => setSecret(null)}
+      />
+
+      {confirm && (
+        <ConfirmDialog
+          open
+          title={confirmCopy[confirm.kind].title}
+          description={
+            confirm.kind === "removeRole" && confirm.roleName
+              ? `${confirmCopy[confirm.kind].description} (${confirm.roleName})`
+              : confirmCopy[confirm.kind].description
+          }
+          confirmLabel={confirmCopy[confirm.kind].label}
+          danger={confirmCopy[confirm.kind].danger}
+          requireReason={confirmCopy[confirm.kind].reason}
+          reasonOptional
+          requirePassword={confirmCopy[confirm.kind].password}
+          passwordLabel="Your password"
+          error={confirmError}
+          submitting={confirmBusy}
+          onCancel={() => {
+            setConfirm(null);
+            setConfirmError(null);
+          }}
+          onConfirm={handleConfirm}
+        />
+      )}
+
       {/* Top Toolbar */}
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div className="df-seg-group overflow-auto">
@@ -357,29 +529,29 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
         </div>
 
         <div className="d-flex flex-wrap align-items-center gap-2">
-          <select
+          <Select size="sm"
             value={roleFilter}
             onChange={(e) => {
               setRoleFilter(e.target.value);
               setPage(1);
             }}
-            className="pos-input px-2 py-1"
+            
             style={{ fontSize: "0.8rem", height: 36 }}
             aria-label="Filter by role"
           >
             <option value="">All Roles</option>
             {roles.map((r) => (
-              <option key={r.id} value={r.id}>{r.name}</option>
+              <option key={r.id} value={r.id} data-description={roleDescription(r)}>{r.name}</option>
             ))}
-          </select>
+          </Select>
 
-          <select
+          <Select size="sm"
             value={outletFilter}
             onChange={(e) => {
               setOutletFilter(e.target.value);
               setPage(1);
             }}
-            className="pos-input px-2 py-1"
+            
             style={{ fontSize: "0.8rem", height: 36 }}
             aria-label="Filter by outlet"
           >
@@ -387,16 +559,16 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
             {outlets.map((o) => (
               <option key={o.id} value={o.id}>{o.name}</option>
             ))}
-          </select>
+          </Select>
 
-          <select
+          <Select size="sm"
             value={`${sortBy}:${sortOrder}`}
             onChange={(e) => {
               const [s, o] = e.target.value.split(":") as [typeof sortBy, typeof sortOrder];
               setSortBy(s);
               setSortOrder(o);
             }}
-            className="pos-input px-2 py-1"
+            
             style={{ fontSize: "0.8rem", height: 36 }}
             aria-label="Sort users"
           >
@@ -404,7 +576,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
             <option value="name:asc">Name (A–Z)</option>
             <option value="last_login_at:desc">Last Sign-In</option>
             <option value="status:asc">Status</option>
-          </select>
+          </Select>
 
           {hasPerm("user.export") && (
             <div className="dropdown">
@@ -455,10 +627,10 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
             {selectedIds.length} user(s) selected
           </span>
           <div className="d-flex align-items-center gap-2">
-            <select
+            <Select size="sm"
               value={bulkAction}
               onChange={(e) => setBulkAction(e.target.value as typeof bulkAction)}
-              className="pos-input px-2 py-1"
+              
               style={{ fontSize: "0.82rem" }}
             >
               <option value="disable">Disable</option>
@@ -468,7 +640,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
               <option value="assign_role">Assign Role</option>
               <option value="end_access">End Access</option>
               <option value="transfer">Transfer</option>
-            </select>
+            </Select>
             {bulkAction === "archive" && (
               <div style={{ width: 180 }}>
                 <PasswordInput
@@ -510,8 +682,8 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                 <th>Staff Member</th>
                 <th>Contact</th>
                 <th>Status</th>
-                <th>2FA / PIN</th>
-                <th className="text-end">Manage</th>
+                <th>Sign-in security</th>
+                <th className="text-end"></th>
               </tr>
             </thead>
             <tbody style={{ fontSize: "0.86rem" }}>
@@ -539,7 +711,15 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                       />
                     </td>
                     <td>
-                      <div className="fw-semibold">{u.name}</div>
+                      <button
+                        type="button"
+                        onClick={() => openUserDetail(u)}
+                        className="btn btn-link p-0 border-0 text-start fw-semibold text-decoration-none"
+                        style={{ color: "var(--text-primary)" }}
+                        title="Open profile"
+                      >
+                        {u.name}
+                      </button>
                       <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>
                         {formatUserRoles(u.roles) || u.id.slice(0, 8)}
                       </div>
@@ -551,18 +731,10 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                       </div>
                     </td>
                     <td>
-                      <span
-                        className="badge rounded-pill text-capitalize"
-                        style={{
-                          background: "var(--accent-soft)",
-                          color: "var(--accent)",
-                        }}
-                      >
-                        {u.status}
-                      </span>
+                      <StatusChip tone={STATUS_TONE[u.status] ?? "neutral"}>{STATUS_LABEL[u.status] ?? u.status}</StatusChip>
                     </td>
                     <td style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-                      {u.mfa_enabled ? "2FA On" : "No 2FA"} · {u.has_pin ? "PIN Set" : "No PIN"}
+                      {u.mfa_enabled ? "Two-step on" : "Two-step off"} · {u.has_pin ? "PIN set" : "No PIN"}
                     </td>
                     <td className="text-end">
                       <button
@@ -571,7 +743,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                         className="pos-btn-icon px-3 py-1"
                         style={{ fontSize: "0.78rem" }}
                       >
-                        Details
+                        View profile
                       </button>
                     </td>
                   </tr>
@@ -688,18 +860,16 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                   {createErrors.newPin && <div className="pos-field-error">{createErrors.newPin}</div>}
                 </div>
               </div>
-              <select
+              <Select
                 value={newRoleId}
                 onChange={(e) => setNewRoleId(e.target.value)}
-                className="pos-input px-3 py-2"
+                
               >
                 <option value="">Select Role (optional)</option>
                 {roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
+                  <option key={r.id} value={r.id} data-description={roleDescription(r)}>{r.name}</option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="d-flex gap-2 mt-4">
               <button type="button" onClick={() => setShowCreate(false)} className="pos-btn-icon flex-grow-1 py-2">
@@ -760,14 +930,12 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                   <div className="col-sm-3">
                     <button
                       type="button"
-                      onClick={async () => {
-                        await usersApi.updateUser(activeUser.id, {
-                          name: editName,
-                          phone: editPhone || undefined,
-                        });
-                        notify("ok", "User updated.");
-                        await loadUsers();
-                      }}
+                      onClick={() =>
+                        run(
+                          () => usersApi.updateUser(activeUser.id, { name: editName, phone: editPhone || undefined }),
+                          { success: "Profile saved.", onSuccess: refreshActive }
+                        )
+                      }
                       className="pos-btn-primary w-100 py-2"
                       style={{ fontSize: "0.82rem" }}
                     >
@@ -777,101 +945,86 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                 </div>
 
                 <div className="d-flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await usersApi.enableUser(activeUser.id);
-                      notify("ok", "User enabled.");
-                      await loadUsers();
-                    }}
-                    className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
-                    style={{ fontSize: "0.8rem" }}
+                  {activeUser.status === "disabled" && (
+                    <Button
+                      variant="success"
+                      size="sm"
+                      leftIcon={<FaUserCheck size={12} />}
+                      onClick={() =>
+                        run(() => usersApi.enableUser(activeUser.id), {
+                          success: "Staff member enabled.",
+                          onSuccess: refreshActive,
+                        })
+                      }
+                    >
+                      Enable
+                    </Button>
+                  )}
+                  {activeUser.status === "active" && (
+                    <Button
+                      variant="warning-soft"
+                      size="sm"
+                      leftIcon={<FaUserSlash size={12} />}
+                      onClick={() => setConfirm({ kind: "disable" })}
+                    >
+                      Disable
+                    </Button>
+                  )}
+                  {activeUser.status === "locked" && (
+                    <Button
+                      variant="warning"
+                      size="sm"
+                      leftIcon={<FaLockOpen size={12} />}
+                      onClick={() =>
+                        run(() => usersApi.unlockUser(activeUser.id), {
+                          success: "Account unlocked.",
+                          onSuccess: refreshActive,
+                        })
+                      }
+                    >
+                      Unlock
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      run(async () => setOffboarding(await usersApi.getOffboarding(activeUser.id)), {})
+                    }
                   >
-                    <FaUserCheck size={12} /> Enable
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await usersApi.disableUser(activeUser.id, "Disabled by manager");
-                      notify("ok", "User disabled.");
-                      await loadUsers();
-                    }}
-                    className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
-                    style={{ fontSize: "0.8rem" }}
-                  >
-                    <FaUserSlash size={12} /> Disable
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await usersApi.unlockUser(activeUser.id);
-                      notify("ok", "User unlocked.");
-                    }}
-                    className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
-                    style={{ fontSize: "0.8rem" }}
-                  >
-                    <FaLockOpen size={12} /> Unlock
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const prev = await usersApi.getOffboarding(activeUser.id);
-                      setOffboarding(prev);
-                    }}
-                    className="pos-btn-icon px-3 py-1"
-                    style={{ fontSize: "0.8rem" }}
-                  >
-                    Preview Offboarding
-                  </button>
+                    What happens if removed?
+                  </Button>
                 </div>
 
                 {offboarding && (
-                  <pre className="pos-surface-muted p-2 mb-0" style={{ fontSize: "0.75rem" }}>
-                    {JSON.stringify(offboarding, null, 2)}
-                  </pre>
+                  <details className="pos-surface-muted p-3" open>
+                    <summary className="fw-semibold" style={{ fontSize: "0.82rem", cursor: "pointer" }}>
+                      What would change if this person is removed
+                    </summary>
+                    <pre className="mb-0 mt-2" style={{ fontSize: "0.75rem", whiteSpace: "pre-wrap" }}>
+                      {JSON.stringify(offboarding, null, 2)}
+                    </pre>
+                  </details>
                 )}
 
-                <div className="pos-surface-muted p-3">
-                  <div className="fw-semibold mb-2" style={{ fontSize: "0.82rem" }}>
-                    Archive / Restore (Requires Current Password)
-                  </div>
-                  <div className="d-flex flex-wrap gap-2">
-                    <div className="flex-grow-1">
-                      <PasswordInput
-                        placeholder="Your current password"
-                        value={adminPassword}
-                        onChange={(e) => setAdminPassword(e.target.value)}
-                        className="py-1"
-                      />
+                <div className="pos-surface-muted p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                  <div style={{ fontSize: "0.82rem" }}>
+                    <div className="fw-semibold">{activeUser.status === "archived" ? "Restore this person" : "Remove from the team"}</div>
+                    <div style={{ color: "var(--text-secondary)" }}>
+                      {activeUser.status === "archived"
+                        ? "They will be able to sign in again after you confirm."
+                        : "They can no longer sign in. Their past work and records are kept."}
                     </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await usersApi.archiveUser(activeUser.id, { password: adminPassword });
-                        notify("ok", "User archived.");
-                        await loadUsers();
-                      }}
-                      className="pos-btn-icon px-3 py-1 text-danger"
-                      style={{ fontSize: "0.8rem" }}
-                    >
-                      Archive
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await usersApi.restoreUser(activeUser.id, {
-                          password: adminPassword,
-                          give_pin: true,
-                        });
-                        notify("ok", "User restored.");
-                        await loadUsers();
-                      }}
-                      className="pos-btn-primary px-3 py-1"
-                      style={{ fontSize: "0.8rem" }}
-                    >
-                      Restore
-                    </button>
                   </div>
+                  {activeUser.status === "archived" ? (
+                    <Button variant="success" size="sm" onClick={() => setConfirm({ kind: "restore" })}>
+                      Restore
+                    </Button>
+                  ) : (
+                    <Button variant="danger-soft" size="sm" onClick={() => setConfirm({ kind: "archive" })}>
+                      Archive
+                    </Button>
+                  )}
                 </div>
 
                 <div className="pos-surface-muted p-3">
@@ -880,10 +1033,10 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                   </div>
                   <div className="row g-2">
                     <div className="col-sm-4">
-                      <select
+                      <Select size="sm"
                         value={transferFrom}
                         onChange={(e) => setTransferFrom(e.target.value)}
-                        className="pos-input w-100 px-2 py-1"
+                        className="w-100"
                       >
                         <option value="">From Outlet</option>
                         {outlets.map((o) => (
@@ -891,13 +1044,13 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                             {o.name}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
                     <div className="col-sm-4">
-                      <select
+                      <Select size="sm"
                         value={transferTo}
                         onChange={(e) => setTransferTo(e.target.value)}
-                        className="pos-input w-100 px-2 py-1"
+                        className="w-100"
                       >
                         <option value="">To Outlet</option>
                         {outlets.map((o) => (
@@ -905,18 +1058,18 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                             {o.name}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
                     <div className="col-sm-4">
                       <button
                         type="button"
-                        onClick={async () => {
+                        onClick={() => run(async () => {
                           await usersApi.transferUser(activeUser.id, {
                             from_outlet_id: transferFrom,
                             to_outlet_id: transferTo,
                           });
-                          notify("ok", "User transferred.");
-                        }}
+                        }, { success: "Moved to the new outlet." })}
+                        disabled={!transferFrom || !transferTo}
                         className="pos-btn-primary w-100 py-1"
                         style={{ fontSize: "0.8rem" }}
                       >
@@ -933,63 +1086,79 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                 <div className="d-flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={async () => {
-                      const res = await usersApi.setTemporaryPassword(activeUser.id);
-                      notify("ok", `Temp password set${res.temporary_password ? `: ${res.temporary_password}` : "."}`);
-                    }}
+                    onClick={() =>
+                      run(async () => {
+                        const res = await usersApi.setTemporaryPassword(activeUser.id);
+                        if (res.temporary_password) {
+                          setSecret({
+                            title: `Temporary password for ${activeUser.name}`,
+                            subtitle: "Share it privately. They must choose a new password when they sign in.",
+                            label: "Temporary password",
+                            value: res.temporary_password,
+                          });
+                        } else notify("ok", "Temporary password set.");
+                      }, {})
+                    }
                     className="pos-btn-icon px-3 py-2 d-flex align-items-center gap-2"
                     style={{ fontSize: "0.8rem" }}
                   >
-                    <FaKey size={12} /> Set Temporary Password
+                    <FaKey size={12} /> Set temporary password
                   </button>
                   <button
                     type="button"
-                    onClick={async () => {
-                      await usersApi.sendPasswordResetLink(activeUser.id);
-                      notify("ok", "Password reset link sent.");
-                    }}
+                    onClick={() =>
+                      run(() => usersApi.sendPasswordResetLink(activeUser.id), { success: "Password reset link sent by email." })
+                    }
                     className="pos-btn-icon px-3 py-2"
                     style={{ fontSize: "0.8rem" }}
                   >
-                    Send Reset Link
+                    Email reset link
                   </button>
                   <button
                     type="button"
-                    onClick={async () => {
-                      const res = await usersApi.resetUserPin(activeUser.id);
-                      notify("ok", `Till PIN reset${res.pin ? `: ${res.pin}` : "."}`);
-                    }}
+                    onClick={() =>
+                      run(async () => {
+                        const res = await usersApi.resetUserPin(activeUser.id);
+                        if (res.pin) {
+                          setSecret({
+                            title: `New till PIN for ${activeUser.name}`,
+                            subtitle: "Share this one-time PIN privately. They will set their own PIN on first sign-in.",
+                            label: "One-time till PIN",
+                            value: res.pin,
+                          });
+                        } else notify("ok", "Till PIN reset.");
+                      }, {})
+                    }
                     className="pos-btn-icon px-3 py-2"
                     style={{ fontSize: "0.8rem" }}
                   >
-                    Reset Till PIN
+                    Reset till PIN
                   </button>
                   <button
                     type="button"
-                    onClick={async () => {
-                      await usersApi.resetUser2fa(activeUser.id, adminPassword);
-                      notify("ok", "User 2FA reset.");
-                    }}
+                    onClick={() => setConfirm({ kind: "reset2fa" })}
                     className="pos-btn-icon px-3 py-2 text-danger d-flex align-items-center gap-2"
                     style={{ fontSize: "0.8rem" }}
                   >
-                    <FaShieldAlt size={12} /> Reset 2FA
+                    <FaShieldAlt size={12} /> Reset two-step sign-in
                   </button>
                 </div>
 
                 <div className="pos-surface-muted p-3">
                   <div className="fw-semibold mb-2" style={{ fontSize: "0.82rem" }}>
-                    Email Change (Requires 2FA Password)
+                    Change email (needs your password)
                   </div>
                   {pendingEmail && (
                     <div className="d-flex justify-content-between mb-2" style={{ fontSize: "0.8rem" }}>
                       <span>Pending: {pendingEmail.new_email}</span>
                       <button
                         type="button"
-                        onClick={async () => {
-                          await usersApi.cancelUserEmailChange(activeUser.id);
-                          setPendingEmail(null);
-                        }}
+                        onClick={() =>
+                          run(async () => {
+                            await usersApi.cancelUserEmailChange(activeUser.id);
+                            setPendingEmail(null);
+                          }, { success: "Email change cancelled." })
+                        }
                         className="btn btn-sm text-danger p-0 border-0"
                       >
                         Cancel
@@ -1017,14 +1186,17 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                     <div className="col-sm-3">
                       <button
                         type="button"
-                        onClick={async () => {
-                          const res = await usersApi.requestUserEmailChange(activeUser.id, {
-                            new_email: targetNewEmail,
-                            password: adminPassword,
-                          });
-                          setPendingEmail(res);
-                          notify("ok", "Email change requested.");
-                        }}
+                        onClick={() =>
+                          run(async () => {
+                            const res = await usersApi.requestUserEmailChange(activeUser.id, {
+                              new_email: targetNewEmail,
+                              password: adminPassword,
+                            });
+                            setPendingEmail(res);
+                            setTargetNewEmail("");
+                            setAdminPassword("");
+                          }, { success: "Email change requested. A confirmation was sent." })
+                        }
                         className="pos-btn-primary w-100 py-1"
                         style={{ fontSize: "0.8rem" }}
                       >
@@ -1050,35 +1222,33 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                 </div>
                 <div className="row g-2">
                   <div className="col-sm-4">
-                    <select
+                    <Select size="sm"
                       value={assignRoleId}
                       onChange={(e) => setAssignRoleId(e.target.value)}
-                      className="pos-input w-100 px-2 py-1"
+                      className="w-100"
                     >
                       <option value="">Select Role</option>
                       {roles.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
+                        <option key={r.id} value={r.id} data-description={roleDescription(r)}>{r.name}</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                   <div className="col-sm-3">
-                    <select
+                    <Select size="sm"
                       value={assignScopeType}
                       onChange={(e) => setAssignScopeType(e.target.value as ScopeType)}
-                      className="pos-input w-100 px-2 py-1"
+                      className="w-100"
                     >
                       <option value="tenant">Tenant</option>
                       <option value="property">Property</option>
                       <option value="outlet">Outlet</option>
-                    </select>
+                    </Select>
                   </div>
                   <div className="col-sm-3">
-                    <select
+                    <Select size="sm"
                       value={assignScopeId}
                       onChange={(e) => setAssignScopeId(e.target.value)}
-                      className="pos-input w-100 px-2 py-1"
+                      className="w-100"
                       disabled={assignScopeType === "tenant"}
                     >
                       <option value="">All / Tenant-wide</option>
@@ -1087,20 +1257,23 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                           {o.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                   <div className="col-sm-2">
                     <button
                       type="button"
-                      onClick={async () => {
-                        const created = await usersApi.assignRole(activeUser.id, {
-                          role_id: assignRoleId,
-                          scope_type: assignScopeType,
-                          scope_id: assignScopeId || null,
-                        });
-                        setAssignments((prev) => [created, ...prev]);
-                        notify("ok", "Role assigned.");
-                      }}
+                      disabled={!assignRoleId}
+                      onClick={() =>
+                        run(async () => {
+                          const created = await usersApi.assignRole(activeUser.id, {
+                            role_id: assignRoleId,
+                            scope_type: assignScopeType,
+                            scope_id: assignScopeId || null,
+                          });
+                          setAssignments((prev) => [created, ...prev]);
+                          setAssignRoleId("");
+                        }, { success: "Role assigned." })
+                      }
                       className="pos-btn-primary w-100 py-1"
                       style={{ fontSize: "0.8rem" }}
                     >
@@ -1120,10 +1293,9 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                     </div>
                     <button
                       type="button"
-                      onClick={async () => {
-                        await usersApi.deleteAssignment(activeUser.id, a.id);
-                        setAssignments((prev) => prev.filter((x) => x.id !== a.id));
-                      }}
+                      onClick={() => setConfirm({ kind: "removeRole", assignmentId: a.id, roleName: a.role_name || a.role_key })}
+                      aria-label={`Remove ${a.role_name || a.role_key || "role"}`}
+                      title="Remove this role"
                       className="btn btn-sm text-danger border-0"
                     >
                       <FaTrash size={12} />
@@ -1138,15 +1310,11 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                 <div className="d-flex justify-content-end mb-1">
                   <button
                     type="button"
-                    onClick={async () => {
-                      await usersApi.revokeAllUserSessions(activeUser.id);
-                      setSessions([]);
-                      notify("ok", "All sessions revoked.");
-                    }}
+                    onClick={() => setConfirm({ kind: "revokeAll" })}
                     className="pos-btn-icon px-3 py-1 text-danger"
                     style={{ fontSize: "0.78rem" }}
                   >
-                    Revoke All Sessions
+                    Sign out everywhere
                   </button>
                 </div>
                 {sessions.map((s) => (
@@ -1158,13 +1326,15 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                     <div>{s.device_name || s.user_agent || s.id}</div>
                     <button
                       type="button"
-                      onClick={async () => {
-                        await usersApi.revokeUserSession(activeUser.id, s.id);
-                        setSessions((prev) => prev.filter((x) => x.id !== s.id));
-                      }}
+                      onClick={() =>
+                        run(async () => {
+                          await usersApi.revokeUserSession(activeUser.id, s.id);
+                          setSessions((prev) => prev.filter((x) => x.id !== s.id));
+                        }, { success: "Signed out of that device." })
+                      }
                       className="btn btn-sm text-danger border-0"
                     >
-                      Revoke
+                      Sign out
                     </button>
                   </div>
                 ))}
@@ -1183,14 +1353,23 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                     <FaHistory size={11} /> Export CSV
                   </button>
                 </div>
-                {history.map((h) => (
-                  <div key={h.id} className="pos-surface-muted p-2 px-3" style={{ fontSize: "0.8rem" }}>
-                    <div className="fw-semibold">{h.action}</div>
-                    <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
-                      {h.category || "audit"} · {h.created_at}
-                    </div>
+                {history.length === 0 && (
+                  <div className="text-center py-4" style={{ color: "var(--text-secondary)", fontSize: "0.84rem" }}>
+                    No activity recorded yet.
                   </div>
-                ))}
+                )}
+                {history.map((h) => {
+                  const d = describeAudit(h);
+                  return (
+                    <div key={h.id} className="pos-surface-muted p-2 px-3" style={{ fontSize: "0.82rem" }}>
+                      <div className="fw-semibold">{d.sentence}</div>
+                      <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
+                        {d.when}
+                        {d.where ? ` · ${d.where}` : ""}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

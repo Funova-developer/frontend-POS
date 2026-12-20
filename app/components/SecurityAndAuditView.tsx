@@ -1,5 +1,8 @@
 "use client";
 
+import Select from "./ui/Select";
+import { describeAudit } from "../lib/auditText";
+import StatusChip from "./ui/StatusChip";
 import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -378,8 +381,8 @@ export default function SecurityAndAuditView({
                 </div>
               </div>
               <div className="col-sm-4">
-                <select
-                  className="form-select form-select-sm"
+                <Select size="sm"
+                  
                   value={auditCategory}
                   onChange={(e) => setAuditCategory(e.target.value)}
                 >
@@ -389,7 +392,7 @@ export default function SecurityAndAuditView({
                   <option value="security">Security</option>
                   <option value="sign_in">Sign-in</option>
                   <option value="devices">Devices</option>
-                </select>
+                </Select>
               </div>
               <div className="col-sm-3">
                 <button
@@ -429,11 +432,11 @@ export default function SecurityAndAuditView({
               <table className="table pos-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
                 <thead>
                   <tr style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
-                    <th>Action</th>
-                    <th>Category</th>
-                    <th>Actor</th>
-                    <th>IP</th>
-                    <th>Timestamp</th>
+                    <th>What happened</th>
+                    <th>Type</th>
+                    <th>Done by</th>
+                    <th>From</th>
+                    <th>When</th>
                   </tr>
                 </thead>
                 <tbody style={{ fontSize: "0.84rem" }}>
@@ -442,21 +445,22 @@ export default function SecurityAndAuditView({
                   ) : logs.length === 0 ? (
                     <tr><td colSpan={5} className="text-center py-4">No audit entries.</td></tr>
                   ) : (
-                    logs.map((l) => (
-                      <tr
-                        key={l.id}
-                        style={{ cursor: "pointer" }}
-                        onClick={() => setSelectedEntry(l)}
-                      >
-                        <td className="fw-semibold">{l.action}</td>
-                        <td><code>{l.category || "—"}</code></td>
-                        <td>{l.actor_name || l.target_name || "—"}</td>
-                        <td><code>{l.ip || l.ip_address || "—"}</code></td>
-                        <td className="tabular-nums" style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
-                          {new Date(l.created_at).toLocaleString()}
-                        </td>
-                      </tr>
-                    ))
+                    logs.map((l) => {
+                      const d = describeAudit(l);
+                      return (
+                        <tr key={l.id} style={{ cursor: "pointer" }} onClick={() => setSelectedEntry(l)}>
+                          <td className="fw-semibold">{d.sentence}</td>
+                          <td>
+                            <StatusChip tone={d.tone === "neutral" ? "neutral" : d.tone}>{d.label}</StatusChip>
+                          </td>
+                          <td>{l.actor_name || "The system"}</td>
+                          <td>{d.where || "-"}</td>
+                          <td className="tabular-nums" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                            {d.when}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -573,18 +577,18 @@ export default function SecurityAndAuditView({
               </div>
               <div>
                 <label className="form-label small fw-semibold">Required For</label>
-                <select
+                <Select
                   disabled={!mfaOwnerEditable}
                   value={mfaRequiredFor}
                   onChange={(e) => setMfaRequiredFor(e.target.value)}
-                  className="pos-input w-100 px-3 py-2"
+                  className="w-100"
                 >
                   {(mfaPolicy?.levels || ["none", "owners", "managers", "back_office", "all"]).map((lvl) => (
                     <option key={lvl} value={lvl}>
                       {lvl}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div>
                 <label className="form-label small fw-semibold">Grace Period (days)</label>
@@ -627,15 +631,15 @@ export default function SecurityAndAuditView({
               </div>
               <div>
                 <label className="form-label small fw-semibold">PIN Sign-In Mode</label>
-                <select
+                <Select
                   disabled={!deviceOwnerEditable}
                   value={pinMode}
                   onChange={(e) => setPinMode(e.target.value)}
-                  className="pos-input w-100 px-3 py-2"
+                  className="w-100"
                 >
                   <option value="pin_only">PIN Only (shared counter)</option>
                   <option value="name_pin">Name + PIN</option>
-                </select>
+                </Select>
               </div>
               <div className="row g-2">
                 <div className="col-6">
@@ -703,12 +707,36 @@ export default function SecurityAndAuditView({
       <Modal
         open={Boolean(selectedEntry)}
         onClose={() => setSelectedEntry(null)}
-        title={`Audit entry proof${selectedEntry ? ` · ${selectedEntry.action}` : ""}`}
+        title="Activity details"
+        description={selectedEntry ? describeAudit(selectedEntry).sentence : undefined}
         size="lg"
       >
-        <pre className="pos-surface-muted p-3 mb-0 small" style={{ whiteSpace: "pre-wrap" }}>
-          {JSON.stringify(selectedEntry, null, 2)}
-        </pre>
+        {selectedEntry && (
+          <div className="d-flex flex-column gap-3">
+            <div className="row g-3">
+              <div className="col-sm-4">
+                <div className="fv-hint">When</div>
+                <div className="fw-semibold">{describeAudit(selectedEntry).when}</div>
+              </div>
+              <div className="col-sm-4">
+                <div className="fv-hint">Done by</div>
+                <div className="fw-semibold">{selectedEntry.actor_name || "The system"}</div>
+              </div>
+              <div className="col-sm-4">
+                <div className="fv-hint">From</div>
+                <div className="fw-semibold">{describeAudit(selectedEntry).where || "-"}</div>
+              </div>
+            </div>
+            <details>
+              <summary className="fw-semibold" style={{ cursor: "pointer", fontSize: "0.84rem" }}>
+                Technical details (for support)
+              </summary>
+              <pre className="pos-surface-muted p-3 mt-2 mb-0 small" style={{ whiteSpace: "pre-wrap" }}>
+                {JSON.stringify(selectedEntry, null, 2)}
+              </pre>
+            </details>
+          </div>
+        )}
       </Modal>
 
       <ConfirmDialog

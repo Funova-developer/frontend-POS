@@ -1,5 +1,6 @@
 "use client";
 
+import Select from "./ui/Select";
 import {
   FaCheck,
   FaExternalLinkAlt,
@@ -217,13 +218,13 @@ export default function SettingsView() {
                 <label className="form-label small fw-semibold">
                   Default Landing Page
                 </label>
-                <select
+                <Select
                   value={prefs.defaultPage}
                   onChange={(e) => {
                     updatePrefs({ defaultPage: e.target.value as NavPageId });
                     toast.success("Default landing page updated.");
                   }}
-                  className="pos-input w-100 px-3 py-2"
+                  className="w-100"
                   style={{ fontSize: "0.85rem" }}
                 >
                   <option value="dashboard">Dashboard</option>
@@ -232,7 +233,7 @@ export default function SettingsView() {
                   <option value="organization">Organization</option>
                   <option value="devices">POS Devices</option>
                   <option value="security">Security &amp; Audit</option>
-                </select>
+                </Select>
               </div>
               <div>
                 <label className="form-label small fw-semibold">

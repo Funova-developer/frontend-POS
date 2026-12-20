@@ -1,5 +1,7 @@
 "use client";
 
+import { AuditTone, describeAudit } from "../lib/auditText";
+import { timeAgo } from "../lib/format";
 import { useCallback, useEffect, useState } from "react";
 import {
   FaArrowRight,
@@ -27,7 +29,6 @@ import {
 import { usersApi } from "../lib/api/usersApi";
 import {
   PosTerminalIllustration,
-  SecurityRocketIllustration,
 } from "./PosIllustrations";
 
 interface DashboardViewProps {
@@ -62,6 +63,14 @@ function extractTotal<T>(res: PaginatedResponse<T> | T[]): number {
   if (typeof res.meta?.total === "number") return res.meta.total;
   return (res.data || res.items || []).length;
 }
+
+const TONE_STYLE: Record<AuditTone, { bg: string; fg: string }> = {
+  success: { bg: "var(--fv-green-100)", fg: "var(--fv-green-800)" },
+  info: { bg: "var(--fv-blue-soft)", fg: "var(--fv-blue)" },
+  warning: { bg: "var(--fv-amber-soft)", fg: "var(--fv-amber)" },
+  danger: { bg: "var(--fv-red-soft)", fg: "var(--fv-red)" },
+  neutral: { bg: "var(--bg-surface-muted)", fg: "var(--text-secondary)" },
+};
 
 function formatLocalDateTime(value?: string | null): string {
   if (!value) return "—";
@@ -828,18 +837,9 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                     </div>
                   ) : (
                     <div className="d-flex flex-column gap-3">
-                      {recentActivityCard.data.slice(0, 5).map((item, idx) => {
-                        const iconBg =
-                          idx % 3 === 0
-                            ? "rgba(16, 78, 59, 0.12)"
-                            : idx % 3 === 1
-                            ? "rgba(16, 185, 129, 0.12)"
-                            : "rgba(59, 130, 246, 0.12)";
-                        const iconColor =
-                          idx % 3 === 0 ? "#16795a" : idx % 3 === 1 ? "#059669" : "#2563eb";
-                        const targetLabel = item.target_type
-                          ? `${item.target_type}${item.target_id ? ` (${item.target_id.slice(0, 8)}…)` : ""}`
-                          : item.target_name || "";
+                      {recentActivityCard.data.slice(0, 5).map((item) => {
+                        const described = describeAudit(item);
+                        const tone = TONE_STYLE[described.tone];
                         return (
                           <div key={item.id} className="d-flex align-items-start gap-3">
                             <div
@@ -847,28 +847,27 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                               style={{
                                 width: 32,
                                 height: 32,
-                                backgroundColor: iconBg,
-                                color: iconColor,
+                                backgroundColor: tone.bg,
+                                color: tone.fg,
                               }}
                             >
                               <FaCheckCircle size={13} />
                             </div>
                             <div className="min-w-0 flex-grow-1">
                               <div className="d-flex flex-wrap align-items-center justify-content-between gap-1">
-                                <span className="fw-semibold text-truncate" style={{ fontSize: "0.84rem" }}>
-                                  {item.action}
+                                <span className="fw-semibold" style={{ fontSize: "0.84rem" }}>
+                                  {described.sentence}
                                 </span>
                                 <span
                                   className="tabular-nums flex-shrink-0"
                                   style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}
                                 >
-                                  {formatLocalDateTime(item.created_at)}
+                                  {timeAgo(item.created_at)}
                                 </span>
                               </div>
                               <div className="text-truncate" style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
-                                {item.actor_name || "System"}
-                                {targetLabel ? ` · ${targetLabel}` : ""}
-                                {(item.ip || item.ip_address) ? ` · ${item.ip || item.ip_address}` : ""}
+                                {described.label}
+                                {described.where ? ` · ${described.where}` : ""}
                               </div>
                             </div>
                           </div>
@@ -881,7 +880,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
             </div>
           )}
 
-          {/* Card 3: Dark Indigo/Purple Security & Audit Highlight Card */}
+          {/* Card 3: Audit log protection */}
           {canAudit && (
             <div className="col-12 col-lg-3">
               <div
@@ -908,7 +907,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                         fontSize: "0.68rem",
                       }}
                     >
-                      {auditCheckFailed ? "Check Failed" : auditHealthCard.data?.last_check ? "Verified" : "Active"}
+                      {auditCheckFailed ? "Problem found" : auditHealthCard.data?.last_check ? "Checked" : "Protected"}
                     </span>
                   </div>
 
@@ -918,15 +917,17 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                     <CardErrorBox message={auditHealthCard.error} onRetry={loadAuditHealth} dark />
                   ) : (
                     <>
-                      <p className="mb-3" style={{ fontSize: "0.78rem", color: "rgba(255,255,255,0.78)" }}>
-                        Tamper-evident log chain with legal hold{" "}
-                        <strong>{legalHoldOn ? "enabled" : "off"}</strong>. Last checkpoint:{" "}
-                        {formatCheckpoint(auditHealthCard.data?.last_checkpoint)}.
+                      <p className="mb-2" style={{ fontSize: "0.84rem", color: "rgba(255,255,255,0.86)", lineHeight: 1.5 }}>
+                        Every important action is written to a protected log that cannot be changed without leaving a trace.
                       </p>
-
-                      <div className="d-flex justify-content-center my-2">
-                        <SecurityRocketIllustration size={92} />
-                      </div>
+                      <ul className="list-unstyled mb-3 d-grid gap-1" style={{ fontSize: "0.8rem", color: "rgba(255,255,255,0.78)" }}>
+                        <li>
+                          Last check: <strong>{formatCheckpoint(auditHealthCard.data?.last_checkpoint)}</strong>
+                        </li>
+                        <li>
+                          Records kept on hold: <strong>{legalHoldOn ? "Yes, nothing will be deleted" : "No"}</strong>
+                        </li>
+                      </ul>
                     </>
                   )}
                 </div>
@@ -942,7 +943,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                     fontSize: "0.84rem",
                   }}
                 >
-                  <span>Verify &amp; Inspect</span>
+                  <span>Open audit log</span>
                   <FaArrowRight size={11} />
                 </button>
               </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import Select from "./ui/Select";
 import { useCallback, useEffect, useState } from "react";
 import { FaBuilding, FaKey, FaPlus, FaStore, FaUserTag } from "react-icons/fa";
 import { useToast } from "../context/ToastContext";
@@ -316,7 +317,7 @@ export default function OrganizationView() {
                   className="pos-input px-3 py-2"
                 />
                 <div>
-                  <select
+                  <Select
                     value={outletPropId}
                     onChange={(e) => {
                       setOutletPropId(e.target.value);
@@ -330,7 +331,7 @@ export default function OrganizationView() {
                     {properties.map((p) => (
                       <option key={p.id} value={p.id}>{p.name}</option>
                     ))}
-                  </select>
+                  </Select>
                   {formErrors.outletPropId && <div className="pos-field-error">{formErrors.outletPropId}</div>}
                 </div>
                 <button type="submit" className="pos-btn-primary py-2">Create Outlet</button>
@@ -379,16 +380,16 @@ export default function OrganizationView() {
                   onChange={(e) => setPropName(e.target.value)}
                   className="pos-input px-3 py-2"
                 />
-                <select
+                <Select
                   value={propType}
                   onChange={(e) => setPropType(e.target.value as typeof propType)}
-                  className="pos-input px-3 py-2"
+                  
                 >
                   <option value="restaurant">Restaurant</option>
                   <option value="hotel">Hotel</option>
                   <option value="camp">Camp</option>
                   <option value="other">Other</option>
-                </select>
+                </Select>
                 <input
                   type="text"
                   placeholder="Address (optional)"

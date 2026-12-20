@@ -1,5 +1,6 @@
 "use client";
 
+import Select from "./ui/Select";
 import { useCallback, useEffect, useState } from "react";
 import {
   FaDesktop,
@@ -615,14 +616,14 @@ export default function ProfileView({
                   />
                 </div>
                 <div className="col-sm-3">
-                  <select
+                  <Select
                     value={phoneChannel}
                     onChange={(e) => setPhoneChannel(e.target.value as OtpChannel)}
-                    className="pos-input w-100 px-2 py-2"
+                    className="w-100"
                   >
                     <option value="sms">SMS</option>
                     <option value="whatsapp">WhatsApp</option>
-                  </select>
+                  </Select>
                 </div>
                 <div className="col-sm-4 d-flex gap-1">
                   <button

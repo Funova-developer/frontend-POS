@@ -47,7 +47,7 @@ export const usersApi = {
   },
 
   bulkUsers(payload: BulkUsersPayload) {
-    return apiRequest<{ processed?: number; results?: unknown[] }>("/users/bulk", {
+    return apiRequest<{ total?: number; succeeded?: number; failed?: number; results?: unknown[] }>("/users/bulk", {
       method: "POST",
       body: payload,
     });

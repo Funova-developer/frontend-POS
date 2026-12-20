@@ -9,7 +9,6 @@ import {
   FaThLarge,
   FaTimes,
   FaUser,
-  FaUserPlus,
   FaUserShield,
   FaUsers,
 } from "react-icons/fa";
@@ -71,15 +70,8 @@ export default function Sidebar({
     },
     {
       id: "users",
-      label: "Staff Users",
+      label: "Staff",
       icon: <FaUsers size={15} />,
-      group: "main",
-      requiredAnyPerms: ["user.view", "user.manage"],
-    },
-    {
-      id: "invites",
-      label: "Invites",
-      icon: <FaUserPlus size={15} />,
       group: "main",
       requiredAnyPerms: ["user.view", "user.manage"],
     },

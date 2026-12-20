@@ -1,5 +1,6 @@
 "use client";
 
+import Select from "./ui/Select";
 import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
 import { FaPaperPlane, FaPlus, FaRedo, FaTimes, FaUserPlus } from "react-icons/fa";
@@ -280,7 +281,7 @@ export default function InvitesView() {
                 {formErrors.name && <div className="pos-field-error">{formErrors.name}</div>}
               </div>
               <div>
-                <select
+                <Select
                   value={roleId}
                   onChange={(e) => {
                     setRoleId(e.target.value);
@@ -294,23 +295,23 @@ export default function InvitesView() {
                       {r.name}
                     </option>
                   ))}
-                </select>
+                </Select>
                 {formErrors.roleId && <div className="pos-field-error">{formErrors.roleId}</div>}
               </div>
               <div className="row g-2">
                 <div className="col-6">
-                  <select
+                  <Select
                     value={scopeType}
                     onChange={(e) => setScopeType(e.target.value as ScopeType)}
-                    className="pos-input w-100 px-3 py-2"
+                    className="w-100"
                   >
                     <option value="tenant">Tenant</option>
                     <option value="property">Property</option>
                     <option value="outlet">Outlet</option>
-                  </select>
+                  </Select>
                 </div>
                 <div className="col-6">
-                  <select
+                  <Select
                     value={scopeId}
                     onChange={(e) => {
                       setScopeId(e.target.value);
@@ -325,7 +326,7 @@ export default function InvitesView() {
                         {o.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   {formErrors.scopeId && <div className="pos-field-error">{formErrors.scopeId}</div>}
                 </div>
               </div>

@@ -143,12 +143,23 @@ export default function ForcedTwoStepSetupGate({
         <h1 className="h4 fw-bold mb-1" style={{ color: "var(--text-primary)" }}>
           Protect your account
         </h1>
-        <p className="mb-4" style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}>
-          Your workspace policy requires 2-step verification for your role.
-          {user?.mfa?.setup_deadline
-            ? ` Setup deadline: ${new Date(user.mfa.setup_deadline).toLocaleDateString()}.`
-            : ""}
+        <p className="mb-2" style={{ fontSize: "0.88rem", color: "var(--text-secondary)", lineHeight: 1.55 }}>
+          {user?.mfa?.reason === "platform"
+            ? "Funova requires two-step verification for accounts like yours."
+            : "Your business owner requires two-step verification for your role."}{" "}
+          Each time you sign in, you will enter a 6-digit code from an authenticator app on your phone, in addition to
+          your password. This keeps your account safe even if someone learns your password.
         </p>
+        {user?.mfa?.setup_deadline && (
+          <p className="mb-2 fw-semibold" style={{ fontSize: "0.84rem", color: "var(--text-primary)" }}>
+            Please finish by {new Date(user.mfa.setup_deadline).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.
+          </p>
+        )}
+        <ol className="mb-4 ps-3" style={{ fontSize: "0.84rem", color: "var(--text-secondary)", lineHeight: 1.7 }}>
+          <li>Confirm your password.</li>
+          <li>Scan the QR code with Google Authenticator, Microsoft Authenticator or a similar app.</li>
+          <li>Enter the 6-digit code and save your recovery codes.</li>
+        </ol>
 
         {error && (
           <div className="alert alert-danger py-2 px-3 small mb-3" role="alert">
