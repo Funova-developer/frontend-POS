@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import React, { Suspense, useEffect, useState } from "react";
-import { FaArrowLeft, FaCheckCircle, FaKey, FaUtensils } from "react-icons/fa";
+import { FaArrowLeft, FaCheckCircle, FaKey } from "react-icons/fa";
+import AuthShell from "../components/AuthShell";
 import PasswordInput from "../components/PasswordInput";
 import { useToast } from "../context/ToastContext";
 import { authApi } from "../lib/api/authApi";
@@ -69,23 +70,7 @@ function ResetPasswordContent() {
   };
 
   return (
-    <div
-      className="min-vh-100 d-flex align-items-center justify-content-center p-3 p-md-4"
-      style={{ backgroundColor: "var(--bg-body)" }}
-    >
-      <div className="pos-card p-4 p-md-5 w-100" style={{ maxWidth: 460, borderRadius: 20 }}>
-        <div className="d-flex align-items-center gap-2 mb-4">
-          <div
-            className="rounded-3 d-flex align-items-center justify-content-center text-white"
-            style={{ width: 40, height: 40, background: "var(--brand-gradient)" }}
-          >
-            <FaUtensils size={16} />
-          </div>
-          <div className="fw-bold" style={{ fontSize: "1.05rem", color: "var(--text-primary)" }}>
-            Funova
-          </div>
-        </div>
-
+    <AuthShell width={420}>
         {done ? (
           <div className="text-center py-3">
             <div
@@ -213,8 +198,7 @@ function ResetPasswordContent() {
             </div>
           </>
         )}
-      </div>
-    </div>
+    </AuthShell>
   );
 }
 

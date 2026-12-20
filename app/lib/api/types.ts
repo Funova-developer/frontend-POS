@@ -73,6 +73,7 @@ export function getUserRoleLabel(user?: IdentityUser | null): string {
 
 export interface IdentityUser {
   id: string;
+  two_step?: PersonTwoStep | null;
   name: string;
   email?: string | null;
   phone?: string | null;
@@ -89,7 +90,7 @@ export interface IdentityUser {
     enabled?: boolean;
     required?: boolean;
     setup_required?: boolean;
-    reason?: "platform" | "policy" | null;
+    reason?: "platform" | "policy" | "person" | "role" | null;
     setup_deadline?: string | null;
     verified?: boolean;
   };
@@ -352,6 +353,23 @@ export interface MfaPolicyCoverageItem {
   setup_deadline?: string | null;
 }
 
+/** Why and by when one person must use two-step verification (GET /users/:id -> two_step). */
+export interface PersonTwoStep {
+  enabled: boolean;
+  required: boolean;
+  by_group: boolean;
+  by_person: { grace_days: number } | null;
+  by_roles: { role_id: string; role_name: string; grace_days: number }[];
+  grace_days: number | null;
+  setup_deadline: string | null;
+  overdue: boolean;
+}
+
+export interface MfaRequirements {
+  roles: { role_id: string; key: string; name: string; is_system: boolean; grace_days: number | null; people: number; without_two_step: number }[];
+  people: { user_id: string; name: string; email: string | null; grace_days: number; mfa_enabled: boolean }[];
+}
+
 export interface MfaPolicyRule {
   required_for?: string;
   grace_days?: number;
@@ -361,7 +379,7 @@ export interface MfaPolicyResponse {
   effective?: MfaPolicyRule | string;
   floor?: MfaPolicyRule | string;
   chosen?: MfaPolicyRule | string;
-  levels?: string[];
+  levels?: ({ level: string; meaning: string } | string)[];
   coverage?: MfaPolicyCoverageItem[];
   owner_can_edit?: boolean;
   [key: string]: unknown;

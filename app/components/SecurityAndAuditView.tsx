@@ -1,5 +1,6 @@
 "use client";
 
+import TwoStepRules from "./security/TwoStepRules";
 import { useTabParam } from "../lib/useTabParam";
 
 import Select from "./ui/Select";
@@ -23,7 +24,6 @@ import {
   AuditHistoryEntry,
   AuditStatusResponse,
   ExportFormat,
-  MfaPolicyResponse,
   UserSession,
 } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
@@ -48,7 +48,6 @@ export default function SecurityAndAuditView({
   const [logs, setLogs] = useState<AuditHistoryEntry[]>([]);
   const [sessions, setSessions] = useState<UserSession[]>([]);
   const [sessionPolicy, setSessionPolicy] = useState<Record<string, unknown> | null>(null);
-  const [mfaPolicy, setMfaPolicy] = useState<MfaPolicyResponse | null>(null);
   const [devicePolicy, setDevicePolicy] = useState<Record<string, unknown> | null>(null);
   const [auditStatus, setAuditStatus] = useState<AuditStatusResponse | null>(null);
   const [verifyResult, setVerifyResult] = useState<{ ok: boolean; headline: string; problems: string[] } | null>(null);
@@ -68,8 +67,6 @@ export default function SecurityAndAuditView({
   const [pinSessionHours, setPinSessionHours] = useState("12");
 
   // Editable 2FA Rules
-  const [mfaRequiredFor, setMfaRequiredFor] = useState("none");
-  const [mfaGraceDays, setMfaGraceDays] = useState("7");
 
   // Editable Terminal Rules
   const [pinMode, setPinMode] = useState("pin_only");
@@ -83,7 +80,7 @@ export default function SecurityAndAuditView({
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [aRes, sRes, spRes, mpRes, dpRes, stRes] = await Promise.allSettled([
+      const [aRes, sRes, spRes, dpRes, stRes] = await Promise.allSettled([
         orgApi.listAudit({
           limit: 40,
           action: auditAction.trim() || undefined,
@@ -91,7 +88,6 @@ export default function SecurityAndAuditView({
         }),
         orgApi.listTenantSessions(),
         orgApi.getSessionPolicy(),
-        orgApi.getMfaPolicy(),
         orgApi.getDevicePolicy(),
         orgApi.getAuditStatus(),
       ]);
@@ -104,13 +100,6 @@ export default function SecurityAndAuditView({
         if (eff.idle_timeout_minutes != null) setIdleTimeoutMins(String(eff.idle_timeout_minutes));
         if (eff.absolute_hours != null) setAbsoluteHours(String(eff.absolute_hours));
         if (eff.pin_session_hours != null) setPinSessionHours(String(eff.pin_session_hours));
-      }
-      if (mpRes.status === "fulfilled") {
-        setMfaPolicy(mpRes.value);
-        const eff = asRecord(mpRes.value.effective ?? mpRes.value.chosen ?? mpRes.value);
-        if (typeof eff.required_for === "string") setMfaRequiredFor(eff.required_for);
-        else if (typeof mpRes.value.effective === "string") setMfaRequiredFor(mpRes.value.effective);
-        if (eff.grace_days != null) setMfaGraceDays(String(eff.grace_days));
       }
       if (dpRes.status === "fulfilled") {
         setDevicePolicy(dpRes.value);
@@ -208,23 +197,6 @@ export default function SecurityAndAuditView({
     }
   };
 
-  const handleSaveMfaRules = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingRule("mfa");
-    try {
-      await orgApi.updateMfaPolicy({
-        required_for: mfaRequiredFor,
-        grace_days: Number(mfaGraceDays),
-      });
-      toast.success("Two-step rules saved");
-      await loadAll();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Could not update 2FA rules.");
-    } finally {
-      setSavingRule(null);
-    }
-  };
-
   const handleSaveDeviceRules = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingRule("device");
@@ -246,7 +218,6 @@ export default function SecurityAndAuditView({
   };
 
   const sessionOwnerEditable = sessionPolicy?.owner_can_edit !== false;
-  const mfaOwnerEditable = mfaPolicy?.owner_can_edit !== false;
   const deviceOwnerEditable = devicePolicy?.owner_can_edit !== false;
 
   return (
@@ -525,8 +496,10 @@ export default function SecurityAndAuditView({
 
       {tab === "policies" && (
         <div className="row g-4">
+          <div className="col-12"><TwoStepRules /></div>
+
           {/* Session Rules */}
-          <div className="col-12 col-lg-4">
+          <div className="col-12 col-lg-6">
             <form onSubmit={handleSaveSessionRules} className="pos-surface p-4 h-100 d-flex flex-column gap-3">
               <div className="d-flex justify-content-between align-items-center">
                 <h2 className="h6 fw-bold mb-0">Session Rules</h2>
@@ -591,62 +564,8 @@ export default function SecurityAndAuditView({
             </form>
           </div>
 
-          {/* 2FA Rules */}
-          <div className="col-12 col-lg-4">
-            <form onSubmit={handleSaveMfaRules} className="pos-surface p-4 h-100 d-flex flex-column gap-3">
-              <div className="d-flex justify-content-between align-items-center">
-                <h2 className="h6 fw-bold mb-0">Two-Step (2FA) Rules</h2>
-                {!mfaOwnerEditable && (
-                  <span className="badge text-bg-secondary d-inline-flex align-items-center gap-1">
-                    <FaLock size={10} /> Locked by Platform
-                  </span>
-                )}
-              </div>
-              <div>
-                <label className="form-label small fw-semibold">Required For</label>
-                <Select
-                  disabled={!mfaOwnerEditable}
-                  value={mfaRequiredFor}
-                  onChange={(e) => setMfaRequiredFor(e.target.value)}
-                  className="w-100"
-                >
-                  {(mfaPolicy?.levels || ["none", "owners", "managers", "back_office", "all"]).map((lvl) => (
-                    <option key={lvl} value={lvl}>
-                      {lvl}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <label className="form-label small fw-semibold">Grace Period (days)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={90}
-                  disabled={!mfaOwnerEditable}
-                  value={mfaGraceDays}
-                  onChange={(e) => setMfaGraceDays(e.target.value)}
-                  className="pos-input w-100 px-3 py-2"
-                />
-              </div>
-              {mfaPolicy?.coverage && mfaPolicy.coverage.length > 0 && (
-                <div className="small text-secondary">
-                  Coverage: {mfaPolicy.coverage.filter((c) => c.mfa_enabled).length} /{" "}
-                  {mfaPolicy.coverage.filter((c) => c.covered).length} covered staff enrolled.
-                </div>
-              )}
-              <button
-                type="submit"
-                disabled={!mfaOwnerEditable || savingRule === "mfa"}
-                className="pos-btn-primary py-2 mt-auto"
-              >
-                {savingRule === "mfa" ? "Saving..." : "Save 2FA Rules"}
-              </button>
-            </form>
-          </div>
-
           {/* Terminal Rules */}
-          <div className="col-12 col-lg-4">
+          <div className="col-12 col-lg-6">
             <form onSubmit={handleSaveDeviceRules} className="pos-surface p-4 h-100 d-flex flex-column gap-3">
               <div className="d-flex justify-content-between align-items-center">
                 <h2 className="h6 fw-bold mb-0">Terminal Rules</h2>

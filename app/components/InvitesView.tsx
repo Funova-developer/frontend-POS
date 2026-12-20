@@ -13,6 +13,7 @@ import StatusChip from "./ui/StatusChip";
 import Avatar from "./ui/Avatar";
 import ScopePicker from "./ScopePicker";
 import { roleDescription } from "../lib/roleText";
+import { rolesForSignIn, rolesYouCanGive, scopeChoices } from "../lib/assignable";
 import { timeAgo } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { Outlet, Property, Role, ScopeType, StaffInvite } from "../lib/api/types";
@@ -122,6 +123,10 @@ export default function InvitesView() {
     );
   };
 
+  // Only what you may give: back-office roles (an invitation is by email), and only the places the server allows for the chosen role.
+  const inviteRoles = rolesForSignIn(rolesYouCanGive(roles), "email");
+  const choices = scopeChoices(roles.find((r) => r.id === roleId), properties, outlets);
+
   const INVITE_TONE = { pending: "warning", accepted: "success", cancelled: "neutral", expired: "danger" } as const;
   const INVITE_LABEL = { pending: "Waiting", accepted: "Accepted", cancelled: "Cancelled", expired: "Expired" } as const;
 
@@ -166,19 +171,20 @@ export default function InvitesView() {
                 <th>Role</th>
                 <th>Status</th>
                 <th>Sent</th>
+                <th className="d-none d-md-table-cell">Link valid until</th>
                 <th className="text-end"></th>
               </tr>
             </thead>
             <tbody style={{ fontSize: "0.86rem" }}>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="text-center py-5" style={{ color: "var(--text-secondary)" }}>
+                  <td colSpan={6} className="text-center py-5" style={{ color: "var(--text-secondary)" }}>
                     Loading invitations...
                   </td>
                 </tr>
               ) : invites.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="text-center py-5" style={{ color: "var(--text-secondary)" }}>
+                  <td colSpan={6} className="text-center py-5" style={{ color: "var(--text-secondary)" }}>
                     <div className="fw-semibold mb-1" style={{ color: "var(--text-primary)" }}>No invitations here</div>
                     Use &ldquo;Invite by email&rdquo; to bring a manager or accountant on board.
                   </td>
@@ -200,6 +206,9 @@ export default function InvitesView() {
                       <StatusChip tone={INVITE_TONE[inv.status]}>{INVITE_LABEL[inv.status]}</StatusChip>
                     </td>
                     <td style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>{inv.created_at ? timeAgo(inv.created_at) : "-"}</td>
+                    <td className="d-none d-md-table-cell" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                      {inv.status === "pending" && inv.expires_at ? new Date(inv.expires_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "–"}
+                    </td>
                     <td className="text-end">
                       {inv.status === "pending" && (
                         <div className="d-inline-flex gap-2">
@@ -266,23 +275,28 @@ export default function InvitesView() {
                 <Select
                   {...p}
                   value={roleId}
-                  onValueChange={setRoleId}
+                  onValueChange={(v) => { setRoleId(v); setScopeType("tenant"); setScopeId(""); }}
                   placeholder="Choose a role"
-                  options={roles.map((r) => ({ value: r.id, label: r.name, description: roleDescription(r) }))}
+                  options={inviteRoles.map((r) => ({ value: r.id, label: r.name, description: roleDescription(r) }))}
                 />
               )}
             </FormField>
-            <ScopePicker
+            {roleId && <ScopePicker
+              label="Where will they work?"
               scopeType={scopeType}
               scopeId={scopeId}
               onChange={(t, id) => {
                 setScopeType(t);
                 setScopeId(id);
               }}
-              properties={properties}
-              outlets={outlets}
+              properties={choices.properties}
+              outlets={choices.outlets}
+              allowedTypes={choices.types}
               error={formErrors.scopeId}
-            />
+            />}
+            {!roleId && inviteRoles.length === 0 && (
+              <div className="fv-notice">You cannot invite anybody with a role of your own level. Ask an owner.</div>
+            )}
           </section>
           <div className="fv-hint">
             The link expires in 7 days. You can resend or cancel it any time from the Invitations tab.

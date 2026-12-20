@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { FaShieldAlt } from "react-icons/fa";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import AuthViews from "../components/AuthViews";
@@ -145,6 +147,20 @@ function Shell({ children }: { children: React.ReactNode }) {
         />
 
         <main className="flex-grow-1 p-3 p-lg-4">
+          {user?.mfa?.required && !user.mfa.enabled && !mustSetupMfa && (
+            <div className="fv-banner fv-banner-warn mb-3" role="status">
+              <FaShieldAlt size={15} className="flex-shrink-0" />
+              <div className="flex-grow-1">
+                <strong>Set up two-step sign-in</strong>
+                <span className="d-none d-sm-inline">
+                  {user.mfa.setup_deadline
+                    ? ` by ${new Date(user.mfa.setup_deadline).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}. After that you can only do this until it is done.`
+                    : ". Your business requires it."}
+                </span>
+              </div>
+              <Link href={`${PAGE_PATH.profile}?tab=two-step`} className="btn btn-sm btn-dark flex-shrink-0">Set up now</Link>
+            </div>
+          )}
           {mustChangePin && (
             <div className="alert alert-warning py-2 px-3 mb-3" style={{ fontSize: "0.84rem" }}>
               <strong>PIN change required:</strong> Please set your personal PIN below before using other pages.

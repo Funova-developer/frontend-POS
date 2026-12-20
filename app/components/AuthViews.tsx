@@ -12,13 +12,12 @@ import {
   FaMobileAlt,
   FaShieldAlt,
   FaUserPlus,
-  FaUtensils,
 } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { authApi } from "../lib/api/authApi";
+import AuthShell from "./AuthShell";
 import PasswordInput from "./PasswordInput";
-import { PosTerminalIllustration } from "./PosIllustrations";
 import TerminalPinView from "./TerminalPinView";
 import { OtpChannel } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
@@ -505,78 +504,15 @@ export default function AuthViews({
   };
 
   return (
-    <div className="min-vh-100 d-flex flex-column justify-content-center px-3 py-4">
-      <main className="w-100 mx-auto" style={{ maxWidth: 920 }}>
-          <div className="row g-4 align-items-stretch">
-            {/* Left Info Panel */}
-            <div className="col-lg-6 d-none d-lg-flex">
-              <div
-                className="pos-surface p-4 p-xl-5 d-flex flex-column justify-content-between w-100 border-0"
-                style={{
-                  background: "linear-gradient(145deg, #082e23 0%, #0d4533 52%, #16795a 100%)",
-                  color: "#ffffff",
-                  boxShadow: "0 16px 38px rgba(49, 46, 129, 0.28)",
-                }}
-              >
-                <div>
-                  <div className="d-flex align-items-center gap-2 mb-4">
-                    <div
-                      className="d-flex align-items-center justify-content-center rounded-3"
-                      style={{
-                        width: 36,
-                        height: 36,
-                        background: "linear-gradient(135deg, #104e3b 0%, #16795a 100%)",
-                        color: "#ffffff",
-                        boxShadow: "0 4px 12px rgba(16, 78, 59, 0.4)",
-                      }}
-                    >
-                      <FaUtensils size={16} />
-                    </div>
-                    <span className="fw-bold fs-5">{BRAND_NAME}</span>
-                  </div>
-                  <h2 className="h3 fw-bold mb-3" style={{ lineHeight: 1.25 }}>
-                    Counter billing, staff access, and outlet control in one place.
-                  </h2>
-                  <p
-                    style={{
-                      fontSize: "0.9rem",
-                      color: "rgba(255,255,255,0.8)",
-                      lineHeight: 1.6,
-                    }}
-                  >
-                    Streamline your operations with a powerful and easy-to-use management console.
-                  </p>
-                </div>
-
-                <div className="d-flex justify-content-center my-2">
-                  <PosTerminalIllustration size={156} />
-                </div>
-
-                <div className="d-flex flex-wrap gap-3 pt-2" style={{ fontSize: "0.78rem", color: "rgba(255,255,255,0.88)" }}>
-                  <span className="d-inline-flex align-items-center gap-1">
-                    <FaCheckCircle size={12} style={{ color: "#34d399" }} /> Secure Access
-                  </span>
-                  <span className="d-inline-flex align-items-center gap-1">
-                    <FaCheckCircle size={12} style={{ color: "#34d399" }} /> Real-Time Control
-                  </span>
-                  <span className="d-inline-flex align-items-center gap-1">
-                    <FaCheckCircle size={12} style={{ color: "#34d399" }} /> Easy Management
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Auth Form Card */}
-            <div className="col-12 col-lg-6 d-flex">
-              <div className="pos-surface p-4 p-md-5 w-100">
+    <AuthShell width={screen === "accept-invite" || screen === "forgot-password" ? 460 : 420}>
                 {screen === "login" && !mfaToken && (
                   <form onSubmit={handleLoginSubmit} noValidate>
-                    <h1 className="h4 fw-bold mb-1">Sign in to {BRAND_NAME}</h1>
+                    <h1 className="fw-bold mb-1" style={{ fontSize: "1.75rem", letterSpacing: "-0.01em" }}>Welcome back</h1>
                     <p
                       className="mb-4"
                       style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}
                     >
-                      Enter your staff credentials to access the console.
+                      Sign in to {BRAND_NAME} with your work email and password.
                     </p>
 
                     {sessionRevokedMessage && (
@@ -728,7 +664,11 @@ export default function AuthViews({
                       )}
                     </div>
 
-                    <div className="mb-4">
+                    <details className="mb-4 fv-device-details">
+                      <summary style={{ fontSize: "0.8rem", color: "var(--text-secondary)", cursor: "pointer" }}>
+                        Signing in as <strong>{deviceName.trim() || "this device"}</strong> — change
+                      </summary>
+                      <div className="mt-2">
                       <label className="form-label small fw-semibold">Device Name</label>
                       <input
                         type="text"
@@ -748,6 +688,7 @@ export default function AuthViews({
                         <div className="pos-field-error">{fieldErrors.device_name}</div>
                       )}
                     </div>
+                    </details>
 
                     <button
                       type="submit"
@@ -759,7 +700,7 @@ export default function AuthViews({
                         ? `Try again in ${formatCountdown(loginRetryLeft)}`
                         : submitting
                         ? "Signing in..."
-                        : "Sign in to Counter"}
+                        : "Sign in"}
                     </button>
 
                     <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top" style={{ borderColor: "var(--border-color)" }}>
@@ -1291,10 +1232,6 @@ export default function AuthViews({
                     )}
                   </div>
                 )}
-              </div>
-            </div>
-          </div>
-      </main>
-    </div>
+    </AuthShell>
   );
 }

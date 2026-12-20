@@ -265,6 +265,7 @@ export const authApi = {
       name?: string;
       role_name?: string;
       tenant_name?: string;
+      inviter_name?: string | null;
     }>("/auth/invites/lookup", {
       method: "POST",
       body: { token },

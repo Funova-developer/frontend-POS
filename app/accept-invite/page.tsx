@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import React, { Suspense, useEffect, useState } from "react";
-import { FaArrowLeft, FaCheckCircle, FaUserPlus, FaUtensils } from "react-icons/fa";
+import { FaArrowLeft, FaUserPlus } from "react-icons/fa";
+import AuthShell from "../components/AuthShell";
 import PasswordInput from "../components/PasswordInput";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -19,6 +20,7 @@ interface InvitePreview {
   scope_type?: string;
   scope_name?: string | null;
   expires_at?: string;
+  inviter_name?: string | null;
 }
 
 function AcceptInviteContent() {
@@ -111,23 +113,7 @@ function AcceptInviteContent() {
   };
 
   return (
-    <div
-      className="min-vh-100 d-flex align-items-center justify-content-center p-3 p-md-4"
-      style={{ backgroundColor: "var(--bg-body)" }}
-    >
-      <div className="pos-card p-4 p-md-5 w-100" style={{ maxWidth: 480, borderRadius: 20 }}>
-        <div className="d-flex align-items-center gap-2 mb-4">
-          <div
-            className="rounded-3 d-flex align-items-center justify-content-center text-white"
-            style={{ width: 40, height: 40, background: "var(--brand-gradient)" }}
-          >
-            <FaUtensils size={16} />
-          </div>
-          <div className="fw-bold" style={{ fontSize: "1.05rem", color: "var(--text-primary)" }}>
-            Funova
-          </div>
-        </div>
-
+    <AuthShell width={460}>
         <div className="d-flex align-items-center gap-2 mb-2">
           <FaUserPlus size={14} style={{ color: "var(--accent)" }} />
           <span className="small fw-semibold text-uppercase" style={{ color: "var(--accent)" }}>
@@ -154,33 +140,25 @@ function AcceptInviteContent() {
         )}
 
         {inviteInfo && (
-          <div
-            className="p-3 rounded-3 mb-4 border"
-            style={{ backgroundColor: "var(--bg-body)" }}
-          >
-            <div className="d-flex align-items-center gap-2 mb-2">
-              <FaCheckCircle className="text-success" size={14} />
-              <span className="fw-semibold small">
-                {inviteInfo.tenant_name || "Workspace Invitation"}
-              </span>
-            </div>
-            <div className="small text-secondary d-flex flex-column gap-1">
-              <div>
-                <strong>Email:</strong> {inviteInfo.email}
-              </div>
-              {inviteInfo.role_name && (
-                <div>
-                  <strong>Role:</strong> {inviteInfo.role_name}
-                  {inviteInfo.scope_name ? ` · ${inviteInfo.scope_name}` : ""}
+          <div className="fv-invite-card mb-4">
+            <div className="d-flex align-items-center gap-3 mb-3">
+              <div className="fv-invite-logo" aria-hidden>{(inviteInfo.tenant_name || "F").trim().charAt(0).toUpperCase()}</div>
+              <div style={{ minWidth: 0 }}>
+                <div className="fw-bold text-truncate" style={{ fontSize: "1.05rem" }}>{inviteInfo.tenant_name || "Your workspace"}</div>
+                <div className="small text-secondary">
+                  {inviteInfo.inviter_name ? `${inviteInfo.inviter_name} invited you` : "You have been invited"}
                 </div>
+              </div>
+            </div>
+            <dl className="fv-invite-facts mb-0">
+              <div><dt>Your email</dt><dd>{inviteInfo.email}</dd></div>
+              {inviteInfo.role_name && (
+                <div><dt>Your role</dt><dd>{inviteInfo.role_name}{inviteInfo.scope_name ? ` · ${inviteInfo.scope_name}` : ""}</dd></div>
               )}
               {inviteInfo.expires_at && (
-                <div>
-                  <strong>Expires:</strong>{" "}
-                  {new Date(inviteInfo.expires_at).toLocaleString()}
-                </div>
+                <div><dt>Valid until</dt><dd>{new Date(inviteInfo.expires_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</dd></div>
               )}
-            </div>
+            </dl>
           </div>
         )}
 
@@ -290,8 +268,7 @@ function AcceptInviteContent() {
             Back to Sign In
           </Link>
         </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 }
 

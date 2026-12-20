@@ -8,8 +8,8 @@ import {
   FaCheckCircle,
   FaEnvelope,
   FaExclamationTriangle,
-  FaUtensils,
 } from "react-icons/fa";
+import AuthShell from "../components/AuthShell";
 import { useAuth } from "../context/AuthContext";
 import { authApi } from "../lib/api/authApi";
 import { ApiError } from "../lib/apiClient";
@@ -59,23 +59,7 @@ function ConfirmEmailContent() {
   }, [searchParams]);
 
   return (
-    <div
-      className="min-vh-100 d-flex align-items-center justify-content-center p-3 p-md-4"
-      style={{ backgroundColor: "var(--bg-body)" }}
-    >
-      <div className="pos-card p-4 p-md-5 w-100" style={{ maxWidth: 460, borderRadius: 20 }}>
-        <div className="d-flex align-items-center gap-2 mb-4">
-          <div
-            className="rounded-3 d-flex align-items-center justify-content-center text-white"
-            style={{ width: 40, height: 40, background: "var(--brand-gradient)" }}
-          >
-            <FaUtensils size={16} />
-          </div>
-          <div className="fw-bold" style={{ fontSize: "1.05rem", color: "var(--text-primary)" }}>
-            Funova
-          </div>
-        </div>
-
+    <AuthShell width={420}>
         {status === "loading" && (
           <div className="text-center py-4">
             <div className="spinner-border text-primary mb-3" role="status" />
@@ -176,8 +160,7 @@ function ConfirmEmailContent() {
             </div>
           </form>
         )}
-      </div>
-    </div>
+    </AuthShell>
   );
 }
 

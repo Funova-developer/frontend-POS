@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FaKey, FaShieldAlt } from "react-icons/fa";
 import { useAuth } from "../../context/AuthContext";
 import { PendingEmailChange } from "../../lib/api/types";
+import { orgApi } from "../../lib/api/orgApi";
 import { usersApi } from "../../lib/api/usersApi";
 import { ApiError } from "../../lib/apiClient";
 import { useAction } from "../../lib/useAction";
@@ -11,6 +12,7 @@ import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
+import RequireTwoStepModal from "../ui/RequireTwoStepModal";
 import SecretDialog from "../ui/SecretDialog";
 import StatusChip from "../ui/StatusChip";
 import PasswordInput from "../PasswordInput";
@@ -29,6 +31,16 @@ function Row({ title, text, children }: { title: string; text: string; children?
   );
 }
 
+function requirementText(r: NonNullable<StaffCtx["user"]["two_step"]>): string {
+  const parts: string[] = [];
+  if (r.by_group) parts.push("the business rule covers their kind of role");
+  if (r.by_person) parts.push(r.by_person.grace_days === 0 ? "an owner required it for them personally, right away" : `an owner required it for them personally, ${r.by_person.grace_days} days to set up`);
+  for (const x of r.by_roles) parts.push(`an owner required it for the role ${x.role_name}`);
+  if (!parts.length) return "Nothing asks them to use it. You can require it for this person, with a deadline.";
+  const first = parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
+  return [first, ...parts.slice(1)].join("; ") + ".";
+}
+
 export default function SecurityTab({ ctx }: { ctx: StaffCtx }) {
   const { user, canEdit, reload } = ctx;
   const { hasPerm } = useAuth();
@@ -44,6 +56,24 @@ export default function SecurityTab({ ctx }: { ctx: StaffCtx }) {
   const [mfaError, setMfaError] = useState<string | null>(null);
   const [mfaBusy, setMfaBusy] = useState(false);
   const twoStepOn = Boolean(user.mfa_enabled || user.mfa?.enabled);
+  const req = user.two_step ?? null;
+  const canRequire = canEdit && hasPerm("mfa.policy.manage");
+  const [reqOpen, setReqOpen] = useState(false);
+  const [reqBusy, setReqBusy] = useState(false);
+  const [reqError, setReqError] = useState<string | null>(null);
+  const saveRequirement = async (days: number | null) => {
+    setReqBusy(true);
+    setReqError(null);
+    try {
+      await orgApi.setUserMfaRequirement(user.id, days);
+      setReqOpen(false);
+      await reload();
+    } catch (err) {
+      setReqError(err instanceof ApiError ? err.message : "Could not save this.");
+    } finally {
+      setReqBusy(false);
+    }
+  };
 
   const loadPending = useCallback(async () => {
     if (!canEdit) return;
@@ -88,9 +118,12 @@ export default function SecurityTab({ ctx }: { ctx: StaffCtx }) {
       <SectionCard
         title="Two-step sign-in"
         description="A code from an authenticator app, asked after the password."
-        status={<StatusChip tone={twoStepOn ? "success" : "neutral"}>{twoStepOn ? "On" : "Off"}</StatusChip>}
+        status={<StatusChip tone={twoStepOn ? "success" : req?.required ? "warning" : "neutral"}>{twoStepOn ? "On" : req?.required ? "Required, not set up" : "Off"}</StatusChip>}
       >
-        <Row title={twoStepOn ? "Two-step is on" : "Two-step is off"} text={twoStepOn ? "If they lose their phone, reset it: they sign in with their password and set it up again. All their devices are signed out." : "They sign in with a password only. They can turn two-step on themselves in My profile."}>
+        <Row
+          title={twoStepOn ? "Two-step is on" : "Two-step is off"}
+          text={twoStepOn ? "If they lose their phone, reset it: they sign in with their password and set it up again. All their devices are signed out." : "They sign in with a password only. They can turn two-step on themselves in My profile."}
+        >
           {canEdit && twoStepOn && hasPerm("user.mfa.reset") && (
             <Button variant="danger-soft" size="sm" leftIcon={<FaShieldAlt size={11} />} onClick={() => setResetMfa(true)}>Reset two-step</Button>
           )}
@@ -98,7 +131,43 @@ export default function SecurityTab({ ctx }: { ctx: StaffCtx }) {
         {canEdit && twoStepOn && !hasPerm("user.mfa.reset") && (
           <div className="pt-2" style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>Only an owner can reset two-step sign-in.</div>
         )}
+
+        {req && (req.required || canRequire) && (
+          <Row
+            title={req.required ? "Two-step is required for them" : "Two-step is not required"}
+            text={requirementText(req)}
+          >
+            {canRequire && !req.by_group && (
+              <Button variant={req.by_person ? "secondary" : "primary"} size="sm" onClick={() => { setReqError(null); setReqOpen(true); }}>
+                {req.by_person ? "Change" : "Require two-step"}
+              </Button>
+            )}
+          </Row>
+        )}
+        {req?.required && !twoStepOn && req.setup_deadline && (
+          <div className={`fv-notice ${req.overdue ? "fv-notice-warn" : ""} mt-3`}>
+            {req.overdue
+              ? "Their time is over. At the next sign-in they can only set up two-step, nothing else."
+              : `They must set it up by ${new Date(req.setup_deadline).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.`}
+          </div>
+        )}
+        {canEdit && !hasPerm("mfa.policy.manage") && (
+          <div className="pt-2" style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>Only an owner can require two-step sign-in.</div>
+        )}
       </SectionCard>
+      {reqOpen && (
+        <RequireTwoStepModal
+          open
+          who="person"
+          subjectLabel={user.name}
+          current={req?.by_person?.grace_days ?? null}
+          submitting={reqBusy}
+          error={reqError}
+          onClose={() => setReqOpen(false)}
+          onSave={(days) => void saveRequirement(days)}
+          onRemove={() => void saveRequirement(null)}
+        />
+      )}
       {resetMfa && (
         <ConfirmDialog
           open
