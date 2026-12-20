@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import StaffHub from "../../components/StaffHub";
 import RouteGuard from "../../components/ui/RouteGuard";
 import { useSearch } from "../../context/SearchContext";
@@ -9,7 +10,9 @@ export default function StaffPage() {
   const { query } = useSearch();
   return (
     <RouteGuard anyOf={PAGE_PERMS.users}>
-      <StaffHub searchQuery={query} />
+      <Suspense fallback={null}>
+        <StaffHub searchQuery={query} />
+      </Suspense>
     </RouteGuard>
   );
 }

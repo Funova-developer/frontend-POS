@@ -309,6 +309,11 @@ export interface Role {
   permissions?: Array<string | RolePermissionEntry>;
   is_system?: boolean;
   created_at?: string;
+  /** Where YOU may give this role (from the server). Missing on an older server: then nothing is hidden. */
+  assignable?: { tenant: boolean; property_ids: string[]; outlet_ids: string[] };
+  can_assign?: boolean;
+  /** true = back-office role (email sign-in); false = till role (counter PIN is enough). */
+  needs_email?: boolean;
 }
 
 export interface Permission {

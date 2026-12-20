@@ -260,7 +260,7 @@ export const usersApi = {
 
   // User Sessions
   getUserSessions(id: string) {
-    return apiRequest<UserSession[] | { sessions: UserSession[] }>(
+    return apiRequest<{ data: UserSession[] } | UserSession[]>(
       `/users/${id}/sessions`
     );
   },
