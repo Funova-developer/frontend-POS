@@ -58,6 +58,8 @@ export const orgApi = {
     name: string;
     key?: string;
     description?: string;
+    /** Start with everything this role can do (the new role is your own copy). */
+    copy_from_role_id?: string;
     permissions?: Array<string | { key: string; limit?: number | null }>;
   }) {
     return apiRequest<Role>("/roles", { method: "POST", body: payload });

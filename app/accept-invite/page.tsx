@@ -113,18 +113,16 @@ function AcceptInviteContent() {
   };
 
   return (
-    <AuthShell width={460}>
-        <div className="d-flex align-items-center gap-2 mb-2">
-          <FaUserPlus size={14} style={{ color: "var(--accent)" }} />
+    <AuthShell width={520}>
+        <div className="fv-invite-page">
+        <div className="d-flex align-items-center gap-2 mb-1">
+          <FaUserPlus size={13} style={{ color: "var(--accent)" }} />
           <span className="small fw-semibold text-uppercase" style={{ color: "var(--accent)" }}>
             Staff Invitation
           </span>
         </div>
 
-        <h1 className="h4 fw-bold mb-1">Join your team</h1>
-        <p className="small mb-4" style={{ color: "var(--text-secondary)" }}>
-          Review your role assignment and set a password to activate your account.
-        </p>
+        <h1 className="h4 fw-bold mb-3">Join your team</h1>
 
         {lookingUp && (
           <div className="d-flex align-items-center gap-2 py-3 text-secondary small">
@@ -140,7 +138,7 @@ function AcceptInviteContent() {
         )}
 
         {inviteInfo && (
-          <div className="fv-invite-card mb-4">
+          <div className="fv-invite-card mb-3">
             <div className="d-flex align-items-center gap-3 mb-3">
               <div className="fv-invite-logo" aria-hidden>{(inviteInfo.tenant_name || "F").trim().charAt(0).toUpperCase()}</div>
               <div style={{ minWidth: 0 }}>
@@ -168,7 +166,7 @@ function AcceptInviteContent() {
           </div>
         )}
 
-        <form onSubmit={handleAccept} className="d-flex flex-column gap-3" noValidate>
+        <form onSubmit={handleAccept} className="d-flex flex-column gap-2" noValidate>
           {!inviteInfo && (
             <div>
               <label className="form-label small fw-semibold">
@@ -211,6 +209,7 @@ function AcceptInviteContent() {
             />
           </div>
 
+          <div className="fv-invite-pw">
           <div>
             <label className="form-label small fw-semibold">
               Create Password <span className="text-danger">*</span>
@@ -249,6 +248,8 @@ function AcceptInviteContent() {
             )}
           </div>
 
+          </div>
+
           <button
             type="submit"
             disabled={submitting || !token.trim()}
@@ -258,7 +259,7 @@ function AcceptInviteContent() {
           </button>
         </form>
 
-        <div className="mt-4 text-center">
+        <div className="mt-3 text-center">
           <Link
             href="/login"
             className="text-decoration-none small d-inline-flex align-items-center gap-1"
@@ -267,6 +268,7 @@ function AcceptInviteContent() {
             <FaArrowLeft size={11} />
             Back to Sign In
           </Link>
+        </div>
         </div>
     </AuthShell>
   );

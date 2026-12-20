@@ -17,6 +17,8 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { authApi } from "../lib/api/authApi";
 import AuthShell from "./AuthShell";
+import Modal from "./ui/Modal";
+import Button from "./ui/Button";
 import PasswordInput from "./PasswordInput";
 import TerminalPinView from "./TerminalPinView";
 import { OtpChannel } from "../lib/api/types";
@@ -127,7 +129,10 @@ export default function AuthViews({
   const [resetPhone, setResetPhone] = useState("");
   const [otpChannel, setOtpChannel] = useState<OtpChannel>("sms");
   const [availableChannels, setAvailableChannels] = useState<OtpChannel[]>(["sms", "whatsapp"]);
-  const [resetStep, setResetStep] = useState<"request" | "verify" | "done">("request");
+  const [resetStep, setResetStep] = useState<"request" | "code" | "password" | "done">("request");
+  const [resetToken, setResetToken] = useState("");
+  const [mailSentOpen, setMailSentOpen] = useState(false);
+  const [devCode, setDevCode] = useState<string | null>(null);
   const [otpOrToken, setOtpOrToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -185,9 +190,9 @@ export default function AuthViews({
         setInviteToken(invTok);
         onSwitchScreen("accept-invite");
       } else {
-        setOtpOrToken(resetTok || genericTok || "");
+        setResetToken(resetTok || genericTok || "");
         setResetChannel("email");
-        setResetStep("verify");
+        setResetStep("password");
         onSwitchScreen("forgot-password");
       }
     }, 0);
@@ -381,7 +386,8 @@ export default function AuthViews({
     try {
       if (resetChannel === "email") {
         await authApi.forgotPassword(resetEmail.trim());
-        toast.success("Password reset link sent to your email.");
+        setMailSentOpen(true);
+        return;
       } else {
         const res = await authApi.requestOtp({
           phone: resetPhone.trim(),
@@ -390,9 +396,11 @@ export default function AuthViews({
         setOtpSentTo(res.sent_to || resetPhone.trim());
         setOtpExpiresLeft(res.expires_in ?? 600);
         setOtpResendLeft(res.resend_after_seconds ?? 30);
-        toast.success(`OTP sent to ${res.sent_to || resetPhone.trim()}.`);
+        setDevCode(res.dev_code ?? null);
+        setOtpOrToken("");
+        toast.success(`Code sent to ${res.sent_to || resetPhone.trim()}.`);
       }
-      setResetStep("verify");
+      setResetStep("code");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Request failed.";
       setResetError(msg);
@@ -402,16 +410,37 @@ export default function AuthViews({
     }
   };
 
-  const handleVerifyReset = async (e: React.FormEvent) => {
+  /** Step 1 of the phone way: check the 6-digit code. */
+  const handleVerifyCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const err = validateOtp(otpOrToken, "Code");
+    setFieldErrors({ otpOrToken: err });
+    if (err) {
+      setResetError(err);
+      return;
+    }
+    setSubmitting(true);
+    setResetError(null);
+    try {
+      const verified = await authApi.verifyOtp({ phone: resetPhone.trim(), code: otpOrToken.trim() });
+      const token = verified.reset_token || verified.token;
+      if (!token) throw new Error("This code could not be checked. Please ask for a new one.");
+      setResetToken(token);
+      setResetStep("password");
+    } catch (err2) {
+      const msg = err2 instanceof Error ? err2.message : "That code is not right.";
+      setResetError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  /** Last step (both ways): choose the new password. */
+  const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs: ValidationErrors = {
-      otpOrToken:
-        resetChannel === "otp"
-          ? validateOtp(otpOrToken, "OTP")
-          : validateRequired(otpOrToken, "Reset token", 4),
       newPassword: validatePassword(newPassword, { minLength: 8, label: "New password" }),
-      confirmPassword:
-        confirmPassword !== newPassword ? "Passwords do not match." : undefined,
+      confirmPassword: confirmPassword !== newPassword ? "Passwords do not match." : undefined,
     };
     setFieldErrors(errs);
     if (hasErrors(errs)) {
@@ -421,23 +450,8 @@ export default function AuthViews({
     setSubmitting(true);
     setResetError(null);
     try {
-      if (resetChannel === "email") {
-        await authApi.resetPassword({
-          token: otpOrToken.trim(),
-          new_password: newPassword,
-        });
-      } else {
-        const verified = await authApi.verifyOtp({
-          phone: resetPhone.trim(),
-          code: otpOrToken.trim(),
-        });
-        const token = verified.reset_token || verified.token;
-        if (token) {
-          await authApi.resetPassword({ token, new_password: newPassword });
-        }
-      }
+      await authApi.resetPassword({ token: resetToken, new_password: newPassword });
       setResetStep("done");
-      toast.success("Password updated successfully.");
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Reset failed.";
       setResetError(msg);
@@ -1025,29 +1039,24 @@ export default function AuthViews({
                       </form>
                     )}
 
-                    {resetStep === "verify" && (
-                      <form onSubmit={handleVerifyReset}>
-                        <h1 className="h4 fw-bold mb-1">Set New Password</h1>
+                    {resetStep === "code" && (
+                      <form onSubmit={handleVerifyCode} className="fv-reset-step">
+                        <div className="fv-step-dots" aria-hidden>
+                          <span className="on" /><span className="on" /><span />
+                        </div>
+                        <h1 className="h4 fw-bold mb-1">Enter the code</h1>
                         <p className="mb-3" style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
-                          Enter the {resetChannel === "email" ? "reset token from your email" : "6-digit OTP"} and choose a new password.
+                          We sent a 6-digit code to <strong>{otpSentTo || resetPhone}</strong>
+                          {otpChannel === "whatsapp" ? " on WhatsApp" : " by SMS"}.
                         </p>
 
-                        {resetChannel === "otp" && (
-                          <div className="pos-surface-muted p-2 px-3 mb-3 d-flex justify-content-between align-items-center tabular-nums" style={{ fontSize: "0.78rem" }}>
-                            <span>
-                              Sent to <strong>{otpSentTo || resetPhone}</strong> ·{" "}
-                              {otpExpiresLeft > 0
-                                ? `Expires in ${formatCountdown(otpExpiresLeft)}`
-                                : "Expired"}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={otpResendLeft > 0 || submitting}
-                              onClick={() => void handleRequestReset()}
-                              className="btn btn-link p-0 border-0 text-decoration-none fw-semibold tabular-nums"
-                              style={{ fontSize: "0.78rem", color: "var(--accent)" }}
-                            >
-                              {otpResendLeft > 0 ? `Resend in ${otpResendLeft}s` : "Resend OTP"}
+                        {devCode && (
+                          <div className="fv-devcode" role="note">
+                            <span className="fv-devcode-tag">Test mode</span>
+                            <span>Your code is</span>
+                            <strong className="tabular-nums">{devCode}</strong>
+                            <button type="button" className="fv-devcode-fill" onClick={() => setOtpOrToken(devCode)}>
+                              Fill it in
                             </button>
                           </div>
                         )}
@@ -1058,51 +1067,79 @@ export default function AuthViews({
                           </div>
                         )}
 
-                        <div className="mb-3">
-                          <label className="form-label small fw-semibold">
-                            {resetChannel === "email" ? "Reset Token" : "6-Digit OTP"}
-                          </label>
-                          <div className="position-relative">
-                            <FaKey
-                              size={13}
-                              className="position-absolute top-50 translate-middle-y"
-                              style={{ left: 13, color: "var(--text-secondary)" }}
-                            />
-                            <input
-                              type="text"
-                              value={otpOrToken}
-                              onChange={(e) => {
-                                setOtpOrToken(e.target.value);
-                                if (fieldErrors.otpOrToken) setFieldErrors((p) => ({ ...p, otpOrToken: undefined }));
-                              }}
-                              className={`pos-input w-100 py-2 pe-3 tabular-nums ${fieldErrors.otpOrToken ? "is-invalid" : ""}`}
-                              style={{ paddingLeft: 38, fontSize: "0.88rem" }}
-                            />
-                          </div>
-                          {fieldErrors.otpOrToken && (
-                            <div className="pos-field-error">{fieldErrors.otpOrToken}</div>
-                          )}
+                        <label className="form-label small fw-semibold" htmlFor="reset-otp">6-digit code</label>
+                        <input
+                          id="reset-otp"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={6}
+                          value={otpOrToken}
+                          onChange={(e) => {
+                            setOtpOrToken(e.target.value.replace(/\D/g, "").slice(0, 6));
+                            if (fieldErrors.otpOrToken) setFieldErrors((p) => ({ ...p, otpOrToken: undefined }));
+                          }}
+                          placeholder="••••••"
+                          className={`pos-input w-100 fv-otp-input tabular-nums ${fieldErrors.otpOrToken ? "is-invalid" : ""}`}
+                        />
+                        {fieldErrors.otpOrToken && <div className="pos-field-error">{fieldErrors.otpOrToken}</div>}
+
+                        <div className="d-flex justify-content-between align-items-center mt-2 mb-3 tabular-nums" style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                          <span>{otpExpiresLeft > 0 ? `Code valid for ${formatCountdown(otpExpiresLeft)}` : "This code has expired"}</span>
+                          <button
+                            type="button"
+                            disabled={otpResendLeft > 0 || submitting}
+                            onClick={() => void handleRequestReset()}
+                            className="btn btn-link p-0 border-0 text-decoration-none fw-semibold"
+                            style={{ fontSize: "0.78rem", color: "var(--accent)" }}
+                          >
+                            {otpResendLeft > 0 ? `Send again in ${otpResendLeft}s` : "Send a new code"}
+                          </button>
                         </div>
 
+                        <button type="submit" disabled={submitting || otpOrToken.length !== 6} className="pos-btn-primary w-100 py-2" style={{ height: 44 }}>
+                          {submitting ? "Checking..." : "Verify code"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-link w-100 mt-2 text-decoration-none"
+                          style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}
+                          onClick={() => { setResetStep("request"); setResetError(null); setDevCode(null); }}
+                        >
+                          Use a different number
+                        </button>
+                      </form>
+                    )}
+
+                    {resetStep === "password" && (
+                      <form onSubmit={handleSetPassword} className="fv-reset-step">
+                        <div className="fv-step-dots" aria-hidden>
+                          <span className="on" /><span className="on" /><span className="on" />
+                        </div>
+                        <h1 className="h4 fw-bold mb-1">Choose a new password</h1>
+                        <p className="mb-3" style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+                          {resetChannel === "otp" ? "Code verified. " : ""}Pick a password you have not used before. You will be signed out on all other devices.
+                        </p>
+                        {resetError && (
+                          <div className="alert alert-danger py-2 px-3 mb-3" style={{ fontSize: "0.82rem" }}>
+                            {resetError}
+                          </div>
+                        )}
                         <div className="mb-3">
-                          <label className="form-label small fw-semibold">New Password</label>
+                          <label className="form-label small fw-semibold">New password</label>
                           <PasswordInput
                             value={newPassword}
                             onChange={(e) => {
                               setNewPassword(e.target.value);
                               if (fieldErrors.newPassword) setFieldErrors((p) => ({ ...p, newPassword: undefined }));
                             }}
-                            placeholder="Minimum 8 characters"
+                            placeholder="At least 8 characters"
                             isInvalid={Boolean(fieldErrors.newPassword)}
                             style={{ fontSize: "0.88rem" }}
                           />
-                          {fieldErrors.newPassword && (
-                            <div className="pos-field-error">{fieldErrors.newPassword}</div>
-                          )}
+                          {fieldErrors.newPassword && <div className="pos-field-error">{fieldErrors.newPassword}</div>}
                         </div>
-
                         <div className="mb-4">
-                          <label className="form-label small fw-semibold">Confirm Password</label>
+                          <label className="form-label small fw-semibold">Type it again</label>
                           <PasswordInput
                             value={confirmPassword}
                             onChange={(e) => {
@@ -1113,18 +1150,10 @@ export default function AuthViews({
                             isInvalid={Boolean(fieldErrors.confirmPassword)}
                             style={{ fontSize: "0.88rem" }}
                           />
-                          {fieldErrors.confirmPassword && (
-                            <div className="pos-field-error">{fieldErrors.confirmPassword}</div>
-                          )}
+                          {fieldErrors.confirmPassword && <div className="pos-field-error">{fieldErrors.confirmPassword}</div>}
                         </div>
-
-                        <button
-                          type="submit"
-                          disabled={submitting}
-                          className="pos-btn-primary w-100 py-2"
-                          style={{ height: 44 }}
-                        >
-                          {submitting ? "Updating..." : "Reset Password"}
+                        <button type="submit" disabled={submitting} className="pos-btn-primary w-100 py-2" style={{ height: 44 }}>
+                          {submitting ? "Saving..." : "Save new password"}
                         </button>
                       </form>
                     )}
@@ -1232,6 +1261,36 @@ export default function AuthViews({
                     )}
                   </div>
                 )}
+      <Modal
+        open={mailSentOpen}
+        onClose={() => setMailSentOpen(false)}
+        title="Check your email"
+        size="sm"
+        icon={<FaEnvelope />}
+        footer={
+          <Button
+            onClick={() => {
+              setMailSentOpen(false);
+              setResetStep("request");
+              onSwitchScreen("login");
+            }}
+          >
+            Back to sign in
+          </Button>
+        }
+      >
+        <div className="fv-mailsent">
+          <div className="fv-mailsent-art" aria-hidden>
+            <FaEnvelope size={26} />
+          </div>
+          <p className="mb-2">
+            If <strong>{resetEmail.trim()}</strong> belongs to an account, we have sent a link to choose a new password.
+          </p>
+          <p className="mb-0" style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+            Open the email, tap the button, set your password, then come back here and sign in. The link works for a short time only. Nothing in your inbox? Look in spam.
+          </p>
+        </div>
+      </Modal>
     </AuthShell>
   );
 }

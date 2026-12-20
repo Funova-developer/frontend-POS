@@ -126,6 +126,8 @@ export const authApi = {
       sent_to?: string;
       expires_in?: number;
       resend_after_seconds?: number;
+      /** Only on a test server (OTP_DEV_ECHO): the code itself, so it can be tried before SMS/WhatsApp is connected. */
+      dev_code?: string;
     }>("/auth/otp/request", {
       method: "POST",
       body: payload,

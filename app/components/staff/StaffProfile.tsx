@@ -103,7 +103,7 @@ export default function StaffProfile({ id }: { id: string }) {
   const sameOrMore = !isSelf && user.can_manage === false;
   const canEdit = hasPerm("user.manage") && !isSelf && !sameOrMore;
   const ctx: StaffCtx = { user, canEdit, isSelf, roles, outlets, properties, reload };
-  const roleNames = distinctRoleNames(user.roles);
+  const roleNames = distinctRoleNames(user.roles?.length ? user.roles : user.assignments?.filter((a) => a.status !== "ended"));
 
   return (
     <div className="d-flex flex-column gap-3">

@@ -15,6 +15,7 @@ import {
   FaUser,
   FaUserShield,
   FaUsers,
+  FaUserTag,
 } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import { usePreferences } from "../context/PreferencesContext";
@@ -78,6 +79,13 @@ export default function Sidebar({
       icon: <FaBuilding size={15} />,
       group: "main",
       requiredAnyPerms: PAGE_PERMS.organization,
+    },
+    {
+      id: "roles",
+      label: "Roles & Access",
+      icon: <FaUserTag size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.roles,
     },
     {
       id: "devices",

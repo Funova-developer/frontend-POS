@@ -21,7 +21,6 @@ function ConfirmEmailContent() {
   const [status, setStatus] = useState<"loading" | "success" | "error" | "manual">("loading");
   const [message, setMessage] = useState("");
   const [confirmedEmail, setConfirmedEmail] = useState("");
-  const [manualToken, setManualToken] = useState("");
 
   const confirmToken = async (tok: string) => {
     setStatus("loading");
@@ -30,7 +29,7 @@ function ConfirmEmailContent() {
       const res = await authApi.confirmEmailChange(tok.trim());
       setConfirmedEmail(res.email || "");
       setStatus("success");
-      await refreshUser();
+      try { await refreshUser(); } catch { /* not signed in on this device: nothing to refresh */ }
     } catch (err) {
       setStatus("error");
       setMessage(
@@ -62,8 +61,9 @@ function ConfirmEmailContent() {
     <AuthShell width={420}>
         {status === "loading" && (
           <div className="text-center py-4">
-            <div className="spinner-border text-primary mb-3" role="status" />
-            <div className="fw-semibold">Confirming your new email address...</div>
+            <div className="fv-spinner mx-auto mb-3" role="status" aria-label="Working" />
+            <div className="fw-semibold">Confirming your new email address…</div>
+            <div className="small mt-1" style={{ color: "var(--text-secondary)" }}>This takes a moment.</div>
           </div>
         )}
 
@@ -118,47 +118,19 @@ function ConfirmEmailContent() {
         )}
 
         {status === "manual" && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (manualToken.trim()) void confirmToken(manualToken);
-            }}
-            className="d-flex flex-column gap-3"
-          >
-            <div className="d-flex align-items-center gap-2">
-              <FaEnvelope size={14} style={{ color: "var(--accent)" }} />
-              <span className="small fw-semibold text-uppercase" style={{ color: "var(--accent)" }}>
-                Confirm Email Change
-              </span>
+          <div className="text-center py-3">
+            <div className="rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style={{ width: 56, height: 56, backgroundColor: "rgba(245, 158, 11, 0.16)", color: "#b45309" }}>
+              <FaEnvelope size={22} />
             </div>
-            <h1 className="h4 fw-bold mb-0">Enter Confirmation Token</h1>
-            <p className="small text-secondary mb-0">
-              Paste the verification token from your email link below.
+            <h1 className="h4 fw-bold mb-2">Open the link from your email</h1>
+            <p className="text-secondary small mb-4">
+              This page opens from the button in the email we sent to confirm your new address. Open that email and tap the button again.
             </p>
-            <input
-              type="text"
-              className="form-control"
-              placeholder="Confirmation token"
-              value={manualToken}
-              onChange={(e) => setManualToken(e.target.value)}
-            />
-            <button
-              type="submit"
-              disabled={!manualToken.trim()}
-              className="pos-btn-primary w-100 py-2 fw-semibold"
-            >
-              Confirm Email
-            </button>
-            <div className="text-center mt-2">
-              <Link
-                href="/login"
-                className="text-decoration-none small"
-                style={{ color: "var(--accent)" }}
-              >
-                Back to Sign In
-              </Link>
-            </div>
-          </form>
+            <Link href="/login" className="pos-btn-icon d-inline-flex align-items-center gap-2 px-4 py-2 text-decoration-none">
+              <FaArrowLeft size={12} />
+              Back to Sign In
+            </Link>
+          </div>
         )}
     </AuthShell>
   );
@@ -169,7 +141,7 @@ export default function ConfirmEmailPage() {
     <Suspense
       fallback={
         <div className="min-vh-100 d-flex align-items-center justify-content-center">
-          <div className="spinner-border text-primary" role="status" />
+          <div className="fv-spinner" role="status" aria-label="Loading" />
         </div>
       }
     >

@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/audit", destination: "/security", permanent: false },
-      { source: "/roles", destination: "/organization?tab=roles", permanent: false },
+      { source: "/organization", has: [{ type: "query", key: "tab", value: "(roles|permissions)" }], destination: "/roles", permanent: false },
       { source: "/invites", destination: "/staff/invitations", permanent: false },
       { source: "/terminals", destination: "/devices", permanent: false },
       { source: "/account", destination: "/profile", permanent: false },

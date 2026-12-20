@@ -70,7 +70,7 @@ export default function AuthShell({ children, width = 420 }: { children: ReactNo
         </div>
       </aside>
 
-      <main className="flex-grow-1 d-flex flex-column align-items-center justify-content-center px-3 px-sm-4 py-5" style={{ minWidth: 0 }}>
+      <main className="flex-grow-1 d-flex flex-column align-items-center justify-content-center px-3 px-sm-4 py-3 py-lg-4" style={{ minWidth: 0 }}>
         <div className="w-100" style={{ maxWidth: width }}>
           <div className="d-flex d-lg-none align-items-center gap-2 mb-4">
             <BrandMark size={34} rounded={10} />
