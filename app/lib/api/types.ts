@@ -73,6 +73,8 @@ export interface IdentityUser {
   tenant_id?: string;
   status: UserStatus;
   mfa_enabled?: boolean;
+  /** From the server: false when this person holds more access than you, so every change would be refused. */
+  can_manage?: boolean;
   mfa?: {
     enabled?: boolean;
     required?: boolean;

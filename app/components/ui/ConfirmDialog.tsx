@@ -21,6 +21,8 @@ export interface ConfirmDialogProps {
   /** Quick-pick reasons shown as chips above the text box. */
   reasonSuggestions?: string[];
   requireConfirmText?: string;
+  /** Replaces the default "This cannot always be undone" line when the action can be reversed. */
+  hint?: string;
   error?: string | null;
   passwordError?: string | null;
   submitting?: boolean;
@@ -45,6 +47,7 @@ export default function ConfirmDialog({
   reasonLabel = "Reason",
   reasonSuggestions,
   requireConfirmText,
+  hint,
   error,
   passwordError,
   submitting = false,
@@ -118,7 +121,7 @@ export default function ConfirmDialog({
         className="d-flex flex-column gap-3"
         noValidate
       >
-        {!hasFields && <div className="fv-hint">This cannot always be undone. Press {confirmLabel} to continue.</div>}
+        {!hasFields && <div className="fv-hint">{hint ?? `This cannot always be undone. Press ${confirmLabel} to continue.`}</div>}
 
         {requireReason && (
           <FormField label={reasonLabel} required={!reasonOptional} optional={reasonOptional}>

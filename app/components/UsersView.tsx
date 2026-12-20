@@ -3,6 +3,7 @@
 import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
 import {
+  FaArrowRight,
   FaDownload,
   FaHistory,
   FaKey,
@@ -77,6 +78,8 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
   const router = useRouter();
   /** Your own row: you can look, but account changes are made in My profile. */
   const isSelf = (id?: string | null) => Boolean(me?.id && id && id === me.id);
+  /** The server says this person holds more access than you: look, but never change. */
+  const outranks = (u?: IdentityUser | null) => Boolean(u && !isSelf(u.id) && u.can_manage === false);
   const toast = useToast();
   const [users, setUsers] = useState<IdentityUser[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
@@ -147,7 +150,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
 
   const { run } = useAction();
   const [confirm, setConfirm] = useState<
-    null | { kind: "disable" | "archive" | "restore" | "reset2fa" | "removeRole" | "revokeAll"; assignmentId?: string; roleName?: string; user?: IdentityUser }
+    null | { kind: "disable" | "archive" | "restore" | "reset2fa" | "removeRole" | "revokeAll" | "transfer"; assignmentId?: string; roleName?: string; user?: IdentityUser }
   >(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
@@ -337,8 +340,8 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     }
   };
 
-  const handleBulkApply = async (ids: string[]) => {
-    if (ids.length === 0) return;
+  const handleBulkApply = async (ids: string[]): Promise<boolean> => {
+    if (ids.length === 0) return false;
     setBulkBusy(true);
     try {
       const res = await usersApi.bulkUsers({
@@ -350,8 +353,10 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
       setSelectedIds([]);
       setAdminPassword("");
       await loadUsers();
+      return true;
     } catch (err) {
       notify("err", err instanceof ApiError ? err.message : "Bulk action failed.");
+      return false;
     } finally {
       setBulkBusy(false);
     }
@@ -365,6 +370,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     const items: MenuItem[] = [{ label: "View profile", icon: <FaUsers size={12} />, onSelect: () => openUserDetail(u) }];
     if (isSelf(u.id))
       return [...items, { label: "Edit in My profile", icon: <FaKey size={12} />, onSelect: () => router.push("/profile") }];
+    if (outranks(u)) return items;
     if (u.status === "disabled")
       items.push({
         label: "Enable",
@@ -455,6 +461,14 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
       reason: false,
       password: false,
     },
+    transfer: {
+      title: "Move to another outlet?",
+      description: "Their roles at the old outlet end and the same roles start at the new one.",
+      label: "Move",
+      danger: false,
+      reason: false,
+      password: false,
+    },
     revokeAll: {
       title: "Sign out everywhere?",
       description: "Every device this person is signed in on will be signed out.",
@@ -504,6 +518,13 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           setAssignments((prev) => prev.filter((x) => x.id !== confirm.assignmentId));
           notify("ok", "Role removed.");
           break;
+        case "transfer":
+          await usersApi.transferUser(target.id, { from_outlet_id: transferFrom, to_outlet_id: transferTo });
+          notify("ok", `Moved to ${outletName(transferTo)}.`);
+          setTransferFrom("");
+          setTransferTo("");
+          if (activeUser) void openUserDetail(activeUser);
+          break;
         case "revokeAll":
           await usersApi.revokeAllUserSessions(target.id);
           setSessions([]);
@@ -511,7 +532,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           break;
       }
       setConfirm(null);
-      if (["disable", "archive", "restore", "reset2fa"].includes(confirm.kind)) {
+      if (["disable", "archive", "restore", "reset2fa", "transfer"].includes(confirm.kind)) {
         if (activeUser && activeUser.id === target.id) await refreshActive();
         else await loadUsers();
       }
@@ -521,6 +542,18 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
       setConfirmBusy(false);
     }
   };
+
+  /** The open person holds more access than you: show them, but offer nothing to change. */
+  const rankLocked = outranks(activeUser);
+  const movableOutlets = Array.from(
+    new Map(
+      assignments
+        .filter((a) => a.scope_type === "outlet" && a.scope_id && a.status !== "ended")
+        .map((a) => [a.scope_id as string, a.scope_name || outlets.find((o) => o.id === a.scope_id)?.name || "Outlet"])
+    )
+  ).map(([id, name]) => ({ id, name }));
+  const transferTargets = outlets.filter((o) => o.id !== transferFrom && o.is_active !== false);
+  const outletName = (id: string) => outlets.find((o) => o.id === id)?.name || movableOutlets.find((o) => o.id === id)?.name || "that outlet";
 
   if (!isAuthenticated) {
     return (
@@ -561,9 +594,12 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           description={
             confirm.kind === "removeRole" && confirm.roleName
               ? `${confirmCopy[confirm.kind].description} (${confirm.roleName})`
-              : confirmCopy[confirm.kind].description
+              : confirm.kind === "transfer"
+                ? `Move ${(confirm.user ?? activeUser)?.name ?? "this person"} from ${outletName(transferFrom)} to ${outletName(transferTo)}? Every role they hold at ${outletName(transferFrom)} ends, and the same roles start at ${outletName(transferTo)} with the same end date. Roles for the whole business or a property stay as they are. If they are signed in on a counter, they are signed out and sign in again at ${outletName(transferTo)}.`
+                : confirmCopy[confirm.kind].description
           }
           confirmLabel={confirmCopy[confirm.kind].label}
+          hint={confirm.kind === "transfer" ? "You can move them back later. Press Move to continue." : undefined}
           danger={confirmCopy[confirm.kind].danger}
           requireReason={confirmCopy[confirm.kind].reason}
           reasonLabel="Why are you disabling this account?"
@@ -688,7 +724,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           onPasswordChange={setAdminPassword}
           busy={bulkBusy}
           outcome={bulkOutcome}
-          onApply={(ids) => void handleBulkApply(ids)}
+          onApply={(ids) => handleBulkApply(ids)}
           onClear={() => {
             setSelectedIds([]);
             setAdminPassword("");
@@ -708,8 +744,8 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                     type="checkbox"
                     className="form-check-input"
                     aria-label="Select all on this page"
-                    checked={users.some((u) => !isSelf(u.id)) && users.filter((u) => !isSelf(u.id)).every((u) => selectedIds.includes(u.id))}
-                    onChange={(e) => setSelectedIds(e.target.checked ? users.filter((u) => !isSelf(u.id)).map((u) => u.id) : [])}
+                    checked={users.some((u) => !isSelf(u.id) && !outranks(u)) && users.filter((u) => !isSelf(u.id) && !outranks(u)).every((u) => selectedIds.includes(u.id))}
+                    onChange={(e) => setSelectedIds(e.target.checked ? users.filter((u) => !isSelf(u.id) && !outranks(u)).map((u) => u.id) : [])}
                   />
                 </th>
                 <th>Staff member</th>
@@ -742,8 +778,8 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                         type="checkbox"
                         checked={selectedIds.includes(u.id)}
                         onChange={() => toggleSelect(u.id)}
-                        disabled={isSelf(u.id)}
-                        title={isSelf(u.id) ? "This is you. Use My profile for your own account." : undefined}
+                        disabled={isSelf(u.id) || outranks(u)}
+                        title={isSelf(u.id) ? "This is you. Use My profile for your own account." : outranks(u) ? "This person has more access than you." : undefined}
                         className="form-check-input"
                         aria-label={`Select ${u.name}`}
                       />
@@ -764,6 +800,11 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                           {isSelf(u.id) && (
                             <span className="ms-2 align-middle">
                               <StatusChip tone="info" dot={false}>You</StatusChip>
+                            </span>
+                          )}
+                          {outranks(u) && (
+                            <span className="ms-2 align-middle" title="They hold more access than you, so you can look but not change.">
+                              <StatusChip tone="neutral" dot={false}>More access than you</StatusChip>
                             </span>
                           )}
                           <div className="text-truncate" style={{ fontSize: "0.76rem", color: "var(--text-secondary)", maxWidth: 260 }}>
@@ -790,7 +831,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                       {u.last_login_at ? timeAgo(u.last_login_at) : "Never"}
                     </td>
                     <td className="text-end">
-                      {isSelf(u.id) ? null : hasPerm("user.manage") ? (
+                      {isSelf(u.id) ? null : hasPerm("user.manage") && !outranks(u) ? (
                         <MenuButton label={`Actions for ${u.name}`} items={rowItems(u)} />
                       ) : (
                         <Button variant="ghost" size="sm" onClick={() => openUserDetail(u)}>
@@ -975,6 +1016,22 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
               ))}
             </div>
 
+            {rankLocked && (detailTab === "overview" || detailTab === "credentials" || detailTab === "assignments" || detailTab === "sessions") && (
+              <div className="pos-surface-muted p-4 d-flex flex-column gap-2 mb-3" style={{ fontSize: "0.88rem" }} role="note">
+                <div className="fw-semibold">{activeUser.name} has more access than you</div>
+                <div style={{ color: "var(--text-secondary)" }}>
+                  You can look at this person, but you cannot change their details, sign-in, roles or outlet. Ask someone with the same or higher access.
+                </div>
+                {detailTab === "overview" && (
+                  <div className="d-flex flex-wrap gap-4 mt-1" style={{ fontSize: "0.84rem" }}>
+                    <span><span style={{ color: "var(--text-secondary)" }}>Email</span><br />{activeUser.email || "None"}</span>
+                    <span><span style={{ color: "var(--text-secondary)" }}>Phone</span><br />{activeUser.phone || "None"}</span>
+                    <span><span style={{ color: "var(--text-secondary)" }}>Status</span><br />{STATUS_LABEL[activeUser.status] ?? activeUser.status}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
             {isSelf(activeUser.id) && (detailTab === "overview" || detailTab === "credentials") && (
               <div className="pos-surface-muted p-4 d-flex flex-column gap-3" style={{ fontSize: "0.88rem" }}>
                 <div>
@@ -992,7 +1049,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
               </div>
             )}
 
-            {detailTab === "overview" && !isSelf(activeUser.id) && (
+            {detailTab === "overview" && !isSelf(activeUser.id) && !rankLocked && (
               <div className="d-flex flex-column gap-3">
                 <div className="row g-2">
                   <div className="col-sm-5">
@@ -1109,61 +1166,75 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                   )}
                 </div>
 
-                <div className="pos-surface-muted p-3">
-                  <div className="fw-semibold mb-2" style={{ fontSize: "0.82rem" }}>
-                    Transfer Between Outlets
-                  </div>
-                  <div className="row g-2">
-                    <div className="col-sm-4">
-                      <Select size="sm"
-                        value={transferFrom}
-                        onChange={(e) => setTransferFrom(e.target.value)}
-                        className="w-100"
-                      >
-                        <option value="">From Outlet</option>
-                        {outlets.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.name}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <div className="col-sm-4">
-                      <Select size="sm"
-                        value={transferTo}
-                        onChange={(e) => setTransferTo(e.target.value)}
-                        className="w-100"
-                      >
-                        <option value="">To Outlet</option>
-                        {outlets.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.name}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <div className="col-sm-4">
-                      <button
-                        type="button"
-                        onClick={() => run(async () => {
-                          await usersApi.transferUser(activeUser.id, {
-                            from_outlet_id: transferFrom,
-                            to_outlet_id: transferTo,
-                          });
-                        }, { success: "Moved to the new outlet." })}
-                        disabled={!transferFrom || !transferTo}
-                        className="pos-btn-primary w-100 py-1"
-                        style={{ fontSize: "0.8rem" }}
-                      >
-                        Transfer
-                      </button>
+                <div className="pos-surface-muted p-3 d-flex flex-column gap-3">
+                  <div>
+                    <div className="fw-semibold" style={{ fontSize: "0.84rem" }}>Move to another outlet</div>
+                    <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                      Their roles at the old outlet move to the new one. Roles for the whole business or a property are not touched.
                     </div>
                   </div>
+                  {movableOutlets.length === 0 ? (
+                    <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+                      {activeUser.status === "archived"
+                        ? "Archived people cannot be moved."
+                        : "This person has no role tied to a single outlet, so there is nothing to move."}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="row g-2 align-items-end">
+                        <div className="col-sm-5">
+                          <FormField label="From outlet">
+                            {(p) => (
+                              <Select
+                                {...p}
+                                value={transferFrom}
+                                onValueChange={(v) => {
+                                  setTransferFrom(v);
+                                  if (v === transferTo) setTransferTo("");
+                                }}
+                                placeholder="Choose outlet"
+                                options={movableOutlets.map((o) => ({ value: o.id, label: o.name }))}
+                              />
+                            )}
+                          </FormField>
+                        </div>
+                        <div className="col-sm-2 d-none d-sm-flex justify-content-center pb-2" aria-hidden="true">
+                          <FaArrowRight size={14} style={{ color: "var(--text-secondary)" }} />
+                        </div>
+                        <div className="col-sm-5">
+                          <FormField label="To outlet">
+                            {(p) => (
+                              <Select
+                                {...p}
+                                value={transferTo}
+                                onValueChange={setTransferTo}
+                                placeholder={transferFrom ? "Choose a different outlet" : "Choose outlet"}
+                                options={transferTargets.map((o) => ({ value: o.id, label: o.name }))}
+                              />
+                            )}
+                          </FormField>
+                        </div>
+                      </div>
+                      {transferFrom && transferTargets.length === 0 && (
+                        <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>There is no other open outlet to move them to.</div>
+                      )}
+                      <div className="d-flex justify-content-end">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={!transferFrom || !transferTo || transferFrom === transferTo}
+                          onClick={() => setConfirm({ kind: "transfer" })}
+                        >
+                          Review move
+                        </Button>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             )}
 
-            {detailTab === "credentials" && !isSelf(activeUser.id) && (
+            {detailTab === "credentials" && !isSelf(activeUser.id) && !rankLocked && (
               <div className="d-flex flex-column gap-3">
                 <div className="d-flex flex-wrap gap-2">
                   <button
@@ -1316,6 +1387,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                     <FaDownload size={11} /> Export CSV
                   </button>
                 </div>
+                {!rankLocked && (
                 <div className="pos-surface-muted p-3 d-flex flex-column gap-3">
                   <div className="fw-semibold" style={{ fontSize: "0.84rem" }}>Give another role</div>
                   <FormField label="Role">
@@ -1361,6 +1433,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                     </Button>
                   </div>
                 </div>
+                )}
 
                 {assignments.map((a) => (
                   <div
@@ -1374,7 +1447,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                         {" "}· {a.scope_type === "tenant" ? "Whole business" : `${SCOPE_LABEL[a.scope_type] ?? a.scope_type}${a.scope_name ? `: ${a.scope_name}` : ""}`}
                       </span>
                     </div>
-                    {!isSelf(activeUser.id) && (
+                    {!isSelf(activeUser.id) && !rankLocked && (
                     <button
                       type="button"
                       onClick={() => setConfirm({ kind: "removeRole", assignmentId: a.id, roleName: a.role_name || a.role_key })}
@@ -1392,6 +1465,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
 
             {detailTab === "sessions" && (
               <div className="d-flex flex-column gap-2">
+                {!rankLocked && (
                 <div className="d-flex justify-content-end mb-1">
                   <button
                     type="button"
@@ -1402,6 +1476,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                     Sign out everywhere
                   </button>
                 </div>
+                )}
                 {sessions.map((s) => (
                   <div
                     key={s.id}

@@ -5,6 +5,7 @@ import { FaCheckCircle, FaMinusCircle, FaTimesCircle } from "react-icons/fa";
 import PasswordInput from "./PasswordInput";
 import Button from "./ui/Button";
 import Select from "./ui/Select";
+import Modal from "./ui/Modal";
 import { usersApi } from "../lib/api/usersApi";
 import type { IdentityUser } from "../lib/api/types";
 
@@ -26,6 +27,7 @@ const LABEL: Record<BulkKind, { verb: string; done: string }> = {
 
 /** Why a person is left out, decided from what the list already knows (no waiting for the server). */
 export function skipReason(kind: BulkKind, u: IdentityUser): string | null {
+  if (u.can_manage === false) return "Has more access than you";
   if (u.status === "archived") return kind === "archive" ? "Already archived" : "Archived: restore first";
   switch (kind) {
     case "disable":
@@ -63,7 +65,8 @@ export default function BulkActionBar({
   onPasswordChange: (v: string) => void;
   busy: boolean;
   outcome: BulkOutcome[] | null;
-  onApply: (ids: string[]) => void;
+  /** Return true when it worked, so the review window closes; false keeps it open for another try. */
+  onApply: (ids: string[]) => Promise<boolean> | void;
   onClear: () => void;
   onDismissOutcome: () => void;
 }) {
@@ -104,17 +107,29 @@ export default function BulkActionBar({
   const needsPassword = action === "archive";
   const canRun = willChange.length > 0 && !busy && (!needsPassword || password.length > 0);
   const { verb } = LABEL[action];
+  const peopleWord = (n: number) => (n === 1 ? "person" : "people");
+
+  const run = async () => {
+    const ok = await onApply(willChange.map((u) => u.id));
+    if (ok !== false) setOpen(false);
+  };
 
   return (
     <div className="pos-surface p-3 d-flex flex-column gap-3">
       <div className="d-flex flex-wrap align-items-center gap-3">
         <div className="d-flex flex-column me-auto">
           <span className="fw-semibold" style={{ fontSize: "0.9rem" }}>
-            {people.length} {people.length === 1 ? "person" : "people"} selected
+            {people.length} {peopleWord(people.length)} selected
           </span>
           <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-            {verb}: <strong>{willChange.length}</strong> will change
-            {skipped.length > 0 && <>, {skipped.length} will be left as they are</>}
+            {willChange.length === 0 ? (
+              <>{verb}: nothing to change</>
+            ) : (
+              <>
+                {verb}: <strong>{willChange.length}</strong> will change
+                {skipped.length > 0 && <>, {skipped.length} left as they are</>}
+              </>
+            )}
           </span>
         </div>
 
@@ -135,65 +150,84 @@ export default function BulkActionBar({
           />
         </div>
 
-        {needsPassword && (
-          <div style={{ width: 190 }}>
-            <PasswordInput
-              placeholder="Your password"
-              value={password}
-              onChange={(e) => onPasswordChange(e.target.value)}
-              className="py-1"
-              style={{ fontSize: "0.82rem" }}
-              autoComplete="current-password"
-            />
-          </div>
-        )}
-
-        <Button variant="secondary" size="sm" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-          {open ? "Hide list" : "See who"}
-        </Button>
-        <Button
-          variant={action === "archive" ? "danger" : "primary"}
-          size="sm"
-          loading={busy}
-          disabled={!canRun}
-          onClick={() => onApply(willChange.map((u) => u.id))}
-          style={{ whiteSpace: "nowrap" }}
-        >
-          {willChange.length > 0 ? `${verb} ${willChange.length}` : "Nothing to change"}
+        <Button variant="primary" size="sm" onClick={() => setOpen(true)} disabled={people.length === 0} style={{ whiteSpace: "nowrap" }}>
+          Review
         </Button>
         <Button variant="ghost" size="sm" onClick={onClear}>
           Clear
         </Button>
       </div>
 
-      {open && (
-        <div className="row g-3">
-          <div className="col-md-6">
-            <div className="fw-semibold mb-2 d-flex align-items-center gap-2" style={{ fontSize: "0.82rem" }}>
-              <FaCheckCircle size={13} style={{ color: "var(--accent)" }} aria-hidden="true" /> Will be {LABEL[action].done} ({willChange.length})
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        dismissible={!busy}
+        size="lg"
+        title={willChange.length > 0 ? `${verb} ${willChange.length} ${peopleWord(willChange.length)}?` : `${verb}: nothing to change`}
+        description={
+          willChange.length > 0
+            ? "Check who will change and who will be left alone, then confirm."
+            : "Everyone you selected is already in this state, or cannot be changed here."
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
+              {willChange.length > 0 ? "Cancel" : "Close"}
+            </Button>
+            {willChange.length > 0 && (
+              <Button variant={action === "archive" || action === "disable" ? "danger" : "primary"} loading={busy} disabled={!canRun} onClick={() => void run()}>
+                {verb} {willChange.length}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="d-flex flex-column gap-3">
+          {willChange.length > 0 && (
+            <div className="pos-surface-muted p-3">
+              <div className="fw-semibold mb-2 d-flex align-items-center gap-2" style={{ fontSize: "0.84rem" }}>
+                <FaCheckCircle size={14} style={{ color: "var(--accent)" }} aria-hidden="true" /> Will be {LABEL[action].done} ({willChange.length})
+              </div>
+              <ul className="list-unstyled mb-0 d-flex flex-column gap-1" style={{ fontSize: "0.86rem" }}>
+                {willChange.map((u) => (
+                  <li key={u.id}>{u.name}</li>
+                ))}
+              </ul>
             </div>
-            <ul className="list-unstyled mb-0 d-flex flex-column gap-1" style={{ fontSize: "0.84rem" }}>
-              {willChange.length === 0 && <li style={{ color: "var(--text-secondary)" }}>Nobody. Everyone selected is already in this state.</li>}
-              {willChange.map((u) => (
-                <li key={u.id}>{u.name}</li>
-              ))}
-            </ul>
-          </div>
-          <div className="col-md-6">
-            <div className="fw-semibold mb-2 d-flex align-items-center gap-2" style={{ fontSize: "0.82rem" }}>
-              <FaMinusCircle size={13} style={{ color: "var(--text-secondary)" }} aria-hidden="true" /> Left as they are ({skipped.length})
+          )}
+
+          {skipped.length > 0 && (
+            <div className="pos-surface-muted p-3">
+              <div className="fw-semibold mb-2 d-flex align-items-center gap-2" style={{ fontSize: "0.84rem" }}>
+                <FaMinusCircle size={14} style={{ color: "var(--text-secondary)" }} aria-hidden="true" /> Left as they are ({skipped.length})
+              </div>
+              <ul className="list-unstyled mb-0 d-flex flex-column gap-1" style={{ fontSize: "0.86rem" }}>
+                {skipped.map(({ user, reason }) => (
+                  <li key={user.id}>
+                    {user.name} <span style={{ color: "var(--text-secondary)" }}>· {reason}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <ul className="list-unstyled mb-0 d-flex flex-column gap-1" style={{ fontSize: "0.84rem" }}>
-              {skipped.length === 0 && <li style={{ color: "var(--text-secondary)" }}>Nobody is skipped.</li>}
-              {skipped.map(({ user, reason }) => (
-                <li key={user.id}>
-                  {user.name} <span style={{ color: "var(--text-secondary)" }}>· {reason}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          )}
+
+          {needsPassword && willChange.length > 0 && (
+            <div>
+              <label className="fw-semibold mb-1 d-block" style={{ fontSize: "0.84rem" }} htmlFor="bulk-archive-password">
+                Your password
+              </label>
+              <PasswordInput
+                id="bulk-archive-password"
+                placeholder="Enter your password to confirm"
+                value={password}
+                onChange={(e) => onPasswordChange(e.target.value)}
+                autoComplete="current-password"
+              />
+              <div className="fv-hint mt-1">Archiving removes people from the team. They can be restored later.</div>
+            </div>
+          )}
         </div>
-      )}
+      </Modal>
 
       {outcome && (
         <div className="pos-surface-muted p-3 d-flex flex-column gap-2" style={{ fontSize: "0.84rem" }}>
