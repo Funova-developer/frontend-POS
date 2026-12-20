@@ -22,6 +22,7 @@ import { useAction } from "../lib/useAction";
 import RolesByPerson from "./RolesByPerson";
 import Avatar from "./ui/Avatar";
 import Button from "./ui/Button";
+import ConfirmDialog from "./ui/ConfirmDialog";
 import FormField from "./ui/FormField";
 import Modal from "./ui/Modal";
 import Select from "./ui/Select";
@@ -87,7 +88,18 @@ export default function RolesView() {
 
   const load = useCallback(async () => {
     setError(null);
-    const [r, p, u] = await Promise.allSettled([orgApi.listRoles(), orgApi.listPermissions(), usersApi.listUsers({ limit: 200 })]);
+    const everyone = async () => {
+      const all: IdentityUser[] = [];
+      for (let page = 1; page <= 20; page++) {
+        const res = await usersApi.listUsers({ limit: 100, page });
+        const rows = unwrap<IdentityUser>(res);
+        all.push(...rows);
+        const pages = (res as { meta?: { pages?: number } })?.meta?.pages ?? 1;
+        if (page >= pages || rows.length === 0) break;
+      }
+      return all;
+    };
+    const [r, p, u] = await Promise.allSettled([orgApi.listRoles(), orgApi.listPermissions(), everyone()]);
     if (r.status === "fulfilled") {
       setRoles(r.value);
       setSelectedId((cur) => cur ?? r.value[0]?.id ?? null);
@@ -95,7 +107,7 @@ export default function RolesView() {
       setError(r.reason instanceof Error ? r.reason.message : "Could not load the roles.");
     }
     if (p.status === "fulfilled") setServerPerms(p.value);
-    if (u.status === "fulfilled") setPeople(unwrap<IdentityUser>(u.value));
+    if (u.status === "fulfilled") setPeople(u.value);
     setLoading(false);
   }, []);
 
@@ -122,6 +134,8 @@ export default function RolesView() {
     [saved, hasPerm],
   );
   const editable = Boolean(role && !role.is_system && canManageRoles && notMine.length === 0);
+  const isOwnerRole = role?.key === "tenant_owner";
+  const [confirm, setConfirm] = useState<null | "edit" | "reset">(null);
 
   const select = (id: string) => {
     if (id === selectedId) return;
@@ -294,7 +308,7 @@ export default function RolesView() {
                   <span className="fv-role-name">{r.name}</span>
                   <span className="fv-role-sub">{purpose(r) || "No description"}</span>
                   <span className="fv-role-meta">
-                    <StatusChip tone={r.is_system ? "neutral" : "info"} dot={false}>{r.is_system ? "Built in" : "Made by you"}</StatusChip>
+                    <StatusChip tone={r.is_system ? "neutral" : "info"} dot={false}>{r.is_system ? "Standard" : r.customized ? "Changed" : "Made by you"}</StatusChip>
                     <span>{n} {n === 1 ? "person" : "people"}</span>
                   </span>
                 </span>
@@ -313,7 +327,7 @@ export default function RolesView() {
                 <div className="min-w-0">
                   <div className="d-flex align-items-center gap-2 flex-wrap">
                     <h2 className="h5 fw-bold mb-0">{role.name}</h2>
-                    <StatusChip tone={role.is_system ? "neutral" : "info"} dot={false}>{role.is_system ? "Built in" : "Made by you"}</StatusChip>
+                    <StatusChip tone={role.is_system ? "neutral" : "info"} dot={false}>{role.is_system ? "Standard" : role.customized ? "Changed for your business" : "Made by you"}</StatusChip>
                     <StatusChip tone={role.needs_email === false ? "warning" : "success"} dot={false}>
                       {role.needs_email === false ? "Signs in with a counter PIN" : "Signs in with email"}
                     </StatusChip>
@@ -321,14 +335,24 @@ export default function RolesView() {
                   <p className="mb-0 mt-1" style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}>{purpose(role)}</p>
                 </div>
                 <div className="d-flex gap-2 flex-wrap">
+                  {role.is_system && canManageRoles && !isOwnerRole && (
+                    <Button size="sm" leftIcon={<FaPencilAlt size={11} />} onClick={() => setConfirm("edit")}>
+                      Edit this role
+                    </Button>
+                  )}
                   {!role.is_system && canManageRoles && (
                     <Button variant="secondary" size="sm" leftIcon={<FaPencilAlt size={11} />} onClick={() => { setRenameValue(role.name); setRenameOpen(true); }}>
                       Rename
                     </Button>
                   )}
+                  {role.customized && canManageRoles && (
+                    <Button variant="ghost" size="sm" onClick={() => setConfirm("reset")}>
+                      Go back to standard
+                    </Button>
+                  )}
                   {canManageRoles && (
                     <Button variant="secondary" size="sm" leftIcon={<FaCopy size={11} />} onClick={() => { setNewFrom(role.id); setNewName(""); setNewError(null); setNewOpen(true); }}>
-                      Make my own copy
+                      Copy as a new role
                     </Button>
                   )}
                 </div>
@@ -337,7 +361,11 @@ export default function RolesView() {
               {role.is_system && (
                 <div className="fv-note">
                   <FaLock size={12} />
-                  <span>Built-in roles are fixed so every business starts from the same safe base. To change one, make your own copy and edit that.</span>
+                  <span>
+                    {isOwnerRole
+                      ? "The Owner role is the same for every business and cannot be changed."
+                      : "This is the standard role. Choose “Edit this role” to change it for your business only. Other businesses are not affected, and people who have it keep it."}
+                  </span>
                 </div>
               )}
               {!role.is_system && !canManageRoles && (
@@ -499,6 +527,43 @@ export default function RolesView() {
           </FormField>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={confirm === "edit"}
+        title={`Edit ${role?.name ?? "this role"} for your business?`}
+        description="Your business gets its own version of this role, with the same name and the same permissions. Everyone in your business who has it keeps it, and nothing changes for them until you change a permission. Other businesses are not affected."
+        hint="You can go back to the standard role at any time."
+        confirmLabel="Yes, edit it"
+        submitting={action.busy}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          if (!role) return;
+          void action
+            .run(() => orgApi.customizeRole(role.id), {
+              success: "Now choose what this role can do, then save.",
+              onSuccess: async () => { setConfirm(null); await load(); },
+            })
+            .then((made) => { if (made?.id) { setSelectedId(made.id); setDraft(null); setTab("can"); } });
+        }}
+      />
+      <ConfirmDialog
+        open={confirm === "reset"}
+        title="Go back to the standard role?"
+        description="Your changes to this role are dropped and everybody who has it gets the standard permissions again."
+        confirmLabel="Go back to standard"
+        danger
+        submitting={action.busy}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          if (!role) return;
+          void action
+            .run(() => orgApi.resetRoleToStandard(role.id), {
+              success: "This role is the standard role again.",
+              onSuccess: async () => { setConfirm(null); setDraft(null); await load(); },
+            })
+            .then((back) => { if (back?.id) setSelectedId(back.id); });
+        }}
+      />
 
       <Modal
         open={renameOpen}

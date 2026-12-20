@@ -309,6 +309,9 @@ export interface Role {
   description?: string | null;
   permissions?: Array<string | RolePermissionEntry>;
   is_system?: boolean;
+  /** true = this business's own changed version of a built-in role (it can be edited). */
+  customized?: boolean;
+  based_on_role_id?: string | null;
   created_at?: string;
   /** Where YOU may give this role (from the server). Missing on an older server: then nothing is hidden. */
   assignable?: { tenant: boolean; property_ids: string[]; outlet_ids: string[] };

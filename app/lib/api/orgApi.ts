@@ -74,6 +74,14 @@ export const orgApi = {
   ) {
     return apiRequest<Role>(`/roles/${id}`, { method: "PATCH", body: payload });
   },
+  /** "Edit" on a built-in role: this business gets its own version and its people move onto it. */
+  customizeRole(id: string) {
+    return apiRequest<Role & { people_moved: number }>(`/roles/${id}/customize`, { method: "POST" });
+  },
+  /** Give up the business's own version and go back to the standard role. */
+  resetRoleToStandard(id: string) {
+    return apiRequest<Role & { people_moved: number }>(`/roles/${id}/reset-to-standard`, { method: "POST" });
+  },
   async listPermissions() {
     const res = await apiRequest<PaginatedResponse<Permission> | Permission[]>("/permissions");
     return unwrapList(res);
