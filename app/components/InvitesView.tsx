@@ -3,12 +3,19 @@
 import Select from "./ui/Select";
 import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
-import { FaPaperPlane, FaPlus, FaRedo, FaTimes, FaUserPlus } from "react-icons/fa";
+import { FaPaperPlane, FaRedo, FaTimes, FaUserPlus } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { orgApi } from "../lib/api/orgApi";
-import PageHeader from "./PageHeader";
-import { Outlet, Role, ScopeType, StaffInvite } from "../lib/api/types";
+import Button from "./ui/Button";
+import FormField from "./ui/FormField";
+import StatusChip from "./ui/StatusChip";
+import Avatar from "./ui/Avatar";
+import ScopePicker from "./ScopePicker";
+import { roleDescription } from "../lib/roleText";
+import { timeAgo } from "../lib/format";
+import { useAction } from "../lib/useAction";
+import { Outlet, Property, Role, ScopeType, StaffInvite } from "../lib/api/types";
 import { usersApi } from "../lib/api/usersApi";
 import { ApiError } from "../lib/apiClient";
 import { hasErrors, validateEmail, validateRequired, ValidationErrors } from "../lib/validation";
@@ -19,6 +26,8 @@ export default function InvitesView() {
   const [invites, setInvites] = useState<StaffInvite[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
+  const [properties, setProperties] = useState<Property[]>([]);
+  const { run } = useAction();
   const [statusFilter, setStatusFilter] = useState<
     "all" | "pending" | "accepted" | "cancelled" | "expired"
   >("all");
@@ -28,7 +37,7 @@ export default function InvitesView() {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [roleId, setRoleId] = useState("");
-  const [scopeType, setScopeType] = useState<ScopeType>("outlet");
+  const [scopeType, setScopeType] = useState<ScopeType>("tenant");
   const [scopeId, setScopeId] = useState("");
   const [formErrors, setFormErrors] = useState<ValidationErrors>({});
 
@@ -44,13 +53,14 @@ export default function InvitesView() {
     if (!isAuthenticated) return;
     setLoading(true);
     try {
-      const [res, rolesRes, outletsRes] = await Promise.allSettled([
+      const [res, rolesRes, outletsRes, propsRes] = await Promise.allSettled([
         usersApi.listInvites({
           limit: 25,
           status: statusFilter === "all" ? undefined : statusFilter,
         }),
         orgApi.listRoles(),
         orgApi.listOutlets(),
+        orgApi.listProperties(),
       ]);
       if (res.status === "fulfilled") {
         setInvites(
@@ -63,6 +73,7 @@ export default function InvitesView() {
       }
       if (rolesRes.status === "fulfilled") setRoles(rolesRes.value);
       if (outletsRes.status === "fulfilled") setOutlets(outletsRes.value);
+      if (propsRes.status === "fulfilled") setProperties(propsRes.value);
     } catch (err) {
       notify("err", err instanceof ApiError ? err.message : "Failed to load invites.");
     } finally {
@@ -83,36 +94,36 @@ export default function InvitesView() {
       email: validateEmail(email, true),
       name: name.trim() ? validateRequired(name, "Full name", 2) : undefined,
       roleId: validateRequired(roleId, "Role"),
-      scopeId:
-        scopeType !== "tenant" ? validateRequired(scopeId, "Outlet / Scope") : undefined,
+      scopeId: scopeType !== "tenant" && !scopeId ? `Choose a ${scopeType}.` : undefined,
     };
     setFormErrors(errs);
-    if (hasErrors(errs)) {
-      notify("err", "Please fix the highlighted invite fields.");
-      return;
-    }
-    try {
-      await usersApi.sendInvite({
-        email: email.trim(),
-        name: name.trim() || undefined,
-        assignment: {
-          role_id: roleId.trim(),
-          scope_type: scopeType,
-          scope_id: scopeId.trim() || null,
-        },
-      });
-      setShowModal(false);
-      setEmail("");
-      setName("");
-      setRoleId("");
-      setScopeId("");
-      setFormErrors({});
-      notify("ok", "Staff invite sent.");
-      await loadInvites();
-    } catch (err) {
-      notify("err", err instanceof ApiError ? err.message : "Failed to send invite.");
-    }
+    if (hasErrors(errs)) return;
+    await run(
+      async () => {
+        await usersApi.sendInvite({
+          email: email.trim(),
+          name: name.trim() || undefined,
+          assignment: {
+            role_id: roleId.trim(),
+            scope_type: scopeType,
+            scope_id: scopeType === "tenant" ? null : scopeId,
+          },
+        });
+        setShowModal(false);
+        setEmail("");
+        setName("");
+        setRoleId("");
+        setScopeType("tenant");
+        setScopeId("");
+        setFormErrors({});
+        await loadInvites();
+      },
+      { success: "Invitation sent. The link works for 7 days." }
+    );
   };
+
+  const INVITE_TONE = { pending: "warning", accepted: "success", cancelled: "neutral", expired: "danger" } as const;
+  const INVITE_LABEL = { pending: "Waiting", accepted: "Accepted", cancelled: "Cancelled", expired: "Expired" } as const;
 
   if (!isAuthenticated) {
     return (
@@ -128,40 +139,22 @@ export default function InvitesView() {
 
   return (
     <div className="d-flex flex-column gap-3">
-      <PageHeader
-        badge="Team Onboarding"
-        title="Staff Invitations"
-        subtitle="Send 7-day email invitations, track acceptance status, and manage pending onboarding."
-        icon={<FaUserPlus size={11} />}
-        actions={
-          <button
-            type="button"
-            onClick={() => setShowModal(true)}
-            className="pos-btn-primary px-3 py-2 d-flex align-items-center gap-2"
-            style={{ fontSize: "0.84rem" }}
-          >
-            <FaPlus size={12} />
-            <span>Send Invite</span>
-          </button>
-        }
-      />
-
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div className="d-flex flex-wrap gap-2">
-          {(["all", "pending", "accepted", "cancelled", "expired"] as const).map((s) => (
+      <div className="pos-surface p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div className="df-seg-group overflow-auto">
+          {(["all", "pending", "accepted", "cancelled", "expired"] as const).map((st) => (
             <button
-              key={s}
+              key={st}
               type="button"
-              onClick={() => setStatusFilter(s)}
-              className={`pos-pill text-capitalize ${statusFilter === s ? "active" : ""}`}
+              onClick={() => setStatusFilter(st)}
+              className={`df-seg-btn ${statusFilter === st ? "active" : ""}`}
             >
-              {s}
+              {st === "all" ? "All" : st === "pending" ? "Waiting" : st.charAt(0).toUpperCase() + st.slice(1)}
             </button>
           ))}
         </div>
-        <span className="small fw-medium" style={{ color: "var(--text-secondary)" }}>
-          Showing {invites.length} invitation{invites.length === 1 ? "" : "s"}
-        </span>
+        <Button leftIcon={<FaPaperPlane size={12} />} onClick={() => setShowModal(true)}>
+          Invite by email
+        </Button>
       </div>
 
       <div className="pos-surface p-3 p-md-4">
@@ -169,69 +162,63 @@ export default function InvitesView() {
           <table className="table pos-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
             <thead>
               <tr style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
-                <th>Invitee</th>
+                <th>Person</th>
                 <th>Role</th>
                 <th>Status</th>
-                <th className="text-end">Actions</th>
+                <th>Sent</th>
+                <th className="text-end"></th>
               </tr>
             </thead>
             <tbody style={{ fontSize: "0.86rem" }}>
               {loading ? (
                 <tr>
-                  <td colSpan={4} className="text-center py-4" style={{ color: "var(--text-secondary)" }}>
-                    Loading invites...
+                  <td colSpan={5} className="text-center py-5" style={{ color: "var(--text-secondary)" }}>
+                    Loading invitations...
                   </td>
                 </tr>
               ) : invites.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="text-center py-4" style={{ color: "var(--text-secondary)" }}>
-                    No invitations found.
+                  <td colSpan={5} className="text-center py-5" style={{ color: "var(--text-secondary)" }}>
+                    <div className="fw-semibold mb-1" style={{ color: "var(--text-primary)" }}>No invitations here</div>
+                    Use &ldquo;Invite by email&rdquo; to bring a manager or accountant on board.
                   </td>
                 </tr>
               ) : (
                 invites.map((inv) => (
                   <tr key={inv.id}>
                     <td>
-                      <div className="fw-semibold">{inv.name || inv.email}</div>
-                      <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
-                        {inv.email}
+                      <div className="d-flex align-items-center gap-3">
+                        <Avatar name={inv.name || inv.email} />
+                        <div>
+                          <div className="fw-semibold">{inv.name || inv.email}</div>
+                          {inv.name && <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>{inv.email}</div>}
+                        </div>
                       </div>
                     </td>
-                    <td>{inv.role_name || inv.assignment?.role_id || "—"}</td>
+                    <td>{inv.role_name || "-"}</td>
                     <td>
-                      <span
-                        className="badge rounded-pill text-capitalize"
-                        style={{ background: "var(--accent-soft)", color: "var(--accent)" }}
-                      >
-                        {inv.status}
-                      </span>
+                      <StatusChip tone={INVITE_TONE[inv.status]}>{INVITE_LABEL[inv.status]}</StatusChip>
                     </td>
+                    <td style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>{inv.created_at ? timeAgo(inv.created_at) : "-"}</td>
                     <td className="text-end">
                       {inv.status === "pending" && (
                         <div className="d-inline-flex gap-2">
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await usersApi.resendInvite(inv.id);
-                              notify("ok", "Invite resent.");
-                            }}
-                            className="pos-btn-icon px-2 py-1 d-inline-flex align-items-center gap-1"
-                            style={{ fontSize: "0.76rem" }}
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            leftIcon={<FaRedo size={10} />}
+                            onClick={() => run(() => usersApi.resendInvite(inv.id), { success: "Invitation sent again." })}
                           >
-                            <FaRedo size={10} /> Resend
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await usersApi.cancelInvite(inv.id);
-                              notify("ok", "Invite cancelled.");
-                              await loadInvites();
-                            }}
-                            className="pos-btn-icon px-2 py-1 text-danger d-inline-flex align-items-center gap-1"
-                            style={{ fontSize: "0.76rem" }}
+                            Resend
+                          </Button>
+                          <Button
+                            variant="danger-soft"
+                            size="sm"
+                            leftIcon={<FaTimes size={10} />}
+                            onClick={() => run(() => usersApi.cancelInvite(inv.id), { success: "Invitation cancelled.", onSuccess: loadInvites })}
                           >
-                            <FaTimes size={11} /> Cancel
-                          </button>
+                            Cancel
+                          </Button>
                         </div>
                       )}
                     </td>
@@ -246,100 +233,61 @@ export default function InvitesView() {
       <Modal
         open={showModal}
         onClose={() => setShowModal(false)}
-        title="Send staff invite"
-        description="They get an email with a link to set their own password."
+        title="Invite by email"
+        description="They get a secure link and choose their own password."
         icon={<FaPaperPlane size={14} />}
         size="md"
-        dirty={Boolean(email)}
+        dirty={Boolean(email || name || roleId)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="invite-form" leftIcon={<FaPaperPlane size={12} />}>
+              Send invitation
+            </Button>
+          </>
+        }
       >
-          <form onSubmit={handleSendInvite} noValidate>
-            <div className="d-flex flex-column gap-3">
-              <div>
-                <input
-                  type="email"
-                  placeholder="Work email *"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (formErrors.email) setFormErrors((p) => ({ ...p, email: undefined }));
-                  }}
-                  className={`pos-input w-100 px-3 py-2 ${formErrors.email ? "is-invalid" : ""}`}
-                />
-                {formErrors.email && <div className="pos-field-error">{formErrors.email}</div>}
-              </div>
-              <div>
-                <input
-                  type="text"
-                  placeholder="Full name (optional)"
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    if (formErrors.name) setFormErrors((p) => ({ ...p, name: undefined }));
-                  }}
-                  className={`pos-input w-100 px-3 py-2 ${formErrors.name ? "is-invalid" : ""}`}
-                />
-                {formErrors.name && <div className="pos-field-error">{formErrors.name}</div>}
-              </div>
-              <div>
+        <form id="invite-form" onSubmit={handleSendInvite} noValidate className="d-flex flex-column gap-4">
+          <section className="d-flex flex-column gap-3">
+            <div className="fv-section-title">Who are you inviting?</div>
+            <FormField label="Email" required error={formErrors.email} hint="Use the email they will sign in with.">
+              {(p) => <input {...p} type="email" className="fv-input" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />}
+            </FormField>
+            <FormField label="Full name" optional error={formErrors.name}>
+              {(p) => <input {...p} className="fv-input" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />}
+            </FormField>
+          </section>
+          <section className="d-flex flex-column gap-3">
+            <div className="fv-section-title">Role and place of work</div>
+            <FormField label="Role" required error={formErrors.roleId}>
+              {(p) => (
                 <Select
+                  {...p}
                   value={roleId}
-                  onChange={(e) => {
-                    setRoleId(e.target.value);
-                    if (formErrors.roleId) setFormErrors((p) => ({ ...p, roleId: undefined }));
-                  }}
-                  className={`pos-input w-100 px-3 py-2 ${formErrors.roleId ? "is-invalid" : ""}`}
-                >
-                  <option value="">Select Role *</option>
-                  {roles.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </Select>
-                {formErrors.roleId && <div className="pos-field-error">{formErrors.roleId}</div>}
-              </div>
-              <div className="row g-2">
-                <div className="col-6">
-                  <Select
-                    value={scopeType}
-                    onChange={(e) => setScopeType(e.target.value as ScopeType)}
-                    className="w-100"
-                  >
-                    <option value="tenant">Tenant</option>
-                    <option value="property">Property</option>
-                    <option value="outlet">Outlet</option>
-                  </Select>
-                </div>
-                <div className="col-6">
-                  <Select
-                    value={scopeId}
-                    onChange={(e) => {
-                      setScopeId(e.target.value);
-                      if (formErrors.scopeId) setFormErrors((p) => ({ ...p, scopeId: undefined }));
-                    }}
-                    disabled={scopeType === "tenant"}
-                    className={`pos-input w-100 px-3 py-2 ${formErrors.scopeId ? "is-invalid" : ""}`}
-                  >
-                    <option value="">All / Tenant-wide</option>
-                    {outlets.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name}
-                      </option>
-                    ))}
-                  </Select>
-                  {formErrors.scopeId && <div className="pos-field-error">{formErrors.scopeId}</div>}
-                </div>
-              </div>
-            </div>
-            <div className="d-flex gap-2 mt-4">
-              <button type="button" onClick={() => setShowModal(false)} className="pos-btn-icon flex-grow-1 py-2">
-                Cancel
-              </button>
-              <button type="submit" className="pos-btn-primary flex-grow-1 py-2">
-                Send Invite
-              </button>
-            </div>
-          </form>
+                  onValueChange={setRoleId}
+                  placeholder="Choose a role"
+                  options={roles.map((r) => ({ value: r.id, label: r.name, description: roleDescription(r) }))}
+                />
+              )}
+            </FormField>
+            <ScopePicker
+              scopeType={scopeType}
+              scopeId={scopeId}
+              onChange={(t, id) => {
+                setScopeType(t);
+                setScopeId(id);
+              }}
+              properties={properties}
+              outlets={outlets}
+              error={formErrors.scopeId}
+            />
+          </section>
+          <div className="fv-hint">
+            The link expires in 7 days. You can resend or cancel it any time from the Invitations tab.
+          </div>
+        </form>
       </Modal>
     </div>
   );

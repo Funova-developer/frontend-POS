@@ -849,3 +849,59 @@ body.fv-scroll-locked { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .fv-toast.is-entering, .fv-toast.is-leaving { animation-duration: 0.01ms; }
 }
+
+/* ---- Row action menu (ui/MenuButton) ---- */
+.fv-menu-btn {
+  width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--text-secondary);
+  transition: background .15s, border-color .15s, color .15s;
+}
+.fv-menu-btn:hover, .fv-menu-btn[aria-expanded="true"] { background: var(--bg-surface-muted); border-color: var(--border-color); color: var(--text-primary); }
+.fv-menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fv-menu {
+  position: fixed; width: 220px; padding: 6px; background: var(--bg-surface); border: 1px solid var(--border-color);
+  border-radius: 14px; box-shadow: 0 16px 40px rgba(8, 46, 35, .18);
+}
+.fv-menu-sep { height: 1px; margin: 6px 4px; background: var(--border-color); }
+.fv-menu-item {
+  width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--text-primary); font-size: .85rem; text-align: left;
+}
+.fv-menu-item.is-active { background: var(--bg-surface-muted); }
+.fv-menu-item:disabled { opacity: .45; cursor: not-allowed; }
+.fv-menu-item.tone-danger { color: #b42318; }
+.fv-menu-item.tone-success { color: #16795a; }
+.fv-menu-item.tone-warning { color: #b45309; }
+.fv-menu-icon { width: 16px; display: inline-flex; justify-content: center; }
+
+/* ---- Choice cards (Add staff: how will they sign in?) ---- */
+.fv-choice {
+  display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 14px; text-align: left;
+  border: 1.5px solid var(--border-color); border-radius: 14px; background: var(--bg-surface); color: var(--text-primary);
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.fv-choice:hover { border-color: var(--accent); }
+.fv-choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+.fv-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fv-choice-title { font-weight: 600; font-size: .9rem; }
+.fv-choice-text { font-size: .78rem; color: var(--text-secondary); line-height: 1.45; }
+.fv-chip-btn {
+  border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);
+  border-radius: 999px; padding: 4px 12px; font-size: .78rem; transition: all .15s;
+}
+.fv-chip-btn:hover { border-color: var(--accent); }
+.fv-chip-btn.is-on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fv-section-title { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); font-weight: 600; margin-bottom: 8px; }
+.fv-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.fv-toolbar-end { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.fv-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-color); }
+.fv-tab {
+  position: relative; padding: 10px 14px; border: 0; background: transparent; color: var(--text-secondary);
+  font-weight: 600; font-size: .9rem; display: inline-flex; align-items: center; gap: 8px;
+}
+.fv-tab:hover { color: var(--text-primary); }
+.fv-tab[aria-selected="true"] { color: var(--accent); }
+.fv-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--accent); border-radius: 2px; }
+.fv-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+.fv-count { background: var(--bg-surface-muted); color: var(--text-secondary); border-radius: 999px; font-size: .72rem; padding: 1px 8px; font-weight: 600; }
+.fv-tab[aria-selected="true"] .fv-count { background: var(--accent-soft); color: var(--accent); }

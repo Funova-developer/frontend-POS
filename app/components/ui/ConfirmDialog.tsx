@@ -18,6 +18,8 @@ export interface ConfirmDialogProps {
   requireReason?: boolean;
   reasonOptional?: boolean;
   reasonLabel?: string;
+  /** Quick-pick reasons shown as chips above the text box. */
+  reasonSuggestions?: string[];
   requireConfirmText?: string;
   error?: string | null;
   passwordError?: string | null;
@@ -41,6 +43,7 @@ export default function ConfirmDialog({
   requireReason = false,
   reasonOptional = false,
   reasonLabel = "Reason",
+  reasonSuggestions,
   requireConfirmText,
   error,
   passwordError,
@@ -120,6 +123,21 @@ export default function ConfirmDialog({
         {requireReason && (
           <FormField label={reasonLabel} required={!reasonOptional} optional={reasonOptional}>
             {(p) => (
+              <>
+                {reasonSuggestions && reasonSuggestions.length > 0 && (
+                  <div className="d-flex flex-wrap gap-2 mb-2">
+                    {reasonSuggestions.map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        className={`fv-chip-btn ${reason === r ? "is-on" : ""}`}
+                        onClick={() => setReason(r)}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                )}
               <textarea
                 {...p}
                 rows={2}
@@ -129,6 +147,7 @@ export default function ConfirmDialog({
                 placeholder={reasonOptional ? "Add a note (optional)" : "Why are you doing this?"}
                 className="fv-input"
               />
+              </>
             )}
           </FormField>
         )}

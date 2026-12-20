@@ -224,8 +224,11 @@ export default function Select({
       if (popRef.current?.contains(t) || triggerRef.current?.contains(t)) return;
       close(false);
     };
+    const openedAt = Date.now();
     const onMoveAway = (e: Event) => {
       if (e.target instanceof Node && popRef.current?.contains(e.target)) return;
+      // The browser can still be finishing a scroll that brought the field into view.
+      if (e.type === "scroll" && Date.now() - openedAt < 250) return;
       close(false);
     };
 

@@ -215,8 +215,12 @@ export const usersApi = {
     });
   },
 
-  getUserEmailChange(id: string) {
-    return apiRequest<PendingEmailChange | null>(`/users/${id}/email-change`);
+  /** The backend answers { pending: {...} | null }; we hand back just the pending change, or null. */
+  async getUserEmailChange(id: string): Promise<PendingEmailChange | null> {
+    const res = await apiRequest<{ pending?: PendingEmailChange | null } | PendingEmailChange | null>(`/users/${id}/email-change`);
+    if (!res) return null;
+    if ("pending" in res) return res.pending ?? null;
+    return (res as PendingEmailChange).new_email ? (res as PendingEmailChange) : null;
   },
 
   cancelUserEmailChange(id: string) {
