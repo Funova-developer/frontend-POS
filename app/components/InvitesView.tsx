@@ -1,5 +1,6 @@
 "use client";
 
+import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
 import { FaPaperPlane, FaPlus, FaRedo, FaTimes, FaUserPlus } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
@@ -118,7 +119,7 @@ export default function InvitesView() {
         <FaUserPlus size={32} style={{ color: "var(--accent)" }} className="mb-3" />
         <h2 className="h5 fw-bold mb-2">Staff Invitations</h2>
         <p className="mb-0" style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}>
-          Sign in to your FoodPilot backend to send, resend, and manage staff invitations.
+          Sign in to send, resend and manage staff invitations.
         </p>
       </div>
     );
@@ -241,16 +242,16 @@ export default function InvitesView() {
         </div>
       </div>
 
-      {showModal && (
-        <div
-          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-          style={{ background: "rgba(0,0,0,0.55)", zIndex: 1070 }}
-        >
-          <form onSubmit={handleSendInvite} noValidate className="pos-surface p-4 w-100" style={{ maxWidth: 440 }}>
-            <h3 className="h5 fw-bold mb-3 d-flex align-items-center gap-2">
-              <FaPaperPlane size={14} style={{ color: "var(--accent)" }} />
-              <span>Send Staff Invite</span>
-            </h3>
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        title="Send staff invite"
+        description="They get an email with a link to set their own password."
+        icon={<FaPaperPlane size={14} />}
+        size="md"
+        dirty={Boolean(email)}
+      >
+          <form onSubmit={handleSendInvite} noValidate>
             <div className="d-flex flex-column gap-3">
               <div>
                 <input
@@ -338,8 +339,7 @@ export default function InvitesView() {
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 }

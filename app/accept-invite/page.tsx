@@ -90,7 +90,7 @@ function AcceptInviteContent() {
         password,
         name: name.trim() || undefined,
       });
-      toast.success("Account activated", "Welcome to DineFlow!");
+      toast.success("Account activated", "Welcome to Funova!");
       await refreshUser();
       router.push("/");
     } catch (err) {
@@ -124,7 +124,7 @@ function AcceptInviteContent() {
             <FaUtensils size={16} />
           </div>
           <div className="fw-bold" style={{ fontSize: "1.05rem", color: "var(--text-primary)" }}>
-            DineFlow
+            Funova
           </div>
         </div>
 

@@ -82,7 +82,7 @@ function ResetPasswordContent() {
             <FaUtensils size={16} />
           </div>
           <div className="fw-bold" style={{ fontSize: "1.05rem", color: "var(--text-primary)" }}>
-            DineFlow
+            Funova
           </div>
         </div>
 

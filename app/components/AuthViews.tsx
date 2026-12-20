@@ -22,6 +22,7 @@ import { PosTerminalIllustration } from "./PosIllustrations";
 import TerminalPinView from "./TerminalPinView";
 import { OtpChannel } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
+import { BRAND_NAME } from "../lib/brand";
 import {
   hasErrors,
   validateEmail,
@@ -492,7 +493,7 @@ export default function AuthViews({
         device_name: deviceName.trim() || undefined,
       });
       await refreshUser();
-      toast.success("Account activated! Welcome to DineFlow.");
+      toast.success("Account activated! Welcome to Funova.");
       onLoginSuccess();
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Could not accept invite.";
@@ -512,7 +513,7 @@ export default function AuthViews({
               <div
                 className="pos-surface p-4 p-xl-5 d-flex flex-column justify-content-between w-100 border-0"
                 style={{
-                  background: "linear-gradient(145deg, #16123f 0%, #312e81 52%, #6366f1 100%)",
+                  background: "linear-gradient(145deg, #082e23 0%, #0d4533 52%, #16795a 100%)",
                   color: "#ffffff",
                   boxShadow: "0 16px 38px rgba(49, 46, 129, 0.28)",
                 }}
@@ -524,14 +525,14 @@ export default function AuthViews({
                       style={{
                         width: 36,
                         height: 36,
-                        background: "linear-gradient(135deg, #7c3aed 0%, #6366f1 100%)",
+                        background: "linear-gradient(135deg, #104e3b 0%, #16795a 100%)",
                         color: "#ffffff",
-                        boxShadow: "0 4px 12px rgba(99, 102, 241, 0.4)",
+                        boxShadow: "0 4px 12px rgba(16, 78, 59, 0.4)",
                       }}
                     >
                       <FaUtensils size={16} />
                     </div>
-                    <span className="fw-bold fs-5">DineFlow</span>
+                    <span className="fw-bold fs-5">{BRAND_NAME}</span>
                   </div>
                   <h2 className="h3 fw-bold mb-3" style={{ lineHeight: 1.25 }}>
                     Counter billing, staff access, and outlet control in one place.
@@ -570,7 +571,7 @@ export default function AuthViews({
               <div className="pos-surface p-4 p-md-5 w-100">
                 {screen === "login" && !mfaToken && (
                   <form onSubmit={handleLoginSubmit} noValidate>
-                    <h1 className="h4 fw-bold mb-1">Sign in to DineFlow</h1>
+                    <h1 className="h4 fw-bold mb-1">Sign in to {BRAND_NAME}</h1>
                     <p
                       className="mb-4"
                       style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}

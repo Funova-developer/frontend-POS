@@ -12,11 +12,12 @@ import {
   FaUserPlus,
   FaUserShield,
   FaUsers,
-  FaUtensils,
 } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import { usePreferences } from "../context/PreferencesContext";
 import { NavPageId } from "../data/navData";
+import BrandMark from "./ui/BrandMark";
+import { BRAND_NAME } from "../lib/brand";
 
 interface SidebarProps {
   activePage: NavPageId;
@@ -153,22 +154,11 @@ export default function Sidebar({
           } mb-4`}
       >
         <div className="d-flex align-items-center gap-2 overflow-hidden">
-          <div
-            className="d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
-            style={{
-              width: 34,
-              height: 34,
-              background: "linear-gradient(135deg, #7c3aed 0%, #635bff 100%)",
-              color: "#ffffff",
-              boxShadow: "0 4px 12px rgba(99, 91, 255, 0.35)",
-            }}
-          >
-            <FaUtensils size={15} />
-          </div>
+          <BrandMark size={34} />
           {!isCollapsed && (
             <div className="text-nowrap">
               <div className="fw-bold lh-1" style={{ fontSize: "1rem" }}>
-                DineFlow
+                {BRAND_NAME}
               </div>
               <div
                 className="mt-1"
@@ -177,7 +167,7 @@ export default function Sidebar({
                   color: "var(--text-sidebar-muted)",
                 }}
               >
-                Captain &amp; Identity
+                POS &amp; Management
               </div>
             </div>
           )}

@@ -92,7 +92,7 @@ export default function ForcedPasswordChangeGate({
             </div>
             <div>
               <div className="fw-bold" style={{ fontSize: "1rem", color: "var(--text-primary)" }}>
-                DineFlow
+                Funova
               </div>
               <div className="small" style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>
                 {user?.email || user?.name}

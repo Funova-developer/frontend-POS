@@ -1,5 +1,6 @@
 "use client";
 
+import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
 import {
   FaDownload,
@@ -313,7 +314,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
         <FaUsers size={32} style={{ color: "var(--accent)" }} className="mb-3" />
         <h2 className="h5 fw-bold mb-2">Staff &amp; User Directory</h2>
         <p className="mb-0" style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}>
-          Sign in to your FoodPilot backend at <code>http://localhost:4000</code> to manage tenant users, roles, sessions, and audit logs.
+          Sign in to manage staff, roles, sessions and audit logs.
         </p>
       </div>
     );
@@ -611,13 +612,15 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
       </div>
 
       {/* Create User Modal */}
-      {showCreate && (
-        <div
-          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-          style={{ background: "rgba(0,0,0,0.55)", zIndex: 1070 }}
-        >
-          <form onSubmit={handleCreateUser} noValidate className="pos-surface p-4 w-100" style={{ maxWidth: 460 }}>
-            <h3 className="h5 fw-bold mb-3">Create Staff User</h3>
+      <Modal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        title="Create staff user"
+        description="Add a person who will work in your restaurant."
+        size="md"
+        dirty={Boolean(newName || newEmail || newPhone || newPassword || newPin)}
+      >
+          <form onSubmit={handleCreateUser} noValidate>
             <div className="d-flex flex-column gap-3">
               <div>
                 <input
@@ -707,35 +710,18 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </Modal>
 
       {/* User Detail Modal */}
-      {activeUser && (
-        <div
-          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-          style={{ background: "rgba(0,0,0,0.55)", zIndex: 1070 }}
-        >
-          <div
-            className="pos-surface p-4 w-100 overflow-auto"
-            style={{ maxWidth: 760, maxHeight: "90vh" }}
-          >
-            <div className="d-flex justify-content-between align-items-start mb-3">
-              <div>
-                <h3 className="h5 fw-bold mb-1">{activeUser.name}</h3>
-                <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-                  {activeUser.email || "No email"} · Status: <strong>{activeUser.status}</strong>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveUser(null)}
-                className="pos-btn-icon px-3 py-1"
-                style={{ fontSize: "0.8rem" }}
-              >
-                Close
-              </button>
-            </div>
+      <Modal
+        open={Boolean(activeUser)}
+        onClose={() => setActiveUser(null)}
+        title={activeUser?.name ?? "Staff member"}
+        description={activeUser ? `${activeUser.email || "No email"} · Status: ${activeUser.status}` : undefined}
+        size="lg"
+      >
+        {activeUser && (
+          <div>
 
             <div className="d-flex flex-wrap gap-2 mb-3 pb-2 border-bottom" style={{ borderColor: "var(--border-color)" }}>
               {(["overview", "credentials", "assignments", "sessions", "history"] as const).map((t) => (
@@ -1208,8 +1194,8 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 }

@@ -219,7 +219,7 @@ export default function Header({
                   width: 34,
                   height: 34,
                   fontSize: "0.78rem",
-                  background: "linear-gradient(135deg, #1e1b4b 0%, #6366f1 100%)",
+                  background: "linear-gradient(135deg, #0a3326 0%, #16795a 100%)",
                   color: "#ffffff",
                 }}
               >

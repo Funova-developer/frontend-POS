@@ -1,5 +1,6 @@
 "use client";
 
+import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
 import {
   FaCheckCircle,
@@ -699,32 +700,16 @@ export default function SecurityAndAuditView({
       )}
 
       {/* Entry Proof Modal */}
-      {selectedEntry && (
-        <div
-          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-          style={{ backgroundColor: "rgba(15, 23, 42, 0.6)", zIndex: 1080 }}
-          onClick={() => setSelectedEntry(null)}
-        >
-          <div
-            className="pos-card p-4 w-100"
-            style={{ maxWidth: 620, borderRadius: 18, maxHeight: "85vh", overflowY: "auto" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="d-flex justify-content-between align-items-center mb-3">
-              <h3 className="h6 fw-bold mb-0">Audit Entry Proof · {selectedEntry.action}</h3>
-              <button
-                type="button"
-                className="btn-close"
-                aria-label="Close"
-                onClick={() => setSelectedEntry(null)}
-              />
-            </div>
-            <pre className="pos-surface-muted p-3 mb-0 small" style={{ whiteSpace: "pre-wrap" }}>
-              {JSON.stringify(selectedEntry, null, 2)}
-            </pre>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={Boolean(selectedEntry)}
+        onClose={() => setSelectedEntry(null)}
+        title={`Audit entry proof${selectedEntry ? ` · ${selectedEntry.action}` : ""}`}
+        size="lg"
+      >
+        <pre className="pos-surface-muted p-3 mb-0 small" style={{ whiteSpace: "pre-wrap" }}>
+          {JSON.stringify(selectedEntry, null, 2)}
+        </pre>
+      </Modal>
 
       <ConfirmDialog
         open={purgeConfirmOpen}

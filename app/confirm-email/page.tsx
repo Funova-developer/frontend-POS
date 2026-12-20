@@ -72,7 +72,7 @@ function ConfirmEmailContent() {
             <FaUtensils size={16} />
           </div>
           <div className="fw-bold" style={{ fontSize: "1.05rem", color: "var(--text-primary)" }}>
-            DineFlow
+            Funova
           </div>
         </div>
 
@@ -103,7 +103,7 @@ function ConfirmEmailContent() {
                 : "Your email change has been confirmed."}
             </p>
             <Link href="/" className="pos-btn-primary d-inline-block px-4 py-2 text-decoration-none">
-              Continue to DineFlow
+              Continue to Funova
             </Link>
           </div>
         )}

@@ -107,7 +107,7 @@ export default function ForcedTwoStepSetupGate({
             </div>
             <div>
               <div className="fw-bold" style={{ fontSize: "1rem", color: "var(--text-primary)" }}>
-                DineFlow
+                Funova
               </div>
               <div className="small" style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>
                 {user?.email || user?.name}
@@ -130,8 +130,8 @@ export default function ForcedTwoStepSetupGate({
           <span
             className="badge rounded-pill px-2 py-1"
             style={{
-              backgroundColor: "rgba(99, 102, 241, 0.14)",
-              color: "#4f46e5",
+              backgroundColor: "rgba(16, 78, 59, 0.14)",
+              color: "#104e3b",
               fontSize: "0.72rem",
             }}
           >

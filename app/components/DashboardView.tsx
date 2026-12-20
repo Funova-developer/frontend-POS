@@ -162,8 +162,8 @@ function DonutProgress({ percent }: { percent: number }) {
       <svg width="104" height="104" viewBox="0 0 104 104">
         <defs>
           <linearGradient id="mfaDonutGrad" x1="0" y1="0" x2="104" y2="104" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#6366f1" />
-            <stop offset="1" stopColor="#7c3aed" />
+            <stop stopColor="#16795a" />
+            <stop offset="1" stopColor="#104e3b" />
           </linearGradient>
         </defs>
         <circle
@@ -418,7 +418,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
       <div
         className="rounded-4 p-4 p-md-4 position-relative overflow-hidden text-white"
         style={{
-          background: "linear-gradient(125deg, #4338ca 0%, #6366f1 55%, #7c3aed 100%)",
+          background: "linear-gradient(125deg, #0b3a2c 0%, #16795a 55%, #104e3b 100%)",
           boxShadow: "0 12px 30px rgba(79, 70, 229, 0.25)",
         }}
       >
@@ -455,7 +455,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                   className="btn btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 border-0"
                   style={{
                     backgroundColor: "#ffffff",
-                    color: "#4338ca",
+                    color: "#0b3a2c",
                     borderRadius: 10,
                   }}
                 >
@@ -470,7 +470,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                   className="btn btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 border-0"
                   style={{
                     backgroundColor: "#ffffff",
-                    color: "#4338ca",
+                    color: "#0b3a2c",
                     borderRadius: 10,
                   }}
                 >
@@ -531,8 +531,8 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                       style={{
                         width: 46,
                         height: 46,
-                        backgroundColor: "rgba(99, 102, 241, 0.12)",
-                        color: "#6366f1",
+                        backgroundColor: "rgba(16, 78, 59, 0.12)",
+                        color: "#16795a",
                       }}
                     >
                       <FaUsers size={19} />
@@ -831,12 +831,12 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                       {recentActivityCard.data.slice(0, 5).map((item, idx) => {
                         const iconBg =
                           idx % 3 === 0
-                            ? "rgba(99, 102, 241, 0.12)"
+                            ? "rgba(16, 78, 59, 0.12)"
                             : idx % 3 === 1
                             ? "rgba(16, 185, 129, 0.12)"
                             : "rgba(59, 130, 246, 0.12)";
                         const iconColor =
-                          idx % 3 === 0 ? "#6366f1" : idx % 3 === 1 ? "#059669" : "#2563eb";
+                          idx % 3 === 0 ? "#16795a" : idx % 3 === 1 ? "#059669" : "#2563eb";
                         const targetLabel = item.target_type
                           ? `${item.target_type}${item.target_id ? ` (${item.target_id.slice(0, 8)}…)` : ""}`
                           : item.target_name || "";
@@ -889,7 +889,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                 style={{
                   background: auditCheckFailed
                     ? "linear-gradient(155deg, #450a0a 0%, #7f1d1d 100%)"
-                    : "linear-gradient(155deg, #16123f 0%, #2e1f6b 60%, #4338ca 100%)",
+                    : "linear-gradient(155deg, #082e23 0%, #0d4533 60%, #0b3a2c 100%)",
                   boxShadow: "var(--shadow-md)",
                 }}
               >
@@ -936,7 +936,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                   onClick={() => onNavigate("security")}
                   className="btn w-100 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-2 border-0 mt-2"
                   style={{
-                    background: "linear-gradient(90deg, #6366f1 0%, #7c3aed 100%)",
+                    background: "linear-gradient(90deg, #16795a 0%, #104e3b 100%)",
                     color: "#ffffff",
                     borderRadius: 10,
                     fontSize: "0.84rem",
