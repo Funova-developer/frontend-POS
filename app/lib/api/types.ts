@@ -37,17 +37,27 @@ export interface UserRoleSummary {
   status?: string;
 }
 
+/** The distinct role names, in the order given (the same role held in two places is listed once). */
+export function distinctRoleNames(roles?: (string | UserRoleSummary)[]): string[] {
+  if (!roles) return [];
+  const names = roles.map((r) => (typeof r === "string" ? r : r.role_name || r.role_key || "")).filter(Boolean);
+  return Array.from(new Set(names));
+}
+
 export function formatUserRoles(roles?: (string | UserRoleSummary)[]): string {
-  if (!roles || roles.length === 0) return "";
-  return roles
-    .map((r) => (typeof r === "string" ? r : r.role_name || r.role_key || ""))
-    .filter(Boolean)
-    .join(", ");
+  return distinctRoleNames(roles).join(", ");
+}
+
+/** For tight places (the header): the first role and how many more, e.g. "General Manager +2". */
+export function shortRoleLabel(roles?: (string | UserRoleSummary)[]): string {
+  const names = distinctRoleNames(roles);
+  if (names.length === 0) return "";
+  return names.length === 1 ? names[0] : `${names[0]} +${names.length - 1}`;
 }
 
 export function getUserRoleLabel(user?: IdentityUser | null): string {
   if (!user) return "";
-  const fromRoles = formatUserRoles(user.roles);
+  const fromRoles = shortRoleLabel(user.roles);
   if (fromRoles) return fromRoles;
   if (user.assignments && user.assignments.length > 0) {
     const names = user.assignments
@@ -58,7 +68,7 @@ export function getUserRoleLabel(user?: IdentityUser | null): string {
   if (user.role_name) return user.role_name;
   if (user.role) return user.role;
   if (user.is_platform_admin || user.realm === "platform") return "Platform Admin";
-  return user.auth_method === "pin" ? "Counter Staff" : "Staff";
+  return user.auth_method === "pin" ? "Counter staff" : "Team member";
 }
 
 export interface IdentityUser {
@@ -86,6 +96,8 @@ export interface IdentityUser {
   must_change_password?: boolean;
   pin_must_change?: boolean;
   has_pin?: boolean;
+  phone_verified?: boolean;
+  email_verified?: boolean;
   locked?: boolean;
   signed_in_now?: boolean;
   last_activity?: string | null;

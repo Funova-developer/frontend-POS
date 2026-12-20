@@ -144,7 +144,7 @@ export const authApi = {
     );
   },
 
-  startPhoneVerification(payload: { phone: string; channel: OtpChannel }) {
+  startPhoneVerification(payload: { phone: string; channel: OtpChannel; password: string }) {
     return apiRequest<{
       message?: string;
       sent_to?: string;
@@ -163,19 +163,25 @@ export const authApi = {
     });
   },
 
-  removePhone() {
-    return apiRequest<void>("/auth/phone", { method: "DELETE" });
+  removePhone(password: string) {
+    return apiRequest<void>("/auth/phone", { method: "DELETE", body: { password } });
   },
 
   requestEmailChange(payload: { new_email: string; password: string }) {
-    return apiRequest<PendingEmailChange>("/auth/email-change", {
+    return apiRequest<{ new_email: string; expires_in_hours?: number }>("/auth/email-change", {
       method: "POST",
       body: payload,
     });
   },
 
-  getPendingEmailChange() {
-    return apiRequest<PendingEmailChange | null>("/auth/email-change");
+  /** The server answers `{ pending: {...} | null }`. */
+  async getPendingEmailChange(): Promise<PendingEmailChange | null> {
+    const res = await apiRequest<{ pending?: PendingEmailChange | null } | PendingEmailChange | null>(
+      "/auth/email-change"
+    );
+    if (!res) return null;
+    if ("pending" in res) return res.pending ?? null;
+    return "new_email" in res && res.new_email ? res : null;
   },
 
   cancelEmailChange() {
@@ -238,9 +244,7 @@ export const authApi = {
   },
 
   listSessions() {
-    return apiRequest<
-      UserSession[] | { sessions: UserSession[]; policy?: SessionPolicySummary }
-    >("/auth/sessions");
+    return apiRequest<{ data: UserSession[]; policy?: SessionPolicySummary }>("/auth/sessions");
   },
 
   revokeOtherSessions() {

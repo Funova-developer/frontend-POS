@@ -905,3 +905,13 @@ body.fv-scroll-locked { overflow: hidden; }
 .fv-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 .fv-count { background: var(--bg-surface-muted); color: var(--text-secondary); border-radius: 999px; font-size: .72rem; padding: 1px 8px; font-weight: 600; }
 .fv-tab[aria-selected="true"] .fv-count { background: var(--accent-soft); color: var(--accent); }
+
+/* A list row that lifts a little when the pointer is over it (My devices and similar lists). */
+.pos-row-hover {
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+.pos-row-hover:hover {
+  background-color: var(--bg-surface, #fff);
+  box-shadow: var(--shadow-md, 0 4px 14px rgba(0, 0, 0, 0.08));
+  transform: translateY(-1px);
+}

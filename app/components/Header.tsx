@@ -184,7 +184,7 @@ export default function Header({
                   {userName}
                 </div>
                 <div style={{ fontSize: "0.7rem", color: "var(--header-muted)" }}>
-                  {userRole || userEmail || "Staff"}
+                  {userRole || userEmail || "Team member"}
                 </div>
               </div>
               <div
@@ -237,7 +237,7 @@ export default function Header({
                   }}
                 >
                   <FaUser size={12} style={{ color: "var(--text-secondary)" }} />
-                  <span>My Profile</span>
+                  <span>My profile</span>
                 </button>
                 <button
                   type="button"
@@ -274,7 +274,7 @@ export default function Header({
                   }}
                 >
                   <FaSignOutAlt size={12} />
-                  <span>Sign Out</span>
+                  <span>Sign out</span>
                 </button>
               </div>
             )}
