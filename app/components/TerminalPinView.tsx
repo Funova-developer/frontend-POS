@@ -1,5 +1,6 @@
 "use client";
 
+import Select from "./ui/Select";
 import { useCallback, useEffect, useState } from "react";
 import {
   FaArrowLeft,
@@ -552,10 +553,10 @@ export default function TerminalPinView({
               </div>
               <div className="mb-3">
                 <label className="form-label small fw-semibold">Terminal Kind</label>
-                <select
+                <Select
                   value={requestKind}
                   onChange={(e) => setRequestKind(e.target.value as DeviceKind)}
-                  className="pos-input w-100 px-3 py-2"
+                  className="w-100"
                 >
                   <option value="pos">POS Counter</option>
                   <option value="waiter">Waiter / Captain</option>
@@ -563,7 +564,7 @@ export default function TerminalPinView({
                   <option value="kiosk">Self-Service Kiosk</option>
                   <option value="manager">Manager Station</option>
                   <option value="hub">Print Hub</option>
-                </select>
+                </Select>
               </div>
               <button
                 type="submit"

@@ -1,5 +1,6 @@
 "use client";
 
+import Select from "./ui/Select";
 import {
   FaCheck,
   FaExternalLinkAlt,
@@ -16,7 +17,7 @@ import {
   usePreferences,
 } from "../context/PreferencesContext";
 import { useToast } from "../context/ToastContext";
-import { NavPageId } from "../data/navData";
+import { LANDING_OPTIONS, NavPageId } from "../data/navData";
 import { API_BASE_URL } from "../lib/apiClient";
 import PageHeader from "./PageHeader";
 
@@ -217,22 +218,21 @@ export default function SettingsView() {
                 <label className="form-label small fw-semibold">
                   Default Landing Page
                 </label>
-                <select
+                <Select
                   value={prefs.defaultPage}
                   onChange={(e) => {
                     updatePrefs({ defaultPage: e.target.value as NavPageId });
                     toast.success("Default landing page updated.");
                   }}
-                  className="pos-input w-100 px-3 py-2"
+                  className="w-100"
                   style={{ fontSize: "0.85rem" }}
                 >
-                  <option value="dashboard">Dashboard</option>
-                  <option value="users">Staff Users</option>
-                  <option value="invites">Invites</option>
-                  <option value="organization">Organization</option>
-                  <option value="devices">POS Devices</option>
-                  <option value="security">Security &amp; Audit</option>
-                </select>
+                  {LANDING_OPTIONS.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.label}
+                    </option>
+                  ))}
+                </Select>
               </div>
               <div>
                 <label className="form-label small fw-semibold">

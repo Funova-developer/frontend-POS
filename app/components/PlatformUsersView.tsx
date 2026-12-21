@@ -1,5 +1,6 @@
 "use client";
 
+import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
 import { FaDownload, FaPlus, FaUserShield } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
@@ -240,13 +241,14 @@ export default function PlatformUsersView({ searchQuery }: { searchQuery: string
         </div>
       </div>
 
-      {showCreate && (
-        <div
-          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-          style={{ background: "rgba(0,0,0,0.55)", zIndex: 1070 }}
-        >
-          <form onSubmit={handleCreate} noValidate className="pos-surface p-4 w-100" style={{ maxWidth: 420 }}>
-            <h3 className="h5 fw-bold mb-3">Create Platform User</h3>
+      <Modal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        title="Create platform user"
+        size="md"
+        dirty={Boolean(newName || newEmail)}
+      >
+          <form onSubmit={handleCreate} noValidate>
             <div className="d-flex flex-column gap-3">
               <div>
                 <input
@@ -297,8 +299,7 @@ export default function PlatformUsersView({ searchQuery }: { searchQuery: string
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 }

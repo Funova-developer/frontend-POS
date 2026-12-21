@@ -335,7 +335,7 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
       case "occupied":
         return { bg: "rgba(245, 158, 11, 0.14)", color: "#b45309" };
       case "billed":
-        return { bg: "rgba(99, 102, 241, 0.14)", color: "#4f46e5" };
+        return { bg: "rgba(16, 78, 59, 0.14)", color: "#104e3b" };
       case "blocked":
         return { bg: "rgba(239, 68, 68, 0.14)", color: "#dc2626" };
       default:
@@ -347,7 +347,7 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
     <div className="d-flex flex-column gap-3">
       <PageHeader
         badge="Counter POS"
-        title="DineFlow Counter & Floor"
+        title="Funova Counter & Floor"
         subtitle="Manage dine-in tables, takeaway/quick-sale orders, kitchen tickets, billing, cash shifts, and QR inbox."
         icon={<FaUtensils size={11} />}
       />

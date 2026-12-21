@@ -4,6 +4,8 @@ import {
   AuditStatusResponse,
   ExportFormat,
   MfaPolicyResponse,
+  MfaRequirements,
+  PersonTwoStep,
   Outlet,
   PaginatedResponse,
   PairingCode,
@@ -56,6 +58,8 @@ export const orgApi = {
     name: string;
     key?: string;
     description?: string;
+    /** Start with everything this role can do (the new role is your own copy). */
+    copy_from_role_id?: string;
     permissions?: Array<string | { key: string; limit?: number | null }>;
   }) {
     return apiRequest<Role>("/roles", { method: "POST", body: payload });
@@ -69,6 +73,14 @@ export const orgApi = {
     }
   ) {
     return apiRequest<Role>(`/roles/${id}`, { method: "PATCH", body: payload });
+  },
+  /** "Edit" on a built-in role: this business gets its own version and its people move onto it. */
+  customizeRole(id: string) {
+    return apiRequest<Role & { people_moved: number }>(`/roles/${id}/customize`, { method: "POST" });
+  },
+  /** Give up the business's own version and go back to the standard role. */
+  resetRoleToStandard(id: string) {
+    return apiRequest<Role & { people_moved: number }>(`/roles/${id}/reset-to-standard`, { method: "POST" });
   },
   async listPermissions() {
     const res = await apiRequest<PaginatedResponse<Permission> | Permission[]>("/permissions");
@@ -155,11 +167,22 @@ export const orgApi = {
   getMfaPolicy() {
     return apiRequest<MfaPolicyResponse>("/mfa/policy");
   },
-  updateMfaPolicy(payload: Record<string, unknown>) {
-    return apiRequest<Record<string, unknown>>("/mfa/policy", {
+  /** `rule` replaces the owner's earlier choice (a field that is null is "not set"). */
+  updateMfaPolicy(rule: { required_for?: string | null; grace_days?: number | null }) {
+    return apiRequest<MfaPolicyResponse>("/mfa/policy", {
       method: "PUT",
-      body: payload,
+      body: { rule },
     });
+  },
+  getMfaRequirements() {
+    return apiRequest<MfaRequirements>("/mfa/requirements");
+  },
+  /** graceDays 0..30 requires it (0 = at once); null takes the requirement away. */
+  setUserMfaRequirement(userId: string, graceDays: number | null) {
+    return apiRequest<PersonTwoStep>(`/mfa/requirements/users/${userId}`, { method: "PUT", body: { grace_days: graceDays } });
+  },
+  setRoleMfaRequirement(roleId: string, graceDays: number | null) {
+    return apiRequest<MfaRequirements>(`/mfa/requirements/roles/${roleId}`, { method: "PUT", body: { grace_days: graceDays } });
   },
 
   // Audit

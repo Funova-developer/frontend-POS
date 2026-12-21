@@ -1,5 +1,13 @@
 "use client";
 
+import TwoStepRules from "./security/TwoStepRules";
+import { useTabParam } from "../lib/useTabParam";
+
+import Select from "./ui/Select";
+import { describeAudit } from "../lib/auditText";
+import { describeVerify, humanLines } from "../lib/format";
+import StatusChip from "./ui/StatusChip";
+import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
 import {
   FaCheckCircle,
@@ -16,7 +24,6 @@ import {
   AuditHistoryEntry,
   AuditStatusResponse,
   ExportFormat,
-  MfaPolicyResponse,
   UserSession,
 } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
@@ -31,18 +38,19 @@ function asRecord(val: unknown): Record<string, unknown> {
   return val && typeof val === "object" ? (val as Record<string, unknown>) : {};
 }
 
+const SECURITY_TABS = ["audit", "sessions", "policies"] as const;
+
 export default function SecurityAndAuditView({
   initialTab = "audit",
 }: SecurityAndAuditViewProps) {
   const toast = useToast();
-  const [tab, setTab] = useState<"audit" | "sessions" | "policies">(initialTab);
+  const [tab, setTab] = useTabParam(SECURITY_TABS, initialTab);
   const [logs, setLogs] = useState<AuditHistoryEntry[]>([]);
   const [sessions, setSessions] = useState<UserSession[]>([]);
   const [sessionPolicy, setSessionPolicy] = useState<Record<string, unknown> | null>(null);
-  const [mfaPolicy, setMfaPolicy] = useState<MfaPolicyResponse | null>(null);
   const [devicePolicy, setDevicePolicy] = useState<Record<string, unknown> | null>(null);
   const [auditStatus, setAuditStatus] = useState<AuditStatusResponse | null>(null);
-  const [verifyResult, setVerifyResult] = useState<string | null>(null);
+  const [verifyResult, setVerifyResult] = useState<{ ok: boolean; headline: string; problems: string[] } | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Audit filters & proof modal
@@ -59,8 +67,6 @@ export default function SecurityAndAuditView({
   const [pinSessionHours, setPinSessionHours] = useState("12");
 
   // Editable 2FA Rules
-  const [mfaRequiredFor, setMfaRequiredFor] = useState("none");
-  const [mfaGraceDays, setMfaGraceDays] = useState("7");
 
   // Editable Terminal Rules
   const [pinMode, setPinMode] = useState("pin_only");
@@ -74,7 +80,7 @@ export default function SecurityAndAuditView({
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [aRes, sRes, spRes, mpRes, dpRes, stRes] = await Promise.allSettled([
+      const [aRes, sRes, spRes, dpRes, stRes] = await Promise.allSettled([
         orgApi.listAudit({
           limit: 40,
           action: auditAction.trim() || undefined,
@@ -82,7 +88,6 @@ export default function SecurityAndAuditView({
         }),
         orgApi.listTenantSessions(),
         orgApi.getSessionPolicy(),
-        orgApi.getMfaPolicy(),
         orgApi.getDevicePolicy(),
         orgApi.getAuditStatus(),
       ]);
@@ -95,13 +100,6 @@ export default function SecurityAndAuditView({
         if (eff.idle_timeout_minutes != null) setIdleTimeoutMins(String(eff.idle_timeout_minutes));
         if (eff.absolute_hours != null) setAbsoluteHours(String(eff.absolute_hours));
         if (eff.pin_session_hours != null) setPinSessionHours(String(eff.pin_session_hours));
-      }
-      if (mpRes.status === "fulfilled") {
-        setMfaPolicy(mpRes.value);
-        const eff = asRecord(mpRes.value.effective ?? mpRes.value.chosen ?? mpRes.value);
-        if (typeof eff.required_for === "string") setMfaRequiredFor(eff.required_for);
-        else if (typeof mpRes.value.effective === "string") setMfaRequiredFor(mpRes.value.effective);
-        if (eff.grace_days != null) setMfaGraceDays(String(eff.grace_days));
       }
       if (dpRes.status === "fulfilled") {
         setDevicePolicy(dpRes.value);
@@ -129,11 +127,13 @@ export default function SecurityAndAuditView({
   const handleVerifyChain = async () => {
     try {
       const res = await orgApi.verifyAuditChain();
-      setVerifyResult(JSON.stringify(res));
-      toast.success("Audit chain verified");
+      const verdict = describeVerify(res);
+      setVerifyResult(verdict);
+      if (verdict.ok) toast.success("Audit log is intact");
+      else toast.warning(verdict.headline);
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Verification failed.";
-      setVerifyResult(msg);
+      setVerifyResult({ ok: false, headline: msg, problems: [] });
       toast.error(msg);
     }
   };
@@ -197,23 +197,6 @@ export default function SecurityAndAuditView({
     }
   };
 
-  const handleSaveMfaRules = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingRule("mfa");
-    try {
-      await orgApi.updateMfaPolicy({
-        required_for: mfaRequiredFor,
-        grace_days: Number(mfaGraceDays),
-      });
-      toast.success("Two-step rules saved");
-      await loadAll();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Could not update 2FA rules.");
-    } finally {
-      setSavingRule(null);
-    }
-  };
-
   const handleSaveDeviceRules = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingRule("device");
@@ -235,7 +218,6 @@ export default function SecurityAndAuditView({
   };
 
   const sessionOwnerEditable = sessionPolicy?.owner_can_edit !== false;
-  const mfaOwnerEditable = mfaPolicy?.owner_can_edit !== false;
   const deviceOwnerEditable = devicePolicy?.owner_can_edit !== false;
 
   return (
@@ -370,15 +352,15 @@ export default function SecurityAndAuditView({
                   <input
                     type="text"
                     className="form-control"
-                    placeholder="Filter by action (e.g. auth.login)"
+                    placeholder="Filter by action key, e.g. auth.login"
                     value={auditAction}
                     onChange={(e) => setAuditAction(e.target.value)}
                   />
                 </div>
               </div>
               <div className="col-sm-4">
-                <select
-                  className="form-select form-select-sm"
+                <Select size="sm"
+                  
                   value={auditCategory}
                   onChange={(e) => setAuditCategory(e.target.value)}
                 >
@@ -388,7 +370,7 @@ export default function SecurityAndAuditView({
                   <option value="security">Security</option>
                   <option value="sign_in">Sign-in</option>
                   <option value="devices">Devices</option>
-                </select>
+                </Select>
               </div>
               <div className="col-sm-3">
                 <button
@@ -404,15 +386,30 @@ export default function SecurityAndAuditView({
 
             {verifyResult && (
               <div className="pos-surface-muted p-2 px-3 mb-3" style={{ fontSize: "0.78rem" }}>
-                <strong>Chain Verification:</strong> <code>{verifyResult}</code>
+                <strong>Audit check:</strong> {verifyResult.headline}
+                {verifyResult.problems.length > 0 && (
+                  <ul className="mb-0 mt-1 ps-3">
+                    {verifyResult.problems.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
 
             {retentionPreview && (
               <div className="pos-surface-muted p-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2" style={{ fontSize: "0.8rem" }}>
                 <div>
-                  <strong>Retention Preview:</strong>{" "}
-                  <code>{JSON.stringify(retentionPreview)}</code>
+                  <strong>Clean-up preview</strong>
+                  {humanLines(retentionPreview).length > 0 ? (
+                    <ul className="mb-0 mt-1 ps-3">
+                      {humanLines(retentionPreview).map((l) => (
+                        <li key={l}>{l}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div>Nothing to remove right now.</div>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -428,11 +425,11 @@ export default function SecurityAndAuditView({
               <table className="table pos-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
                 <thead>
                   <tr style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
-                    <th>Action</th>
-                    <th>Category</th>
-                    <th>Actor</th>
-                    <th>IP</th>
-                    <th>Timestamp</th>
+                    <th>What happened</th>
+                    <th>Type</th>
+                    <th>Done by</th>
+                    <th>From</th>
+                    <th>When</th>
                   </tr>
                 </thead>
                 <tbody style={{ fontSize: "0.84rem" }}>
@@ -441,21 +438,27 @@ export default function SecurityAndAuditView({
                   ) : logs.length === 0 ? (
                     <tr><td colSpan={5} className="text-center py-4">No audit entries.</td></tr>
                   ) : (
-                    logs.map((l) => (
-                      <tr
-                        key={l.id}
-                        style={{ cursor: "pointer" }}
-                        onClick={() => setSelectedEntry(l)}
-                      >
-                        <td className="fw-semibold">{l.action}</td>
-                        <td><code>{l.category || "—"}</code></td>
-                        <td>{l.actor_name || l.target_name || "—"}</td>
-                        <td><code>{l.ip || l.ip_address || "—"}</code></td>
-                        <td className="tabular-nums" style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
-                          {new Date(l.created_at).toLocaleString()}
-                        </td>
-                      </tr>
-                    ))
+                    logs.map((l) => {
+                      const d = describeAudit(l);
+                      return (
+                        <tr key={l.id} style={{ cursor: "pointer" }} onClick={() => setSelectedEntry(l)}>
+                          <td>
+                            <div className="fw-semibold">{d.sentence}</div>
+                            {d.details.length > 0 && (
+                              <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>{d.details.join(" · ")}</div>
+                            )}
+                          </td>
+                          <td>
+                            <StatusChip tone={d.tone === "neutral" ? "neutral" : d.tone}>{d.label}</StatusChip>
+                          </td>
+                          <td>{l.actor_name || "The system"}</td>
+                          <td>{d.where || "-"}</td>
+                          <td className="tabular-nums" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                            {d.when}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -493,8 +496,10 @@ export default function SecurityAndAuditView({
 
       {tab === "policies" && (
         <div className="row g-4">
+          <div className="col-12"><TwoStepRules /></div>
+
           {/* Session Rules */}
-          <div className="col-12 col-lg-4">
+          <div className="col-12 col-lg-6">
             <form onSubmit={handleSaveSessionRules} className="pos-surface p-4 h-100 d-flex flex-column gap-3">
               <div className="d-flex justify-content-between align-items-center">
                 <h2 className="h6 fw-bold mb-0">Session Rules</h2>
@@ -559,62 +564,8 @@ export default function SecurityAndAuditView({
             </form>
           </div>
 
-          {/* 2FA Rules */}
-          <div className="col-12 col-lg-4">
-            <form onSubmit={handleSaveMfaRules} className="pos-surface p-4 h-100 d-flex flex-column gap-3">
-              <div className="d-flex justify-content-between align-items-center">
-                <h2 className="h6 fw-bold mb-0">Two-Step (2FA) Rules</h2>
-                {!mfaOwnerEditable && (
-                  <span className="badge text-bg-secondary d-inline-flex align-items-center gap-1">
-                    <FaLock size={10} /> Locked by Platform
-                  </span>
-                )}
-              </div>
-              <div>
-                <label className="form-label small fw-semibold">Required For</label>
-                <select
-                  disabled={!mfaOwnerEditable}
-                  value={mfaRequiredFor}
-                  onChange={(e) => setMfaRequiredFor(e.target.value)}
-                  className="pos-input w-100 px-3 py-2"
-                >
-                  {(mfaPolicy?.levels || ["none", "owners", "managers", "back_office", "all"]).map((lvl) => (
-                    <option key={lvl} value={lvl}>
-                      {lvl}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="form-label small fw-semibold">Grace Period (days)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={90}
-                  disabled={!mfaOwnerEditable}
-                  value={mfaGraceDays}
-                  onChange={(e) => setMfaGraceDays(e.target.value)}
-                  className="pos-input w-100 px-3 py-2"
-                />
-              </div>
-              {mfaPolicy?.coverage && mfaPolicy.coverage.length > 0 && (
-                <div className="small text-secondary">
-                  Coverage: {mfaPolicy.coverage.filter((c) => c.mfa_enabled).length} /{" "}
-                  {mfaPolicy.coverage.filter((c) => c.covered).length} covered staff enrolled.
-                </div>
-              )}
-              <button
-                type="submit"
-                disabled={!mfaOwnerEditable || savingRule === "mfa"}
-                className="pos-btn-primary py-2 mt-auto"
-              >
-                {savingRule === "mfa" ? "Saving..." : "Save 2FA Rules"}
-              </button>
-            </form>
-          </div>
-
           {/* Terminal Rules */}
-          <div className="col-12 col-lg-4">
+          <div className="col-12 col-lg-6">
             <form onSubmit={handleSaveDeviceRules} className="pos-surface p-4 h-100 d-flex flex-column gap-3">
               <div className="d-flex justify-content-between align-items-center">
                 <h2 className="h6 fw-bold mb-0">Terminal Rules</h2>
@@ -626,15 +577,15 @@ export default function SecurityAndAuditView({
               </div>
               <div>
                 <label className="form-label small fw-semibold">PIN Sign-In Mode</label>
-                <select
+                <Select
                   disabled={!deviceOwnerEditable}
                   value={pinMode}
                   onChange={(e) => setPinMode(e.target.value)}
-                  className="pos-input w-100 px-3 py-2"
+                  className="w-100"
                 >
                   <option value="pin_only">PIN Only (shared counter)</option>
                   <option value="name_pin">Name + PIN</option>
-                </select>
+                </Select>
               </div>
               <div className="row g-2">
                 <div className="col-6">
@@ -699,32 +650,46 @@ export default function SecurityAndAuditView({
       )}
 
       {/* Entry Proof Modal */}
-      {selectedEntry && (
-        <div
-          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-          style={{ backgroundColor: "rgba(15, 23, 42, 0.6)", zIndex: 1080 }}
-          onClick={() => setSelectedEntry(null)}
-        >
-          <div
-            className="pos-card p-4 w-100"
-            style={{ maxWidth: 620, borderRadius: 18, maxHeight: "85vh", overflowY: "auto" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="d-flex justify-content-between align-items-center mb-3">
-              <h3 className="h6 fw-bold mb-0">Audit Entry Proof · {selectedEntry.action}</h3>
-              <button
-                type="button"
-                className="btn-close"
-                aria-label="Close"
-                onClick={() => setSelectedEntry(null)}
-              />
+      <Modal
+        open={Boolean(selectedEntry)}
+        onClose={() => setSelectedEntry(null)}
+        title="Activity details"
+        description={selectedEntry ? describeAudit(selectedEntry).sentence : undefined}
+        size="lg"
+      >
+        {selectedEntry && (
+          <div className="d-flex flex-column gap-3">
+            <div className="row g-3">
+              <div className="col-sm-6">
+                <div className="fv-hint">When</div>
+                <div className="fw-semibold">{describeAudit(selectedEntry).when}</div>
+              </div>
+              <div className="col-sm-6">
+                <div className="fv-hint">Done by</div>
+                <div className="fw-semibold">{selectedEntry.actor_name || "The system"}</div>
+              </div>
+              <div className="col-sm-6">
+                <div className="fv-hint">Type</div>
+                <div className="fw-semibold">{describeAudit(selectedEntry).label}</div>
+              </div>
+              <div className="col-sm-6">
+                <div className="fv-hint">From</div>
+                <div className="fw-semibold">{describeAudit(selectedEntry).where || "-"}</div>
+              </div>
             </div>
-            <pre className="pos-surface-muted p-3 mb-0 small" style={{ whiteSpace: "pre-wrap" }}>
-              {JSON.stringify(selectedEntry, null, 2)}
-            </pre>
+            {describeAudit(selectedEntry).details.length > 0 && (
+              <div className="pos-surface-muted p-3">
+                <div className="fv-hint mb-1">Details</div>
+                <ul className="mb-0 ps-3" style={{ fontSize: "0.9rem", lineHeight: 1.7 }}>
+                  {describeAudit(selectedEntry).details.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
       <ConfirmDialog
         open={purgeConfirmOpen}

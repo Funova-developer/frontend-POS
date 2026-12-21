@@ -1,36 +1,46 @@
 "use client";
 
+import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
 import {
   FaDownload,
-  FaHistory,
   FaKey,
   FaLockOpen,
   FaPlus,
-  FaShieldAlt,
+  FaSearch,
   FaTrash,
   FaUserCheck,
   FaUserSlash,
   FaUsers,
 } from "react-icons/fa";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import PageHeader from "./PageHeader";
-import PasswordInput from "./PasswordInput";
 import SecretDialog from "./ui/SecretDialog";
+import ConfirmDialog from "./ui/ConfirmDialog";
+import Button from "./ui/Button";
+import Select from "./ui/Select";
+import StatusChip from "./ui/StatusChip";
+import { roleDescription } from "../lib/roleText";
+import ScopePicker from "./ScopePicker";
+import FormField from "./ui/FormField";
+import PasswordField from "./ui/PasswordField";
+import Avatar from "./ui/Avatar";
+import BulkActionBar, { BulkKind, BulkOutcome } from "./BulkActionBar";
+import MenuButton, { MenuItem } from "./ui/MenuButton";
+import { timeAgo } from "../lib/format";
+import { rolesForSignIn, rolesYouCanGive, scopeChoices } from "../lib/assignable";
+import { useAction } from "../lib/useAction";
 import { orgApi } from "../lib/api/orgApi";
 import {
-  AuditHistoryEntry,
   ExportFormat,
   formatUserRoles,
   IdentityUser,
-  OffboardingPreview,
   Outlet,
-  PendingEmailChange,
+  Property,
   Role,
-  RoleAssignment,
   ScopeType,
-  UserSession,
   UserStatus,
 } from "../lib/api/types";
 import { usersApi } from "../lib/api/usersApi";
@@ -45,19 +55,65 @@ import {
   ValidationErrors,
 } from "../lib/validation";
 
+const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "neutral"> = {
+  active: "success",
+  disabled: "warning",
+  locked: "danger",
+  archived: "neutral",
+};
+/** The date N days ago (YYYY-MM-DD), for the "Added" filter. */
+const sinceDate = (days: string) => (days ? new Date(Date.now() - Number(days) * 86_400_000).toISOString().slice(0, 10) : undefined);
+
+const STATUS_LABEL: Record<string, string> = { active: "Active", disabled: "Disabled", locked: "Locked", archived: "Archived" };
+
 export default function UsersView({ searchQuery }: { searchQuery: string }) {
-  const { isAuthenticated, hasPerm } = useAuth();
+  const { isAuthenticated, hasPerm, user: me } = useAuth();
+  const router = useRouter();
+  /** Your own row: you can look, but account changes are made in My profile. */
+  const isSelf = (id?: string | null) => Boolean(me?.id && id && id === me.id);
+  /** The server says this person has the same or more access than you: look, but never change. */
+  const outranks = (u?: IdentityUser | null) => Boolean(u && !isSelf(u.id) && u.can_manage === false);
   const toast = useToast();
+  const pathname = usePathname();
+  const urlParams = useSearchParams();
   const [users, setUsers] = useState<IdentityUser[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
+  const [properties, setProperties] = useState<Property[]>([]);
+  const [localQuery, setLocalQuery] = useState(() => urlParams.get("q") ?? "");
+  const [debouncedQuery, setDebouncedQuery] = useState(() => (urlParams.get("q") ?? "").trim());
+  const [signInKind, setSignInKind] = useState<"pin" | "email">("pin");
+  const [newScopeType, setNewScopeType] = useState<ScopeType>("tenant");
+  const [newScopeId, setNewScopeId] = useState("");
   const [loading, setLoading] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<UserStatus | "all">("all");
-  const [roleFilter, setRoleFilter] = useState("");
-  const [outletFilter, setOutletFilter] = useState("");
-  const [sortBy, setSortBy] = useState<"name" | "created_at" | "last_login_at" | "status" | "email">("created_at");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
-  const [page, setPage] = useState(1);
+  // Filters live in the address bar, so a filtered list can be bookmarked, shared or reloaded.
+  const pick = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
+    const v = urlParams.get(key) ?? "";
+    return (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
+  };
+  const [statusFilter, setStatusFilter] = useState<UserStatus | "all">(() => pick("status", ["all", "active", "disabled", "locked", "archived"] as const, "all"));
+  const [roleFilter, setRoleFilter] = useState(() => urlParams.get("role") ?? "");
+  const [outletFilter, setOutletFilter] = useState(() => urlParams.get("outlet") ?? "");
+  const [sortBy, setSortBy] = useState<"name" | "created_at" | "last_login_at" | "status" | "email">(() => pick("sort", ["name", "created_at", "last_login_at", "status", "email"] as const, "created_at"));
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">(() => pick("order", ["asc", "desc"] as const, "desc"));
+  const [addedFilter, setAddedFilter] = useState<"" | "7" | "30" | "90">(() => pick("added", ["", "7", "30", "90"] as const, ""));
+  const [mfaFilter, setMfaFilter] = useState<"" | "on" | "off">(() => pick("twostep", ["", "on", "off"] as const, ""));
+  const [neverFilter, setNeverFilter] = useState(() => urlParams.get("never") === "1");
+  const [pageSize, setPageSize] = useState<10 | 25 | 50>(() => (Number(urlParams.get("size")) === 10 ? 10 : Number(urlParams.get("size")) === 50 ? 50 : 25));
+  const [page, setPage] = useState(() => Math.max(1, Number(urlParams.get("page")) || 1));
+  const [showMore, setShowMore] = useState(() => Boolean(urlParams.get("added") || urlParams.get("twostep") || urlParams.get("never")));
+  const moreCount = [addedFilter, mfaFilter, neverFilter ? "1" : ""].filter(Boolean).length;
+  const filterCount = moreCount + [roleFilter, outletFilter, statusFilter !== "all" ? "1" : "", localQuery].filter(Boolean).length;
+  const clearFilters = () => {
+    setStatusFilter("all");
+    setRoleFilter("");
+    setOutletFilter("");
+    setAddedFilter("");
+    setMfaFilter("");
+    setNeverFilter(false);
+    setLocalQuery("");
+    setPage(1);
+  };
   const [totalUsers, setTotalUsers] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -72,31 +128,14 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
   const [newPin, setNewPin] = useState("");
   const [newRoleId, setNewRoleId] = useState("");
   const [createErrors, setCreateErrors] = useState<ValidationErrors>({});
+  const [sameName, setSameName] = useState<IdentityUser[]>([]);
 
-  // Detail modal
-  const [activeUser, setActiveUser] = useState<IdentityUser | null>(null);
-  const [detailTab, setDetailTab] = useState<
-    "overview" | "credentials" | "assignments" | "sessions" | "history"
-  >("overview");
-  const [assignments, setAssignments] = useState<RoleAssignment[]>([]);
-  const [sessions, setSessions] = useState<UserSession[]>([]);
-  const [history, setHistory] = useState<AuditHistoryEntry[]>([]);
-  const [offboarding, setOffboarding] = useState<OffboardingPreview | null>(null);
-  const [pendingEmail, setPendingEmail] = useState<PendingEmailChange | null>(null);
-
-  // Sub-forms inside detail modal
   const [adminPassword, setAdminPassword] = useState("");
-  const [editName, setEditName] = useState("");
-  const [editPhone, setEditPhone] = useState("");
-  const [assignRoleId, setAssignRoleId] = useState("");
-  const [assignScopeType, setAssignScopeType] = useState<ScopeType>("outlet");
-  const [assignScopeId, setAssignScopeId] = useState("");
-  const [transferFrom, setTransferFrom] = useState("");
-  const [transferTo, setTransferTo] = useState("");
-  const [targetNewEmail, setTargetNewEmail] = useState("");
-  const [bulkAction, setBulkAction] = useState<
-    "disable" | "enable" | "unlock" | "archive" | "assign_role" | "end_access" | "transfer"
-  >("disable");
+  const [bulkAction, setBulkAction] = useState<BulkKind>("disable");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkOutcome, setBulkOutcome] = useState<BulkOutcome[] | null>(null);
+  /** Everyone seen so far, so the bulk bar knows each ticked person's status even after changing page. */
+  const [knownPeople, setKnownPeople] = useState<Record<string, IdentityUser>>({});
 
   const notify = useCallback(
     (type: "ok" | "err", text: string) => {
@@ -106,23 +145,35 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     [toast]
   );
 
+  const { run } = useAction();
+  const [confirm, setConfirm] = useState<
+    null | { kind: "disable" | "archive" | "restore"; user: IdentityUser }
+  >(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [secret, setSecret] = useState<{ title: string; subtitle: string; label: string; value: string } | null>(null);
+
   const loadUsers = useCallback(async () => {
     if (!isAuthenticated) return;
     setLoading(true);
     try {
-      const [res, rolesRes, outletsRes] = await Promise.allSettled([
+      const [res, rolesRes, outletsRes, propsRes] = await Promise.allSettled([
         usersApi.listUsers({
           page,
-          limit: 15,
-          search: searchQuery.trim() || undefined,
+          limit: pageSize,
+          search: debouncedQuery || undefined,
           status: statusFilter,
           role_id: roleFilter || undefined,
           outlet_id: outletFilter || undefined,
+          created_from: sinceDate(addedFilter),
+          mfa: mfaFilter ? mfaFilter === "on" : undefined,
+          never_signed_in: neverFilter || undefined,
           sort: sortBy,
           order: sortOrder,
         }),
         orgApi.listRoles(),
         orgApi.listOutlets(),
+        orgApi.listProperties(),
       ]);
       if (res.status === "fulfilled") {
         const val = res.value;
@@ -130,6 +181,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           ? val
           : val.data || val.items || [];
         setUsers(list);
+        setKnownPeople((prev) => ({ ...prev, ...Object.fromEntries(list.map((u: IdentityUser) => [u.id, u])) }));
         if (!Array.isArray(val)) {
           setTotalUsers(val.meta?.total ?? val.total ?? list.length);
           setTotalPages(val.meta?.pages ?? val.total_pages ?? 1);
@@ -142,12 +194,41 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
       }
       if (rolesRes.status === "fulfilled") setRoles(rolesRes.value);
       if (outletsRes.status === "fulfilled") setOutlets(outletsRes.value);
+      if (propsRes.status === "fulfilled") setProperties(propsRes.value);
     } catch (err) {
       notify("err", err instanceof ApiError ? err.message : "Failed to load users.");
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, page, searchQuery, statusFilter, roleFilter, outletFilter, sortBy, sortOrder, notify]);
+  }, [isAuthenticated, page, pageSize, debouncedQuery, statusFilter, roleFilter, outletFilter, addedFilter, mfaFilter, neverFilter, sortBy, sortOrder, notify]);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const next = (localQuery || searchQuery).trim();
+      setDebouncedQuery((prev) => {
+        if (prev !== next) setPage(1);
+        return next;
+      });
+    }, 300);
+    return () => clearTimeout(id);
+  }, [localQuery, searchQuery]);
+
+  useEffect(() => {
+    const sp = new URLSearchParams();
+    if (debouncedQuery) sp.set("q", debouncedQuery);
+    if (statusFilter !== "all") sp.set("status", statusFilter);
+    if (roleFilter) sp.set("role", roleFilter);
+    if (outletFilter) sp.set("outlet", outletFilter);
+    if (addedFilter) sp.set("added", addedFilter);
+    if (mfaFilter) sp.set("twostep", mfaFilter);
+    if (neverFilter) sp.set("never", "1");
+    if (sortBy !== "created_at") sp.set("sort", sortBy);
+    if (sortOrder !== "desc") sp.set("order", sortOrder);
+    if (pageSize !== 25) sp.set("size", String(pageSize));
+    if (page > 1) sp.set("page", String(page));
+    const qs = sp.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [debouncedQuery, statusFilter, roleFilter, outletFilter, addedFilter, mfaFilter, neverFilter, sortBy, sortOrder, pageSize, page, pathname, router]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -156,110 +237,90 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     return () => clearTimeout(id);
   }, [loadUsers]);
 
-  const openUserDetail = async (user: IdentityUser) => {
-    setActiveUser(user);
-    setEditName(user.name);
-    setEditPhone(user.phone || "");
-    setDetailTab("overview");
-    setOffboarding(null);
-    try {
-      const [full, assignRes, sessRes, histRes, emailRes] = await Promise.allSettled([
-        usersApi.getUser(user.id),
-        usersApi.getUserAssignments(user.id),
-        usersApi.getUserSessions(user.id),
-        usersApi.getUserHistory(user.id, { limit: 20 }),
-        usersApi.getUserEmailChange(user.id),
-      ]);
-      if (full.status === "fulfilled") {
-        setActiveUser(full.value);
-        setEditName(full.value.name);
-        setEditPhone(full.value.phone || "");
-      }
-      if (assignRes.status === "fulfilled") {
-        setAssignments(
-          Array.isArray(assignRes.value)
-            ? assignRes.value
-            : assignRes.value.data || assignRes.value.items || []
-        );
-      }
-      if (sessRes.status === "fulfilled") {
-        setSessions(
-          Array.isArray(sessRes.value)
-            ? sessRes.value
-            : sessRes.value.sessions || []
-        );
-      }
-      if (histRes.status === "fulfilled") {
-        setHistory(
-          Array.isArray(histRes.value)
-            ? histRes.value
-            : histRes.value.data || histRes.value.items || []
-        );
-      }
-      if (emailRes.status === "fulfilled") {
-        setPendingEmail(emailRes.value);
-      }
-    } catch {
-      // Partial failures handled
-    }
+  // Warn (not block) when somebody with the same name is already on the team: two "Rahul Singh" cause mix-ups.
+  useEffect(() => {
+    const name = newName.trim();
+    if (!showCreate || name.length < 3) return;
+    let alive = true;
+    const id = setTimeout(() => {
+      usersApi
+        .listUsers({ search: name, limit: 10, status: "all", include_archived: true })
+        .then((res) => {
+          if (!alive) return;
+          const list = Array.isArray(res) ? res : res.data || res.items || [];
+          const norm = (x: string) => x.trim().toLowerCase().replace(/\s+/g, " ");
+          setSameName(list.filter((u) => norm(u.name) === norm(name)).slice(0, 3));
+        })
+        .catch(() => alive && setSameName([]));
+    }, 400);
+    return () => {
+      alive = false;
+      clearTimeout(id);
+    };
+  }, [newName, showCreate]);
+
+  const resetCreate = () => {
+    setSameName([]);
+    setNewName("");
+    setNewEmail("");
+    setNewPhone("");
+    setNewPassword("");
+    setNewPin("");
+    setNewRoleId("");
+    setNewScopeType("tenant");
+    setNewScopeId("");
+    setSignInKind("pin");
+    setCreateErrors({});
   };
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    const hasEmail = Boolean(newEmail.trim());
+    const withEmail = signInKind === "email";
     const errs: ValidationErrors = {
       newName: validateRequired(newName, "Full name", 2),
-      newEmail: validateEmail(newEmail, false),
+      newEmail: withEmail ? validateEmail(newEmail, true) : undefined,
       newPhone: validatePhone(newPhone, false),
-      newPassword: hasEmail
-        ? validatePassword(newPassword, { required: true, minLength: 8 })
-        : newPassword
-        ? "Password is only allowed when an email is provided."
-        : undefined,
-      newPin: validatePin(newPin, false),
+      newPassword: withEmail ? validatePassword(newPassword, { required: true, minLength: 8 }) : undefined,
+      newPin: withEmail ? validatePin(newPin, false) : validatePin(newPin, false),
+      newRole: !newRoleId ? "Choose a role." : undefined,
+      newScope: newScopeType !== "tenant" && !newScopeId ? `Choose a ${newScopeType}.` : undefined,
     };
     setCreateErrors(errs);
-    if (hasErrors(errs)) {
-      notify("err", "Please fix the highlighted user fields.");
-      return;
-    }
-    try {
-      const created = await usersApi.createUser({
-        name: newName.trim(),
-        email: newEmail.trim() || undefined,
-        phone: newPhone.trim() || undefined,
-        password: hasEmail ? newPassword : undefined,
-        pin: newPin.trim() || undefined,
-        must_change_password: hasEmail ? true : undefined,
-        assignment: newRoleId.trim()
-          ? { role_id: newRoleId.trim(), scope_type: "tenant" }
-          : undefined,
-      });
-      if (created.temporary_pin) {
-        setGeneratedPinInfo({ name: created.name, pin: created.temporary_pin });
-      }
-      setShowCreate(false);
-      setNewName("");
-      setNewEmail("");
-      setNewPhone("");
-      setNewPassword("");
-      setNewPin("");
-      setNewRoleId("");
-      setCreateErrors({});
-      notify("ok", "Staff user created.");
-      await loadUsers();
-    } catch (err) {
-      notify("err", err instanceof ApiError ? err.message : "Could not create user.");
-    }
+    if (hasErrors(errs)) return;
+    await run(
+      async () => {
+        const created = await usersApi.createUser({
+          name: newName.trim(),
+          email: withEmail ? newEmail.trim() : undefined,
+          phone: newPhone.trim() || undefined,
+          password: withEmail ? newPassword : undefined,
+          pin: newPin.trim() || undefined,
+          must_change_password: withEmail ? true : undefined,
+          assignment: {
+            role_id: newRoleId,
+            scope_type: newScopeType,
+            scope_id: newScopeType === "tenant" ? null : newScopeId,
+          },
+        });
+        if (created.temporary_pin) setGeneratedPinInfo({ name: created.name, pin: created.temporary_pin });
+        setShowCreate(false);
+        resetCreate();
+        await loadUsers();
+      },
+      { success: "Staff member added." }
+    );
   };
 
   const handleExport = async (format: ExportFormat) => {
     try {
       const res = await usersApi.exportUsers({
-        search: searchQuery.trim() || undefined,
+        search: debouncedQuery || undefined,
         status: statusFilter,
         role_id: roleFilter || undefined,
         outlet_id: outletFilter || undefined,
+        created_from: sinceDate(addedFilter),
+        mfa: mfaFilter ? mfaFilter === "on" : undefined,
+        never_signed_in: neverFilter || undefined,
         sort: sortBy,
         order: sortOrder,
         format,
@@ -277,35 +338,144 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     }
   };
 
-  const handleBulkAction = async (dryRun = false) => {
-    if (selectedIds.length === 0) return;
+  const handleBulkApply = async (ids: string[]): Promise<boolean> => {
+    if (ids.length === 0) return false;
+    setBulkBusy(true);
     try {
       const res = await usersApi.bulkUsers({
         action: bulkAction,
-        user_ids: selectedIds,
-        dry_run: dryRun,
-        password: bulkAction === "archive" && !dryRun ? adminPassword || undefined : undefined,
+        user_ids: ids,
+        password: bulkAction === "archive" ? adminPassword || undefined : undefined,
       });
-      if (dryRun) {
-        toast.success(
-          "Dry-run preview complete",
-          `${res.processed ?? selectedIds.length} user(s) would be affected by "${bulkAction}".`
-        );
-        return;
-      }
+      setBulkOutcome((res.results ?? []) as BulkOutcome[]);
       setSelectedIds([]);
-      notify("ok", `Bulk action "${bulkAction}" executed (${res.processed ?? selectedIds.length} processed).`);
+      setAdminPassword("");
       await loadUsers();
+      return true;
     } catch (err) {
       notify("err", err instanceof ApiError ? err.message : "Bulk action failed.");
+      return false;
+    } finally {
+      setBulkBusy(false);
     }
   };
 
   const toggleSelect = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
+
+  const rowItems = (u: IdentityUser): MenuItem[] => {
+    const items: MenuItem[] = [{ label: "Open profile", icon: <FaUsers size={12} />, onSelect: () => router.push(`/staff/${u.id}`) }];
+    if (isSelf(u.id))
+      return [...items, { label: "Edit in My profile", icon: <FaKey size={12} />, onSelect: () => router.push("/profile") }];
+    if (outranks(u)) return items;
+    if (u.status === "disabled")
+      items.push({
+        label: "Enable",
+        icon: <FaUserCheck size={12} />,
+        tone: "success",
+        onSelect: () => void run(() => usersApi.enableUser(u.id), { success: `${u.name} enabled.`, onSuccess: loadUsers }),
+      });
+    if (u.status === "active")
+      items.push({ label: "Disable", icon: <FaUserSlash size={12} />, tone: "warning", onSelect: () => setConfirm({ kind: "disable", user: u }) });
+    if (u.status === "locked")
+      items.push({
+        label: "Unlock",
+        icon: <FaLockOpen size={12} />,
+        tone: "warning",
+        onSelect: () => void run(() => usersApi.unlockUser(u.id), { success: `${u.name} unlocked.`, onSuccess: loadUsers }),
+      });
+    if (u.status !== "archived")
+      items.push({
+        label: "Reset counter PIN",
+        icon: <FaKey size={12} />,
+        onSelect: () =>
+          void run(async () => {
+            const res = await usersApi.resetUserPin(u.id);
+            if (res.pin)
+              setSecret({
+                title: `New counter PIN for ${u.name}`,
+                subtitle: "Share this one-time PIN privately. They set their own PIN at first sign-in.",
+                label: "One-time counter PIN",
+                value: res.pin,
+              });
+          }, {}),
+      });
+    if (u.status === "archived")
+      items.push({ label: "Restore", icon: <FaUserCheck size={12} />, tone: "success", separated: true, onSelect: () => setConfirm({ kind: "restore", user: u }) });
+    else items.push({ label: "Archive", icon: <FaTrash size={12} />, tone: "danger", separated: true, onSelect: () => setConfirm({ kind: "archive", user: u }) });
+    return items;
+  };
+
+  const confirmCopy = {
+    disable: {
+      title: "Disable this person?",
+      description: "They are signed out now and cannot sign in until you enable them again. Their records are kept.",
+      label: "Disable",
+      danger: false,
+      reason: true,
+      password: false,
+    },
+    archive: {
+      title: "Archive this staff member?",
+      description: "They are removed from the active team and can no longer sign in. You can restore them later.",
+      label: "Archive",
+      danger: true,
+      reason: false,
+      password: true,
+    },
+    restore: {
+      title: "Restore this staff member?",
+      description: "They will be able to sign in again. A new counter PIN is created for them.",
+      label: "Restore",
+      danger: false,
+      reason: false,
+      password: true,
+    },
+  } as const;
+
+  const handleConfirm = async (data: { password?: string; reason?: string }) => {
+    if (!confirm) return;
+    const target = confirm.user;
+    setConfirmBusy(true);
+    setConfirmError(null);
+    try {
+      switch (confirm.kind) {
+        case "disable":
+          await usersApi.disableUser(target.id, data.reason);
+          notify("ok", "Staff member disabled.");
+          break;
+        case "archive":
+          await usersApi.archiveUser(target.id, { password: data.password || "" });
+          notify("ok", "Staff member archived.");
+          break;
+        case "restore": {
+          const res = await usersApi.restoreUser(target.id, { password: data.password || "", give_pin: true });
+          const pin = (res as { temporary_pin?: string } | undefined)?.temporary_pin;
+          if (pin) {
+            setSecret({
+              title: `Counter PIN for ${target.name}`,
+              subtitle: "Share this one-time PIN privately.",
+              label: "One-time counter PIN",
+              value: pin,
+            });
+          }
+          notify("ok", "Staff member restored.");
+          break;
+        }
+      }
+      setConfirm(null);
+      await loadUsers();
+    } catch (err) {
+      setConfirmError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
+
+  const giveableRoles = rolesForSignIn(rolesYouCanGive(roles), signInKind);
+  const newRole = roles.find((r) => r.id === newRoleId);
+  const newChoices = scopeChoices(newRole, properties, outlets);
 
   if (!isAuthenticated) {
     return (
@@ -313,7 +483,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
         <FaUsers size={32} style={{ color: "var(--accent)" }} className="mb-3" />
         <h2 className="h5 fw-bold mb-2">Staff &amp; User Directory</h2>
         <p className="mb-0" style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}>
-          Sign in to your FoodPilot backend at <code>http://localhost:4000</code> to manage tenant users, roles, sessions, and audit logs.
+          Sign in to manage staff, roles, sessions and audit logs.
         </p>
       </div>
     );
@@ -321,182 +491,223 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
 
   return (
     <div className="d-flex flex-column gap-3">
-      <PageHeader
-        badge="Team Directory"
-        title="Staff & User Management"
-        subtitle="Create staff accounts, assign outlet roles, manage PINs, and inspect user audit history."
-        icon={<FaUsers size={11} />}
-      />
-
       <SecretDialog
         open={Boolean(generatedPinInfo)}
-        title={`Till PIN for ${generatedPinInfo?.name || "Staff"}`}
-        subtitle="Share this one-time PIN with the staff member. They will be asked to set their own PIN on first sign-in."
-        secretLabel="One-Time Till PIN"
+        title={`Counter PIN for ${generatedPinInfo?.name || "Staff"}`}
+        subtitle="Share this one-time PIN privately. They set their own PIN at first sign-in."
+        secretLabel="One-time counter PIN"
         secretValue={generatedPinInfo?.pin || ""}
         onClose={() => setGeneratedPinInfo(null)}
       />
 
-      {/* Top Toolbar */}
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div className="df-seg-group overflow-auto">
-          {(["all", "active", "disabled", "locked", "archived"] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => {
-                setStatusFilter(s);
+      <SecretDialog
+        open={Boolean(secret)}
+        title={secret?.title || ""}
+        subtitle={secret?.subtitle}
+        secretLabel={secret?.label || "Secret"}
+        secretValue={secret?.value || ""}
+        onClose={() => setSecret(null)}
+      />
+
+      {confirm && (
+        <ConfirmDialog
+          open
+          title={confirmCopy[confirm.kind].title}
+          description={`${confirmCopy[confirm.kind].description} (${confirm.user.name})`}
+          confirmLabel={confirmCopy[confirm.kind].label}
+          danger={confirmCopy[confirm.kind].danger}
+          requireReason={confirmCopy[confirm.kind].reason}
+          reasonLabel="Why are you disabling this account?"
+          reasonSuggestions={["Left the job", "On leave", "Security concern", "Role changed"]}
+          requirePassword={confirmCopy[confirm.kind].password}
+          passwordLabel="Your password"
+          error={confirmError}
+          submitting={confirmBusy}
+          onCancel={() => {
+            setConfirm(null);
+            setConfirmError(null);
+          }}
+          onConfirm={handleConfirm}
+        />
+      )}
+
+      {/* Toolbar */}
+      <div className="pos-surface p-3 d-flex flex-column gap-3">
+        <div className="fv-toolbar">
+          <div className="position-relative" style={{ flex: "1 1 260px", maxWidth: 360 }}>
+            <FaSearch
+              size={13}
+              style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--text-secondary)" }}
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={localQuery}
+              onChange={(e) => setLocalQuery(e.target.value)}
+              placeholder="Search by name, email or phone"
+              aria-label="Search staff"
+              className="fv-input"
+              style={{ paddingLeft: 38 }}
+            />
+          </div>
+          <div style={{ width: 170 }}>
+            <Select
+              value={roleFilter}
+              onValueChange={(v) => {
+                setRoleFilter(v);
                 setPage(1);
               }}
-              className={`df-seg-btn text-capitalize ${statusFilter === s ? "active" : ""}`}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-
-        <div className="d-flex flex-wrap align-items-center gap-2">
-          <select
-            value={roleFilter}
-            onChange={(e) => {
-              setRoleFilter(e.target.value);
-              setPage(1);
-            }}
-            className="pos-input px-2 py-1"
-            style={{ fontSize: "0.8rem", height: 36 }}
-            aria-label="Filter by role"
-          >
-            <option value="">All Roles</option>
-            {roles.map((r) => (
-              <option key={r.id} value={r.id}>{r.name}</option>
-            ))}
-          </select>
-
-          <select
-            value={outletFilter}
-            onChange={(e) => {
-              setOutletFilter(e.target.value);
-              setPage(1);
-            }}
-            className="pos-input px-2 py-1"
-            style={{ fontSize: "0.8rem", height: 36 }}
-            aria-label="Filter by outlet"
-          >
-            <option value="">All Outlets</option>
-            {outlets.map((o) => (
-              <option key={o.id} value={o.id}>{o.name}</option>
-            ))}
-          </select>
-
-          <select
-            value={`${sortBy}:${sortOrder}`}
-            onChange={(e) => {
-              const [s, o] = e.target.value.split(":") as [typeof sortBy, typeof sortOrder];
-              setSortBy(s);
-              setSortOrder(o);
-            }}
-            className="pos-input px-2 py-1"
-            style={{ fontSize: "0.8rem", height: 36 }}
-            aria-label="Sort users"
-          >
-            <option value="created_at:desc">Newest First</option>
-            <option value="name:asc">Name (A–Z)</option>
-            <option value="last_login_at:desc">Last Sign-In</option>
-            <option value="status:asc">Status</option>
-          </select>
-
-          {hasPerm("user.export") && (
-            <div className="dropdown">
-              <button
-                type="button"
-                className="pos-btn-icon px-3 py-2 dropdown-toggle d-flex align-items-center gap-2"
-                data-bs-toggle="dropdown"
-                style={{ fontSize: "0.82rem" }}
-              >
-                <FaDownload size={12} />
-                <span>Export</span>
-              </button>
-              <ul className="dropdown-menu dropdown-menu-end">
-                {(["csv", "json", "ndjson", "xlsx", "pdf"] as ExportFormat[]).map((fmt) => (
-                  <li key={fmt}>
-                    <button
-                      type="button"
-                      className="dropdown-item text-uppercase"
-                      style={{ fontSize: "0.8rem" }}
-                      onClick={() => handleExport(fmt)}
-                    >
-                      {fmt}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {hasPerm("user.manage") && (
-            <button
-              type="button"
-              onClick={() => setShowCreate(true)}
-              className="pos-btn-primary px-3 py-2 d-flex align-items-center gap-2"
-              style={{ fontSize: "0.82rem" }}
-            >
-              <FaPlus size={12} />
-              <span>New User</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Bulk Action Bar */}
-      {selectedIds.length > 0 && (
-        <div className="pos-surface p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-          <span className="fw-semibold tabular-nums" style={{ fontSize: "0.84rem" }}>
-            {selectedIds.length} user(s) selected
-          </span>
-          <div className="d-flex align-items-center gap-2">
-            <select
-              value={bulkAction}
-              onChange={(e) => setBulkAction(e.target.value as typeof bulkAction)}
-              className="pos-input px-2 py-1"
-              style={{ fontSize: "0.82rem" }}
-            >
-              <option value="disable">Disable</option>
-              <option value="enable">Enable</option>
-              <option value="unlock">Unlock</option>
-              <option value="archive">Archive</option>
-              <option value="assign_role">Assign Role</option>
-              <option value="end_access">End Access</option>
-              <option value="transfer">Transfer</option>
-            </select>
-            {bulkAction === "archive" && (
-              <div style={{ width: 180 }}>
-                <PasswordInput
-                  placeholder="Password *"
-                  value={adminPassword}
-                  onChange={(e) => setAdminPassword(e.target.value)}
-                  className="py-1"
-                  style={{ fontSize: "0.8rem" }}
-                />
+              aria-label="Filter by role"
+              options={[{ value: "", label: "All roles" }, ...roles.map((r) => ({ value: r.id, label: r.name, description: roleDescription(r) }))]}
+            />
+          </div>
+          <div style={{ width: 170 }}>
+            <Select
+              value={outletFilter}
+              onValueChange={(v) => {
+                setOutletFilter(v);
+                setPage(1);
+              }}
+              aria-label="Filter by outlet"
+              options={[{ value: "", label: "All outlets" }, ...outlets.map((o) => ({ value: o.id, label: o.name }))]}
+            />
+          </div>
+          <div style={{ width: 170 }}>
+            <Select
+              value={`${sortBy}:${sortOrder}`}
+              onValueChange={(v) => {
+                const [sb, so] = v.split(":") as [typeof sortBy, typeof sortOrder];
+                setSortBy(sb);
+                setSortOrder(so);
+              }}
+              aria-label="Sort staff"
+              options={[
+                { value: "created_at:desc", label: "Newest first" },
+                { value: "name:asc", label: "Name A to Z" },
+                { value: "last_login_at:desc", label: "Last sign-in" },
+                { value: "status:asc", label: "Status" },
+              ]}
+            />
+          </div>
+          <div className="fv-toolbar-end">
+            {hasPerm("user.export") && (
+              <div className="dropdown">
+                <Button variant="secondary" data-bs-toggle="dropdown" leftIcon={<FaDownload size={12} />}>
+                  Export
+                </Button>
+                <ul className="dropdown-menu dropdown-menu-end">
+                  {(["csv", "json", "ndjson", "xlsx", "pdf"] as ExportFormat[]).map((fmt) => (
+                    <li key={fmt}>
+                      <button type="button" className="dropdown-item text-uppercase" style={{ fontSize: "0.8rem" }} onClick={() => handleExport(fmt)}>
+                        {fmt}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
-            <button
-              type="button"
-              onClick={() => void handleBulkAction(true)}
-              className="pos-btn-icon px-3 py-1"
-              style={{ fontSize: "0.8rem" }}
-            >
-              Preview
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleBulkAction(false)}
-              className="pos-btn-primary px-3 py-1"
-              style={{ fontSize: "0.8rem" }}
-            >
-              Run Bulk Action
-            </button>
+            {hasPerm("user.manage") && (
+              <Button leftIcon={<FaPlus size={12} />} onClick={() => setShowCreate(true)}>
+                Add staff
+              </Button>
+            )}
           </div>
         </div>
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          <div className="df-seg-group overflow-auto align-self-start">
+            {(["all", "active", "disabled", "locked", "archived"] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(st);
+                  setPage(1);
+                }}
+                className={`df-seg-btn text-capitalize ${statusFilter === st ? "active" : ""}`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+          <Button variant={showMore || moreCount ? "soft" : "secondary"} size="sm" aria-expanded={showMore} onClick={() => setShowMore((v) => !v)}>
+            More filters{moreCount ? ` (${moreCount})` : ""}
+          </Button>
+          {filterCount > 0 && (
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          )}
+        </div>
+        {showMore && (
+          <div className="row g-3">
+            <div className="col-sm-4">
+              <FormField label="Added">
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={addedFilter}
+                    onValueChange={(v) => { setAddedFilter(v as typeof addedFilter); setPage(1); }}
+                    options={[
+                      { value: "", label: "Any time" },
+                      { value: "7", label: "Last 7 days" },
+                      { value: "30", label: "Last 30 days" },
+                      { value: "90", label: "Last 90 days" },
+                    ]}
+                  />
+                )}
+              </FormField>
+            </div>
+            <div className="col-sm-4">
+              <FormField label="Two-step sign-in">
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={mfaFilter}
+                    onValueChange={(v) => { setMfaFilter(v as typeof mfaFilter); setPage(1); }}
+                    options={[
+                      { value: "", label: "Everyone" },
+                      { value: "on", label: "Two-step is on" },
+                      { value: "off", label: "Two-step is off" },
+                    ]}
+                  />
+                )}
+              </FormField>
+            </div>
+            <div className="col-sm-4">
+              <FormField label="Sign-in history">
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={neverFilter ? "never" : ""}
+                    onValueChange={(v) => { setNeverFilter(v === "never"); setPage(1); }}
+                    options={[
+                      { value: "", label: "Everyone" },
+                      { value: "never", label: "Never signed in" },
+                    ]}
+                  />
+                )}
+              </FormField>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {(selectedIds.length > 0 || bulkOutcome) && (
+        <BulkActionBar
+          people={selectedIds.map((id) => knownPeople[id]).filter((u): u is IdentityUser => Boolean(u))}
+          action={bulkAction}
+          onActionChange={setBulkAction}
+          password={adminPassword}
+          onPasswordChange={setAdminPassword}
+          busy={bulkBusy}
+          outcome={bulkOutcome}
+          onApply={(ids) => handleBulkApply(ids)}
+          onClear={() => {
+            setSelectedIds([]);
+            setAdminPassword("");
+          }}
+          onDismissOutcome={() => setBulkOutcome(null)}
+        />
       )}
 
       {/* Users Table */}
@@ -505,25 +716,35 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           <table className="table pos-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
             <thead>
               <tr style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
-                <th style={{ width: 36 }}></th>
-                <th>Staff Member</th>
-                <th>Contact</th>
+                <th style={{ width: 36 }}>
+                  <input
+                    type="checkbox"
+                    className="form-check-input"
+                    aria-label="Select all on this page"
+                    checked={users.some((u) => !isSelf(u.id) && !outranks(u)) && users.filter((u) => !isSelf(u.id) && !outranks(u)).every((u) => selectedIds.includes(u.id))}
+                    onChange={(e) => setSelectedIds(e.target.checked ? users.filter((u) => !isSelf(u.id) && !outranks(u)).map((u) => u.id) : [])}
+                  />
+                </th>
+                <th>Staff member</th>
+                <th>Role</th>
                 <th>Status</th>
-                <th>2FA / PIN</th>
-                <th className="text-end">Manage</th>
+                <th>Sign-in security</th>
+                <th>Last sign-in</th>
+                <th style={{ width: 56 }}></th>
               </tr>
             </thead>
             <tbody style={{ fontSize: "0.86rem" }}>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-4" style={{ color: "var(--text-secondary)" }}>
-                    Loading staff directory...
+                  <td colSpan={7} className="text-center py-5" style={{ color: "var(--text-secondary)" }}>
+                    Loading staff...
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-4" style={{ color: "var(--text-secondary)" }}>
-                    No users found for this filter.
+                  <td colSpan={7} className="text-center py-5" style={{ color: "var(--text-secondary)" }}>
+                    <div className="fw-semibold mb-1" style={{ color: "var(--text-primary)" }}>No staff found</div>
+                    Try a different filter, or add your first staff member.
                   </td>
                 </tr>
               ) : (
@@ -534,44 +755,65 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                         type="checkbox"
                         checked={selectedIds.includes(u.id)}
                         onChange={() => toggleSelect(u.id)}
+                        disabled={isSelf(u.id) || outranks(u)}
+                        title={isSelf(u.id) ? "This is you. Use My profile for your own account." : outranks(u) ? "This person has the same or more access than you." : undefined}
                         className="form-check-input"
+                        aria-label={`Select ${u.name}`}
                       />
                     </td>
                     <td>
-                      <div className="fw-semibold">{u.name}</div>
-                      <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>
-                        {formatUserRoles(u.roles) || u.id.slice(0, 8)}
+                      <div className="d-flex align-items-center gap-3">
+                        <Avatar name={u.name} />
+                        <div className="min-w-0">
+                          <Link
+                            href={`/staff/${u.id}`}
+                            className="btn btn-link p-0 border-0 text-start fw-semibold text-decoration-none"
+                            style={{ color: "var(--text-primary)" }}
+                            title="Open profile"
+                          >
+                            {u.name}
+                          </Link>
+                          {isSelf(u.id) && (
+                            <span className="ms-2 align-middle">
+                              <StatusChip tone="info" dot={false}>You</StatusChip>
+                            </span>
+                          )}
+                          {outranks(u) && (
+                            <span className="ms-2 align-middle" title="They have the same or more access than you, so you can look but not change.">
+                              <StatusChip tone="neutral" dot={false}>Same or more access</StatusChip>
+                            </span>
+                          )}
+                          <div className="text-truncate" style={{ fontSize: "0.76rem", color: "var(--text-secondary)", maxWidth: 260 }}>
+                            {u.email || u.phone || "Counter PIN only"}
+                          </div>
+                        </div>
                       </div>
                     </td>
-                    <td>
-                      <div>{u.email || "—"}</div>
-                      <div className="tabular-nums" style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
-                        {u.phone || "No phone"}
-                      </div>
-                    </td>
-                    <td>
-                      <span
-                        className="badge rounded-pill text-capitalize"
-                        style={{
-                          background: "var(--accent-soft)",
-                          color: "var(--accent)",
-                        }}
-                      >
-                        {u.status}
+                    <td style={{ maxWidth: 220 }}>
+                      <span className="text-truncate d-inline-block align-middle" style={{ maxWidth: 220 }} title={formatUserRoles(u.roles)}>
+                        {formatUserRoles(u.roles) || "No role"}
                       </span>
                     </td>
-                    <td style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-                      {u.mfa_enabled ? "2FA On" : "No 2FA"} · {u.has_pin ? "PIN Set" : "No PIN"}
+                    <td>
+                      <StatusChip tone={STATUS_TONE[u.status] ?? "neutral"}>{STATUS_LABEL[u.status] ?? u.status}</StatusChip>
+                    </td>
+                    <td>
+                      <div className="d-flex flex-wrap gap-1">
+                        <StatusChip tone={u.mfa_enabled ? "success" : "neutral"}>{u.mfa_enabled ? "Two-step on" : "Two-step off"}</StatusChip>
+                        <StatusChip tone={u.has_pin ? "success" : "neutral"}>{u.has_pin ? "Counter PIN" : "No PIN"}</StatusChip>
+                      </div>
+                    </td>
+                    <td style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                      {u.last_login_at ? timeAgo(u.last_login_at) : "Never"}
                     </td>
                     <td className="text-end">
-                      <button
-                        type="button"
-                        onClick={() => openUserDetail(u)}
-                        className="pos-btn-icon px-3 py-1"
-                        style={{ fontSize: "0.78rem" }}
-                      >
-                        Details
-                      </button>
+                      {isSelf(u.id) ? null : hasPerm("user.manage") && !outranks(u) ? (
+                        <MenuButton label={`Actions for ${u.name}`} items={rowItems(u)} />
+                      ) : (
+                        <Button variant="ghost" size="sm" onClick={() => router.push(`/staff/${u.id}`)}>
+                          View
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -580,636 +822,169 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           </table>
         </div>
 
-        <div className="d-flex justify-content-between align-items-center mt-3">
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
           <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }} className="tabular-nums">
-            Total: {totalUsers} staff
+            {totalUsers === 0 ? "No staff" : `Showing ${(page - 1) * pageSize + 1}-${Math.min(page * pageSize, totalUsers)} of ${totalUsers} staff`}
           </span>
-          <div className="d-flex gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="pos-btn-icon px-3 py-1"
-              style={{ fontSize: "0.8rem" }}
-            >
-              Prev
-            </button>
-            <span className="align-self-center tabular-nums" style={{ fontSize: "0.8rem" }}>
-              Page {page} of {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-              className="pos-btn-icon px-3 py-1"
-              style={{ fontSize: "0.8rem" }}
-            >
-              Next
-            </button>
+          <div className="d-flex flex-wrap align-items-center gap-3">
+            <label className="d-flex align-items-center gap-2 mb-0" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+              Rows per page
+              <span style={{ width: 84 }}>
+                <Select
+                  value={String(pageSize)}
+                  onValueChange={(v) => { setPageSize(Number(v) as 10 | 25 | 50); setPage(1); }}
+                  aria-label="Rows per page"
+                  options={[10, 25, 50].map((n) => ({ value: String(n), label: String(n) }))}
+                />
+              </span>
+            </label>
+            <div className="d-flex gap-2">
+              <button type="button" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="pos-btn-icon px-3 py-1" style={{ fontSize: "0.8rem" }}>
+                Prev
+              </button>
+              <span className="align-self-center tabular-nums" style={{ fontSize: "0.8rem" }}>
+                Page {page} of {totalPages}
+              </span>
+              <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} className="pos-btn-icon px-3 py-1" style={{ fontSize: "0.8rem" }}>
+                Next
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Create User Modal */}
-      {showCreate && (
-        <div
-          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-          style={{ background: "rgba(0,0,0,0.55)", zIndex: 1070 }}
-        >
-          <form onSubmit={handleCreateUser} noValidate className="pos-surface p-4 w-100" style={{ maxWidth: 460 }}>
-            <h3 className="h5 fw-bold mb-3">Create Staff User</h3>
-            <div className="d-flex flex-column gap-3">
-              <div>
-                <input
-                  type="text"
-                  placeholder="Full name *"
-                  value={newName}
-                  onChange={(e) => {
-                    setNewName(e.target.value);
-                    if (createErrors.newName) setCreateErrors((p) => ({ ...p, newName: undefined }));
-                  }}
-                  className={`pos-input w-100 px-3 py-2 ${createErrors.newName ? "is-invalid" : ""}`}
-                />
-                {createErrors.newName && <div className="pos-field-error">{createErrors.newName}</div>}
-              </div>
-              <div>
-                <input
-                  type="email"
-                  placeholder="Email (optional)"
-                  value={newEmail}
-                  onChange={(e) => {
-                    setNewEmail(e.target.value);
-                    if (createErrors.newEmail) setCreateErrors((p) => ({ ...p, newEmail: undefined }));
-                  }}
-                  className={`pos-input w-100 px-3 py-2 ${createErrors.newEmail ? "is-invalid" : ""}`}
-                />
-                {createErrors.newEmail && <div className="pos-field-error">{createErrors.newEmail}</div>}
-              </div>
-              <div>
-                <input
-                  type="tel"
-                  placeholder="Phone (optional)"
-                  value={newPhone}
-                  onChange={(e) => {
-                    setNewPhone(e.target.value);
-                    if (createErrors.newPhone) setCreateErrors((p) => ({ ...p, newPhone: undefined }));
-                  }}
-                  className={`pos-input w-100 px-3 py-2 ${createErrors.newPhone ? "is-invalid" : ""}`}
-                />
-                {createErrors.newPhone && <div className="pos-field-error">{createErrors.newPhone}</div>}
-              </div>
-              <div className="row g-2">
-                <div className="col-6">
-                  <PasswordInput
-                    placeholder="Password (min 8 chars)"
-                    value={newPassword}
-                    onChange={(e) => {
-                      setNewPassword(e.target.value);
-                      if (createErrors.newPassword) setCreateErrors((p) => ({ ...p, newPassword: undefined }));
-                    }}
-                    isInvalid={Boolean(createErrors.newPassword)}
-                  />
-                  {createErrors.newPassword && <div className="pos-field-error">{createErrors.newPassword}</div>}
-                </div>
-                <div className="col-6">
-                  <input
-                    type="text"
-                    placeholder="Till PIN (4-8 digits)"
-                    value={newPin}
-                    onChange={(e) => {
-                      setNewPin(e.target.value);
-                      if (createErrors.newPin) setCreateErrors((p) => ({ ...p, newPin: undefined }));
-                    }}
-                    className={`pos-input w-100 px-3 py-2 tabular-nums ${createErrors.newPin ? "is-invalid" : ""}`}
-                  />
-                  {createErrors.newPin && <div className="pos-field-error">{createErrors.newPin}</div>}
-                </div>
-              </div>
-              <select
-                value={newRoleId}
-                onChange={(e) => setNewRoleId(e.target.value)}
-                className="pos-input px-3 py-2"
-              >
-                <option value="">Select Role (optional)</option>
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="d-flex gap-2 mt-4">
-              <button type="button" onClick={() => setShowCreate(false)} className="pos-btn-icon flex-grow-1 py-2">
-                Cancel
+      {/* Add staff */}
+      <Modal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        title="Add staff"
+        description="Create an account for someone who works with you."
+        size="md"
+        dirty={Boolean(newName || newEmail || newPhone || newPassword || newPin || newRoleId)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowCreate(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="add-staff-form">
+              Add staff
+            </Button>
+          </>
+        }
+      >
+        <form id="add-staff-form" onSubmit={handleCreateUser} noValidate className="d-flex flex-column gap-4">
+          <section>
+            <div className="fv-section-title">How will they sign in?</div>
+            <div role="radiogroup" aria-label="Sign-in method" className="d-flex flex-column gap-2">
+              <button type="button" role="radio" aria-checked={signInKind === "pin"} className="fv-choice" onClick={() => { setSignInKind("pin"); setNewRoleId(""); setNewScopeId(""); }}>
+                <span>
+                  <span className="fv-choice-title d-block">Counter staff</span>
+                  <span className="fv-choice-text">Cashiers and captains. They sign in at the counter or on the captain app with a PIN. No email needed.</span>
+                </span>
               </button>
-              <button type="submit" className="pos-btn-primary flex-grow-1 py-2">
-                Create User
+              <button type="button" role="radio" aria-checked={signInKind === "email"} className="fv-choice" onClick={() => { setSignInKind("email"); setNewRoleId(""); setNewScopeId(""); }}>
+                <span>
+                  <span className="fv-choice-title d-block">Back-office staff</span>
+                  <span className="fv-choice-text">Managers, accountants and store keepers. They sign in on the website with email and password.</span>
+                </span>
               </button>
             </div>
-          </form>
-        </div>
-      )}
-
-      {/* User Detail Modal */}
-      {activeUser && (
-        <div
-          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-          style={{ background: "rgba(0,0,0,0.55)", zIndex: 1070 }}
-        >
-          <div
-            className="pos-surface p-4 w-100 overflow-auto"
-            style={{ maxWidth: 760, maxHeight: "90vh" }}
-          >
-            <div className="d-flex justify-content-between align-items-start mb-3">
-              <div>
-                <h3 className="h5 fw-bold mb-1">{activeUser.name}</h3>
-                <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-                  {activeUser.email || "No email"} · Status: <strong>{activeUser.status}</strong>
-                </div>
+            {signInKind === "email" && (
+              <div className="fv-hint mt-2">
+                Prefer not to choose their password? Use the Invitations tab instead. They will set their own.
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveUser(null)}
-                className="pos-btn-icon px-3 py-1"
-                style={{ fontSize: "0.8rem" }}
-              >
-                Close
-              </button>
+            )}
+          </section>
+
+          <section className="d-flex flex-column gap-3">
+            <div className="fv-section-title">Person</div>
+            <FormField label="Full name" required error={createErrors.newName}>
+              {(p) => <input {...p} className="fv-input" value={newName} autoComplete="off" onChange={(e) => setNewName(e.target.value)} />}
+            </FormField>
+            {sameName.length > 0 && newName.trim().length >= 3 && (
+              <div className="p-2 px-3 rounded-3" role="note" style={{ background: "var(--fv-amber-soft)", fontSize: "0.82rem" }}>
+                <div className="fw-semibold">Someone with this name is already on your team</div>
+                {sameName.map((u) => (
+                  <div key={u.id} style={{ color: "var(--text-secondary)" }}>
+                    <Link href={`/staff/${u.id}`} target="_blank" style={{ color: "inherit" }}>{u.name}</Link>
+                    {" · "}{formatUserRoles(u.roles) || "No role"}{u.email ? ` · ${u.email}` : ""}{u.status === "archived" ? " · archived" : ""}
+                  </div>
+                ))}
+                <div style={{ color: "var(--text-secondary)" }}>You can still add a new person, but check it is not the same one.</div>
+              </div>
+            )}
+            <div className="row g-3">
+              {signInKind === "email" && (
+                <div className="col-sm-6">
+                  <FormField label="Email" required error={createErrors.newEmail}>
+                    {(p) => <input {...p} type="email" className="fv-input" value={newEmail} autoComplete="off" onChange={(e) => setNewEmail(e.target.value)} />}
+                  </FormField>
+                </div>
+              )}
+              <div className={signInKind === "email" ? "col-sm-6" : "col-12"}>
+                <FormField label="Phone" optional error={createErrors.newPhone}>
+                  {(p) => <input {...p} type="tel" className="fv-input" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />}
+                </FormField>
+              </div>
             </div>
+          </section>
 
-            <div className="d-flex flex-wrap gap-2 mb-3 pb-2 border-bottom" style={{ borderColor: "var(--border-color)" }}>
-              {(["overview", "credentials", "assignments", "sessions", "history"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setDetailTab(t)}
-                  className={`pos-pill text-capitalize ${detailTab === t ? "active" : ""}`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-
-            {detailTab === "overview" && (
-              <div className="d-flex flex-column gap-3">
-                <div className="row g-2">
-                  <div className="col-sm-5">
-                    <input
-                      type="text"
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      placeholder="Name"
-                      className="pos-input w-100 px-3 py-2"
-                    />
-                  </div>
-                  <div className="col-sm-4">
-                    <input
-                      type="tel"
-                      value={editPhone}
-                      onChange={(e) => setEditPhone(e.target.value)}
-                      placeholder="Phone"
-                      className="pos-input w-100 px-3 py-2"
-                    />
-                  </div>
-                  <div className="col-sm-3">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await usersApi.updateUser(activeUser.id, {
-                          name: editName,
-                          phone: editPhone || undefined,
-                        });
-                        notify("ok", "User updated.");
-                        await loadUsers();
-                      }}
-                      className="pos-btn-primary w-100 py-2"
-                      style={{ fontSize: "0.82rem" }}
-                    >
-                      Save
-                    </button>
-                  </div>
-                </div>
-
-                <div className="d-flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await usersApi.enableUser(activeUser.id);
-                      notify("ok", "User enabled.");
-                      await loadUsers();
-                    }}
-                    className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
-                    style={{ fontSize: "0.8rem" }}
-                  >
-                    <FaUserCheck size={12} /> Enable
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await usersApi.disableUser(activeUser.id, "Disabled by manager");
-                      notify("ok", "User disabled.");
-                      await loadUsers();
-                    }}
-                    className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
-                    style={{ fontSize: "0.8rem" }}
-                  >
-                    <FaUserSlash size={12} /> Disable
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await usersApi.unlockUser(activeUser.id);
-                      notify("ok", "User unlocked.");
-                    }}
-                    className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
-                    style={{ fontSize: "0.8rem" }}
-                  >
-                    <FaLockOpen size={12} /> Unlock
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const prev = await usersApi.getOffboarding(activeUser.id);
-                      setOffboarding(prev);
-                    }}
-                    className="pos-btn-icon px-3 py-1"
-                    style={{ fontSize: "0.8rem" }}
-                  >
-                    Preview Offboarding
-                  </button>
-                </div>
-
-                {offboarding && (
-                  <pre className="pos-surface-muted p-2 mb-0" style={{ fontSize: "0.75rem" }}>
-                    {JSON.stringify(offboarding, null, 2)}
-                  </pre>
-                )}
-
-                <div className="pos-surface-muted p-3">
-                  <div className="fw-semibold mb-2" style={{ fontSize: "0.82rem" }}>
-                    Archive / Restore (Requires Current Password)
-                  </div>
-                  <div className="d-flex flex-wrap gap-2">
-                    <div className="flex-grow-1">
-                      <PasswordInput
-                        placeholder="Your current password"
-                        value={adminPassword}
-                        onChange={(e) => setAdminPassword(e.target.value)}
-                        className="py-1"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await usersApi.archiveUser(activeUser.id, { password: adminPassword });
-                        notify("ok", "User archived.");
-                        await loadUsers();
-                      }}
-                      className="pos-btn-icon px-3 py-1 text-danger"
-                      style={{ fontSize: "0.8rem" }}
-                    >
-                      Archive
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await usersApi.restoreUser(activeUser.id, {
-                          password: adminPassword,
-                          give_pin: true,
-                        });
-                        notify("ok", "User restored.");
-                        await loadUsers();
-                      }}
-                      className="pos-btn-primary px-3 py-1"
-                      style={{ fontSize: "0.8rem" }}
-                    >
-                      Restore
-                    </button>
-                  </div>
-                </div>
-
-                <div className="pos-surface-muted p-3">
-                  <div className="fw-semibold mb-2" style={{ fontSize: "0.82rem" }}>
-                    Transfer Between Outlets
-                  </div>
-                  <div className="row g-2">
-                    <div className="col-sm-4">
-                      <select
-                        value={transferFrom}
-                        onChange={(e) => setTransferFrom(e.target.value)}
-                        className="pos-input w-100 px-2 py-1"
-                      >
-                        <option value="">From Outlet</option>
-                        {outlets.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="col-sm-4">
-                      <select
-                        value={transferTo}
-                        onChange={(e) => setTransferTo(e.target.value)}
-                        className="pos-input w-100 px-2 py-1"
-                      >
-                        <option value="">To Outlet</option>
-                        {outlets.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="col-sm-4">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await usersApi.transferUser(activeUser.id, {
-                            from_outlet_id: transferFrom,
-                            to_outlet_id: transferTo,
-                          });
-                          notify("ok", "User transferred.");
-                        }}
-                        className="pos-btn-primary w-100 py-1"
-                        style={{ fontSize: "0.8rem" }}
-                      >
-                        Transfer
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+          <section className="d-flex flex-column gap-3">
+            <div className="fv-section-title">Sign-in details</div>
+            {signInKind === "email" && (
+              <PasswordField
+                label="Temporary password"
+                required
+                value={newPassword}
+                onChange={setNewPassword}
+                error={createErrors.newPassword}
+                autoComplete="new-password"
+                hint="They must change it the first time they sign in."
+                context={{ name: newName, email: newEmail }}
+              />
             )}
+            <FormField
+              label="Counter PIN"
+              optional={signInKind === "email"}
+              error={createErrors.newPin}
+              hint={signInKind === "pin" ? "4 to 8 digits. Leave blank and we create a one-time PIN for you to share." : "4 to 8 digits, for signing in at a counter. Leave blank to skip."}
+            >
+              {(p) => <input {...p} inputMode="numeric" className="fv-input tabular-nums" value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\D/g, "").slice(0, 8))} />}
+            </FormField>
+          </section>
 
-            {detailTab === "credentials" && (
-              <div className="d-flex flex-column gap-3">
-                <div className="d-flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const res = await usersApi.setTemporaryPassword(activeUser.id);
-                      notify("ok", `Temp password set${res.temporary_password ? `: ${res.temporary_password}` : "."}`);
-                    }}
-                    className="pos-btn-icon px-3 py-2 d-flex align-items-center gap-2"
-                    style={{ fontSize: "0.8rem" }}
-                  >
-                    <FaKey size={12} /> Set Temporary Password
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await usersApi.sendPasswordResetLink(activeUser.id);
-                      notify("ok", "Password reset link sent.");
-                    }}
-                    className="pos-btn-icon px-3 py-2"
-                    style={{ fontSize: "0.8rem" }}
-                  >
-                    Send Reset Link
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const res = await usersApi.resetUserPin(activeUser.id);
-                      notify("ok", `Till PIN reset${res.pin ? `: ${res.pin}` : "."}`);
-                    }}
-                    className="pos-btn-icon px-3 py-2"
-                    style={{ fontSize: "0.8rem" }}
-                  >
-                    Reset Till PIN
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await usersApi.resetUser2fa(activeUser.id, adminPassword);
-                      notify("ok", "User 2FA reset.");
-                    }}
-                    className="pos-btn-icon px-3 py-2 text-danger d-flex align-items-center gap-2"
-                    style={{ fontSize: "0.8rem" }}
-                  >
-                    <FaShieldAlt size={12} /> Reset 2FA
-                  </button>
-                </div>
-
-                <div className="pos-surface-muted p-3">
-                  <div className="fw-semibold mb-2" style={{ fontSize: "0.82rem" }}>
-                    Email Change (Requires 2FA Password)
-                  </div>
-                  {pendingEmail && (
-                    <div className="d-flex justify-content-between mb-2" style={{ fontSize: "0.8rem" }}>
-                      <span>Pending: {pendingEmail.new_email}</span>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await usersApi.cancelUserEmailChange(activeUser.id);
-                          setPendingEmail(null);
-                        }}
-                        className="btn btn-sm text-danger p-0 border-0"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-                  <div className="row g-2">
-                    <div className="col-sm-5">
-                      <input
-                        type="email"
-                        placeholder="New email"
-                        value={targetNewEmail}
-                        onChange={(e) => setTargetNewEmail(e.target.value)}
-                        className="pos-input w-100 px-2 py-1"
-                      />
-                    </div>
-                    <div className="col-sm-4">
-                      <PasswordInput
-                        placeholder="Your password"
-                        value={adminPassword}
-                        onChange={(e) => setAdminPassword(e.target.value)}
-                        className="py-1"
-                      />
-                    </div>
-                    <div className="col-sm-3">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const res = await usersApi.requestUserEmailChange(activeUser.id, {
-                            new_email: targetNewEmail,
-                            password: adminPassword,
-                          });
-                          setPendingEmail(res);
-                          notify("ok", "Email change requested.");
-                        }}
-                        className="pos-btn-primary w-100 py-1"
-                        style={{ fontSize: "0.8rem" }}
-                      >
-                        Request
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+          <section className="d-flex flex-column gap-3">
+            <div className="fv-section-title">Role and place of work</div>
+            <FormField label="Role" required error={createErrors.newRole}>
+              {(p) => (
+                <Select
+                  {...p}
+                  value={newRoleId}
+                  onValueChange={(v) => { setNewRoleId(v); setNewScopeId(""); }}
+                  placeholder={giveableRoles.length ? "Choose a role" : "No role available to you"}
+                  disabled={giveableRoles.length === 0}
+                  options={giveableRoles.map((r) => ({ value: r.id, label: r.name, description: roleDescription(r) }))}
+                />
+              )}
+            </FormField>
+            {newRoleId && (
+              <ScopePicker
+                label={signInKind === "pin" ? "Where do they work?" : "Where will they work?"}
+                scopeType={newScopeType}
+                scopeId={newScopeId}
+                onChange={(t, id) => {
+                  setNewScopeType(t);
+                  setNewScopeId(id);
+                }}
+                properties={newChoices.properties}
+                outlets={newChoices.outlets}
+                allowedTypes={newChoices.types}
+                error={createErrors.newScope}
+              />
             )}
-
-            {detailTab === "assignments" && (
-              <div className="d-flex flex-column gap-3">
-                <div className="d-flex justify-content-end">
-                  <button
-                    type="button"
-                    onClick={() => usersApi.exportUserAssignments(activeUser.id, { format: "csv" })}
-                    className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
-                    style={{ fontSize: "0.78rem" }}
-                  >
-                    <FaDownload size={11} /> Export CSV
-                  </button>
-                </div>
-                <div className="row g-2">
-                  <div className="col-sm-4">
-                    <select
-                      value={assignRoleId}
-                      onChange={(e) => setAssignRoleId(e.target.value)}
-                      className="pos-input w-100 px-2 py-1"
-                    >
-                      <option value="">Select Role</option>
-                      {roles.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="col-sm-3">
-                    <select
-                      value={assignScopeType}
-                      onChange={(e) => setAssignScopeType(e.target.value as ScopeType)}
-                      className="pos-input w-100 px-2 py-1"
-                    >
-                      <option value="tenant">Tenant</option>
-                      <option value="property">Property</option>
-                      <option value="outlet">Outlet</option>
-                    </select>
-                  </div>
-                  <div className="col-sm-3">
-                    <select
-                      value={assignScopeId}
-                      onChange={(e) => setAssignScopeId(e.target.value)}
-                      className="pos-input w-100 px-2 py-1"
-                      disabled={assignScopeType === "tenant"}
-                    >
-                      <option value="">All / Tenant-wide</option>
-                      {outlets.map((o) => (
-                        <option key={o.id} value={o.id}>
-                          {o.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="col-sm-2">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const created = await usersApi.assignRole(activeUser.id, {
-                          role_id: assignRoleId,
-                          scope_type: assignScopeType,
-                          scope_id: assignScopeId || null,
-                        });
-                        setAssignments((prev) => [created, ...prev]);
-                        notify("ok", "Role assigned.");
-                      }}
-                      className="pos-btn-primary w-100 py-1"
-                      style={{ fontSize: "0.8rem" }}
-                    >
-                      Assign
-                    </button>
-                  </div>
-                </div>
-
-                {assignments.map((a) => (
-                  <div
-                    key={a.id}
-                    className="pos-surface-muted p-2 px-3 d-flex justify-content-between align-items-center"
-                    style={{ fontSize: "0.82rem" }}
-                  >
-                    <div>
-                      <strong>{a.role_name || a.role_key || a.role_id}</strong> · {a.scope_type}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await usersApi.deleteAssignment(activeUser.id, a.id);
-                        setAssignments((prev) => prev.filter((x) => x.id !== a.id));
-                      }}
-                      className="btn btn-sm text-danger border-0"
-                    >
-                      <FaTrash size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {detailTab === "sessions" && (
-              <div className="d-flex flex-column gap-2">
-                <div className="d-flex justify-content-end mb-1">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await usersApi.revokeAllUserSessions(activeUser.id);
-                      setSessions([]);
-                      notify("ok", "All sessions revoked.");
-                    }}
-                    className="pos-btn-icon px-3 py-1 text-danger"
-                    style={{ fontSize: "0.78rem" }}
-                  >
-                    Revoke All Sessions
-                  </button>
-                </div>
-                {sessions.map((s) => (
-                  <div
-                    key={s.id}
-                    className="pos-surface-muted p-2 px-3 d-flex justify-content-between align-items-center"
-                    style={{ fontSize: "0.82rem" }}
-                  >
-                    <div>{s.device_name || s.user_agent || s.id}</div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await usersApi.revokeUserSession(activeUser.id, s.id);
-                        setSessions((prev) => prev.filter((x) => x.id !== s.id));
-                      }}
-                      className="btn btn-sm text-danger border-0"
-                    >
-                      Revoke
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {detailTab === "history" && (
-              <div className="d-flex flex-column gap-2">
-                <div className="d-flex justify-content-end">
-                  <button
-                    type="button"
-                    onClick={() => usersApi.exportUserHistory(activeUser.id, { format: "csv" })}
-                    className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
-                    style={{ fontSize: "0.78rem" }}
-                  >
-                    <FaHistory size={11} /> Export CSV
-                  </button>
-                </div>
-                {history.map((h) => (
-                  <div key={h.id} className="pos-surface-muted p-2 px-3" style={{ fontSize: "0.8rem" }}>
-                    <div className="fw-semibold">{h.action}</div>
-                    <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
-                      {h.category || "audit"} · {h.created_at}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+          </section>
+        </form>
+      </Modal>
     </div>
   );
 }

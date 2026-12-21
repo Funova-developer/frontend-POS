@@ -14,9 +14,9 @@ const dmSans = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "DineFlow · Captain & Operations Console",
+  title: "Funova · Restaurant Console",
   description:
-    "DineFlow restaurant operations & Identity management frontend built with Next.js, Bootstrap 5, and React Icons.",
+    "Funova restaurant operations and staff management console.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
