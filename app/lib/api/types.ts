@@ -37,17 +37,27 @@ export interface UserRoleSummary {
   status?: string;
 }
 
+/** The distinct role names, in the order given (the same role held in two places is listed once). */
+export function distinctRoleNames(roles?: (string | UserRoleSummary)[]): string[] {
+  if (!roles) return [];
+  const names = roles.map((r) => (typeof r === "string" ? r : r.role_name || r.role_key || "")).filter(Boolean);
+  return Array.from(new Set(names));
+}
+
 export function formatUserRoles(roles?: (string | UserRoleSummary)[]): string {
-  if (!roles || roles.length === 0) return "";
-  return roles
-    .map((r) => (typeof r === "string" ? r : r.role_name || r.role_key || ""))
-    .filter(Boolean)
-    .join(", ");
+  return distinctRoleNames(roles).join(", ");
+}
+
+/** For tight places (the header): the first role and how many more, e.g. "General Manager +2". */
+export function shortRoleLabel(roles?: (string | UserRoleSummary)[]): string {
+  const names = distinctRoleNames(roles);
+  if (names.length === 0) return "";
+  return names.length === 1 ? names[0] : `${names[0]} +${names.length - 1}`;
 }
 
 export function getUserRoleLabel(user?: IdentityUser | null): string {
   if (!user) return "";
-  const fromRoles = formatUserRoles(user.roles);
+  const fromRoles = shortRoleLabel(user.roles);
   if (fromRoles) return fromRoles;
   if (user.assignments && user.assignments.length > 0) {
     const names = user.assignments
@@ -58,11 +68,12 @@ export function getUserRoleLabel(user?: IdentityUser | null): string {
   if (user.role_name) return user.role_name;
   if (user.role) return user.role;
   if (user.is_platform_admin || user.realm === "platform") return "Platform Admin";
-  return user.auth_method === "pin" ? "Counter Staff" : "Staff";
+  return user.auth_method === "pin" ? "Counter staff" : "Team member";
 }
 
 export interface IdentityUser {
   id: string;
+  two_step?: PersonTwoStep | null;
   name: string;
   email?: string | null;
   phone?: string | null;
@@ -73,16 +84,21 @@ export interface IdentityUser {
   tenant_id?: string;
   status: UserStatus;
   mfa_enabled?: boolean;
+  /** From the server: false when this person holds more access than you, so every change would be refused. */
+  can_manage?: boolean;
   mfa?: {
     enabled?: boolean;
     required?: boolean;
     setup_required?: boolean;
+    reason?: "platform" | "policy" | "person" | "role" | null;
     setup_deadline?: string | null;
     verified?: boolean;
   };
   must_change_password?: boolean;
   pin_must_change?: boolean;
   has_pin?: boolean;
+  phone_verified?: boolean;
+  email_verified?: boolean;
   locked?: boolean;
   signed_in_now?: boolean;
   last_activity?: string | null;
@@ -162,6 +178,7 @@ export interface AuditHistoryEntry {
   ip?: string | null;
   ip_address?: string;
   metadata?: Record<string, unknown>;
+  data?: Record<string, unknown> | null;
   created_at: string;
 }
 
@@ -292,7 +309,15 @@ export interface Role {
   description?: string | null;
   permissions?: Array<string | RolePermissionEntry>;
   is_system?: boolean;
+  /** true = this business's own changed version of a built-in role (it can be edited). */
+  customized?: boolean;
+  based_on_role_id?: string | null;
   created_at?: string;
+  /** Where YOU may give this role (from the server). Missing on an older server: then nothing is hidden. */
+  assignable?: { tenant: boolean; property_ids: string[]; outlet_ids: string[] };
+  can_assign?: boolean;
+  /** true = back-office role (email sign-in); false = till role (counter PIN is enough). */
+  needs_email?: boolean;
 }
 
 export interface Permission {
@@ -331,6 +356,23 @@ export interface MfaPolicyCoverageItem {
   setup_deadline?: string | null;
 }
 
+/** Why and by when one person must use two-step verification (GET /users/:id -> two_step). */
+export interface PersonTwoStep {
+  enabled: boolean;
+  required: boolean;
+  by_group: boolean;
+  by_person: { grace_days: number } | null;
+  by_roles: { role_id: string; role_name: string; grace_days: number }[];
+  grace_days: number | null;
+  setup_deadline: string | null;
+  overdue: boolean;
+}
+
+export interface MfaRequirements {
+  roles: { role_id: string; key: string; name: string; is_system: boolean; grace_days: number | null; people: number; without_two_step: number }[];
+  people: { user_id: string; name: string; email: string | null; grace_days: number; mfa_enabled: boolean }[];
+}
+
 export interface MfaPolicyRule {
   required_for?: string;
   grace_days?: number;
@@ -340,7 +382,7 @@ export interface MfaPolicyResponse {
   effective?: MfaPolicyRule | string;
   floor?: MfaPolicyRule | string;
   chosen?: MfaPolicyRule | string;
-  levels?: string[];
+  levels?: ({ level: string; meaning: string } | string)[];
   coverage?: MfaPolicyCoverageItem[];
   owner_can_edit?: boolean;
   [key: string]: unknown;
@@ -388,4 +430,16 @@ export interface TenantInfo {
   slug?: string;
   status?: string;
   created_at?: string;
+}
+
+/** One person's access: what their roles give, what is changed for them only, and what they can do right now. */
+export interface PersonAccess {
+  person: { id: string; name: string };
+  roles: { id: string; name: string }[];
+  base: { key: string; limit: number | null; from: string[] }[];
+  exceptions: { key: string; effect: "allow" | "deny"; limit: number | null }[];
+  effective: { key: string; limit: number | null }[];
+  summary: { added: number; removed: number; limits_changed: number };
+  has_exceptions: boolean;
+  can_change: boolean;
 }

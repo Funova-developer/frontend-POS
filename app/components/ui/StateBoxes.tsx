@@ -1,5 +1,6 @@
 "use client";
 
+import Select from "./Select";
 import React from "react";
 import { FaExclamationTriangle, FaInbox, FaSyncAlt } from "react-icons/fa";
 
@@ -104,11 +105,10 @@ export function PagedControls({
       </div>
       <div className="d-flex align-items-center gap-2">
         {onLimitChange && (
-          <select
-            value={limit}
+          <Select size="sm"
+            value={String(limit)}
             onChange={(e) => onLimitChange(Number(e.target.value))}
-            className="pos-input px-2 py-1"
-            style={{ fontSize: "0.78rem" }}
+            style={{ fontSize: "0.78rem", width: 120 }}
             aria-label="Rows per page"
           >
             {[10, 20, 50, 100].map((n) => (
@@ -116,7 +116,7 @@ export function PagedControls({
                 {n} / page
               </option>
             ))}
-          </select>
+          </Select>
         )}
         <button
           type="button"

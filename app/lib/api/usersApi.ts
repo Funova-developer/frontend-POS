@@ -8,6 +8,7 @@ import {
   OffboardingPreview,
   PaginatedResponse,
   PendingEmailChange,
+  PersonAccess,
   RoleAssignment,
   RoleAssignmentInput,
   StaffInvite,
@@ -35,6 +36,19 @@ export const usersApi = {
     });
   },
 
+  /** What this person can do: from their roles, plus anything changed for them only. */
+  getAccess(id: string) {
+    return apiRequest<PersonAccess>(`/users/${id}/permissions`);
+  },
+  /** Send the complete list of what the person should be able to do. */
+  setAccess(id: string, permissions: { key: string; limit: number | null }[]) {
+    return apiRequest<PersonAccess>(`/users/${id}/permissions`, { method: "PUT", body: { permissions } });
+  },
+  /** Drop every change made for this person: they get exactly what their roles give. */
+  resetAccess(id: string) {
+    return apiRequest<PersonAccess>(`/users/${id}/permissions`, { method: "DELETE" });
+  },
+
   getUser(id: string) {
     return apiRequest<IdentityUser>(`/users/${id}`);
   },
@@ -47,7 +61,7 @@ export const usersApi = {
   },
 
   bulkUsers(payload: BulkUsersPayload) {
-    return apiRequest<{ processed?: number; results?: unknown[] }>("/users/bulk", {
+    return apiRequest<{ total?: number; succeeded?: number; failed?: number; results?: unknown[] }>("/users/bulk", {
       method: "POST",
       body: payload,
     });
@@ -215,8 +229,12 @@ export const usersApi = {
     });
   },
 
-  getUserEmailChange(id: string) {
-    return apiRequest<PendingEmailChange | null>(`/users/${id}/email-change`);
+  /** The backend answers { pending: {...} | null }; we hand back just the pending change, or null. */
+  async getUserEmailChange(id: string): Promise<PendingEmailChange | null> {
+    const res = await apiRequest<{ pending?: PendingEmailChange | null } | PendingEmailChange | null>(`/users/${id}/email-change`);
+    if (!res) return null;
+    if ("pending" in res) return res.pending ?? null;
+    return (res as PendingEmailChange).new_email ? (res as PendingEmailChange) : null;
   },
 
   cancelUserEmailChange(id: string) {
@@ -256,7 +274,7 @@ export const usersApi = {
 
   // User Sessions
   getUserSessions(id: string) {
-    return apiRequest<UserSession[] | { sessions: UserSession[] }>(
+    return apiRequest<{ data: UserSession[] } | UserSession[]>(
       `/users/${id}/sessions`
     );
   },

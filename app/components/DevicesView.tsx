@@ -1,5 +1,6 @@
 "use client";
 
+import Select from "./ui/Select";
 import { useCallback, useEffect, useState } from "react";
 import { FaBan, FaDesktop, FaPause, FaPlay, FaPlus, FaTrash } from "react-icons/fa";
 import { useToast } from "../context/ToastContext";
@@ -299,10 +300,10 @@ export default function DevicesView() {
             {formErrors.deviceName && <div className="pos-field-error">{formErrors.deviceName}</div>}
           </div>
           <div className="col-6 col-md-2">
-            <select
+            <Select
               value={deviceKind}
               onChange={(e) => setDeviceKind(e.target.value as DeviceKind)}
-              className="pos-input w-100 px-2 py-2"
+              className="w-100"
               style={{ fontSize: "0.82rem" }}
             >
               {(["pos", "waiter", "kds", "kiosk", "manager", "hub"] as const).map((k) => (
@@ -310,10 +311,10 @@ export default function DevicesView() {
                   {k.toUpperCase()}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div className="col-6 col-md-3">
-            <select
+            <Select
               value={selectedOutletId}
               onChange={(e) => {
                 setSelectedOutletId(e.target.value);
@@ -326,7 +327,7 @@ export default function DevicesView() {
               {outlets.map((o) => (
                 <option key={o.id} value={o.id}>{o.name}</option>
               ))}
-            </select>
+            </Select>
             {formErrors.selectedOutletId && <div className="pos-field-error">{formErrors.selectedOutletId}</div>}
           </div>
           <div className="col-12 col-md-2">
@@ -429,10 +430,10 @@ export default function DevicesView() {
             />
           </div>
           <div className="col-6 col-md-2">
-            <select
+            <Select
               value={approveKind}
               onChange={(e) => setApproveKind(e.target.value as DeviceKind)}
-              className="pos-input w-100 px-2 py-2"
+              className="w-100"
               style={{ fontSize: "0.82rem" }}
             >
               <option value="pos">POS Counter</option>
@@ -441,20 +442,20 @@ export default function DevicesView() {
               <option value="kiosk">Self Kiosk</option>
               <option value="manager">Manager Tablet</option>
               <option value="hub">Print Hub</option>
-            </select>
+            </Select>
           </div>
           <div className="col-6 col-md-2">
-            <select
+            <Select
               value={approveOutletId}
               onChange={(e) => setApproveOutletId(e.target.value)}
-              className="pos-input w-100 px-2 py-2"
+              className="w-100"
               style={{ fontSize: "0.82rem" }}
             >
               <option value="">Outlet *</option>
               {outlets.map((o) => (
                 <option key={o.id} value={o.id}>{o.name}</option>
               ))}
-            </select>
+            </Select>
           </div>
           <div className="col-6 col-md-2">
             <PasswordInput

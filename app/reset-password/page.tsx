@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import React, { Suspense, useEffect, useState } from "react";
-import { FaArrowLeft, FaCheckCircle, FaKey, FaUtensils } from "react-icons/fa";
+import { FaArrowLeft, FaCheckCircle, FaKey } from "react-icons/fa";
+import AuthShell from "../components/AuthShell";
 import PasswordInput from "../components/PasswordInput";
 import { useToast } from "../context/ToastContext";
 import { authApi } from "../lib/api/authApi";
@@ -15,7 +16,7 @@ function ResetPasswordContent() {
   const router = useRouter();
   const toast = useToast();
 
-  const [token, setToken] = useState("");
+  const [token, setToken] = useState(() => searchParams.get("token") ?? "");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -36,7 +37,7 @@ function ResetPasswordContent() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs: Record<string, string> = {};
-    if (!token.trim()) errs.token = "Reset token is missing or invalid.";
+    if (!token.trim()) { setFormError("This link is not complete. Open it from your email again."); return; }
     const pwErr = validatePassword(newPassword);
     if (pwErr) errs.new_password = pwErr;
     if (newPassword !== confirmPassword) errs.confirm_password = "Passwords do not match.";
@@ -69,23 +70,7 @@ function ResetPasswordContent() {
   };
 
   return (
-    <div
-      className="min-vh-100 d-flex align-items-center justify-content-center p-3 p-md-4"
-      style={{ backgroundColor: "var(--bg-body)" }}
-    >
-      <div className="pos-card p-4 p-md-5 w-100" style={{ maxWidth: 460, borderRadius: 20 }}>
-        <div className="d-flex align-items-center gap-2 mb-4">
-          <div
-            className="rounded-3 d-flex align-items-center justify-content-center text-white"
-            style={{ width: 40, height: 40, background: "var(--brand-gradient)" }}
-          >
-            <FaUtensils size={16} />
-          </div>
-          <div className="fw-bold" style={{ fontSize: "1.05rem", color: "var(--text-primary)" }}>
-            DineFlow
-          </div>
-        </div>
-
+    <AuthShell width={420}>
         {done ? (
           <div className="text-center py-3">
             <div
@@ -124,6 +109,13 @@ function ResetPasswordContent() {
               Choose a strong password (8–64 characters). Avoid common words or personal details.
             </p>
 
+            {!token && (
+              <div className="alert alert-warning py-2 px-3 small mb-3" role="alert">
+                This link is not complete. Open the link from your email again, or{" "}
+                <Link href="/login" className="fw-semibold">ask for a new one</Link>.
+              </div>
+            )}
+
             {formError && (
               <div className="alert alert-danger py-2 px-3 small mb-3" role="alert">
                 {formError}
@@ -131,27 +123,6 @@ function ResetPasswordContent() {
             )}
 
             <form onSubmit={handleSubmit} className="d-flex flex-column gap-3" noValidate>
-              {!token && (
-                <div>
-                  <label className="form-label small fw-semibold">
-                    Reset Token <span className="text-danger">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    className={`form-control ${fieldErrors.token ? "is-invalid" : ""}`}
-                    placeholder="Paste reset token"
-                    value={token}
-                    onChange={(e) => {
-                      setToken(e.target.value);
-                      setFieldErrors((p) => ({ ...p, token: "" }));
-                    }}
-                  />
-                  {fieldErrors.token && (
-                    <div className="invalid-feedback d-block small">{fieldErrors.token}</div>
-                  )}
-                </div>
-              )}
-
               <div>
                 <label className="form-label small fw-semibold">
                   New Password <span className="text-danger">*</span>
@@ -213,8 +184,7 @@ function ResetPasswordContent() {
             </div>
           </>
         )}
-      </div>
-    </div>
+    </AuthShell>
   );
 }
 

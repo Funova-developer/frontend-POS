@@ -123,22 +123,6 @@ export default function Header({
               aria-label="Search"
             />
           </div>
-
-          <span
-            className="d-none d-sm-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill fw-semibold"
-            style={{
-              background: "rgba(16, 185, 129, 0.12)",
-              color: "#059669",
-              border: "1px solid rgba(16, 185, 129, 0.28)",
-              fontSize: "0.75rem",
-            }}
-          >
-            <span
-              className="rounded-circle d-inline-block"
-              style={{ width: 7, height: 7, background: "#10b981" }}
-            />
-            Live
-          </span>
         </div>
 
         {/* Right: Light/Dark Toggle + Notification Bell + Profile Dropdown */}
@@ -180,20 +164,10 @@ export default function Header({
               color: "var(--header-text)",
               cursor: "pointer",
             }}
-            title="Audit & Security Alerts"
-            aria-label="Audit and security alerts"
+            title="Security and audit log"
+            aria-label="Open security and audit log"
           >
             <FaBell size={14} />
-            <span
-              className="position-absolute rounded-circle"
-              style={{
-                width: 7,
-                height: 7,
-                top: 8,
-                right: 9,
-                background: "var(--accent)",
-              }}
-            />
           </button>
 
           <div className="position-relative" ref={profileRef}>
@@ -210,7 +184,7 @@ export default function Header({
                   {userName}
                 </div>
                 <div style={{ fontSize: "0.7rem", color: "var(--header-muted)" }}>
-                  {userRole || userEmail || "Staff"}
+                  {userRole || userEmail || "Team member"}
                 </div>
               </div>
               <div
@@ -219,7 +193,7 @@ export default function Header({
                   width: 34,
                   height: 34,
                   fontSize: "0.78rem",
-                  background: "linear-gradient(135deg, #1e1b4b 0%, #6366f1 100%)",
+                  background: "linear-gradient(135deg, #0a3326 0%, #16795a 100%)",
                   color: "#ffffff",
                 }}
               >
@@ -263,7 +237,7 @@ export default function Header({
                   }}
                 >
                   <FaUser size={12} style={{ color: "var(--text-secondary)" }} />
-                  <span>My Profile</span>
+                  <span>My profile</span>
                 </button>
                 <button
                   type="button"
@@ -300,7 +274,7 @@ export default function Header({
                   }}
                 >
                   <FaSignOutAlt size={12} />
-                  <span>Sign Out</span>
+                  <span>Sign out</span>
                 </button>
               </div>
             )}

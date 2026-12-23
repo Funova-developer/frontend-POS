@@ -4,8 +4,76 @@ export type NavPageId =
   | "users"
   | "invites"
   | "organization"
+  | "roles"
   | "devices"
   | "security"
   | "platform-users"
+  | "platform-businesses"
+  | "platform-audit"
+  | "platform-rules"
   | "profile"
   | "settings";
+
+/** The address of every page. Sidebar, header, dashboard shortcuts and redirects all read from here. */
+export const PAGE_PATH: Record<NavPageId, string> = {
+  dashboard: "/dashboard",
+  pos: "/pos",
+  users: "/staff",
+  invites: "/staff/invitations",
+  organization: "/organization",
+  roles: "/roles",
+  devices: "/devices",
+  security: "/security",
+  "platform-users": "/platform/team",
+  "platform-businesses": "/platform/businesses",
+  "platform-audit": "/platform/audit",
+  "platform-rules": "/platform/rules",
+  profile: "/profile",
+  settings: "/settings",
+};
+
+/** Pages a person can choose as their landing page in Settings. */
+export const LANDING_OPTIONS: { id: NavPageId; label: string }[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "pos", label: "Counter POS" },
+  { id: "users", label: "Staff" },
+  { id: "organization", label: "Organization" },
+  { id: "devices", label: "POS Devices" },
+  { id: "security", label: "Security & Audit" },
+];
+
+/** Which sidebar item should light up for the current address. */
+export function pageFromPath(pathname: string): NavPageId | null {
+  const p = pathname.replace(/\/+$/, "") || "/";
+  const hit = (Object.keys(PAGE_PATH) as NavPageId[])
+    .filter((id) => p === PAGE_PATH[id] || p.startsWith(PAGE_PATH[id] + "/"))
+    .sort((a, b) => PAGE_PATH[b].length - PAGE_PATH[a].length)[0];
+  return hit ?? null;
+}
+
+/** The real permission keys each page needs (any one is enough). */
+export const PAGE_PERMS: Partial<Record<NavPageId, string[]>> = {
+  pos: ["order.create", "order.view", "table.operate", "bill.create", "payment.take", "shift.operate", "catalog.view"],
+  users: ["user.view", "user.manage"],
+  invites: ["user.view", "user.manage"],
+  organization: ["org.manage", "role.manage", "user.manage", "user.view"],
+  roles: ["role.manage", "user.manage", "user.view"],
+  devices: ["device.view", "device.manage"],
+  security: [
+    "audit.view",
+    "session.view",
+    "mfa.policy.manage",
+    "session.policy.manage",
+    "device.policy.manage",
+    "audit.policy.manage",
+  ],
+  settings: [
+    "mfa.policy.manage",
+    "session.policy.manage",
+    "device.policy.manage",
+    "audit.policy.manage",
+    "org.manage",
+    "user.manage",
+    "device.manage",
+  ],
+};

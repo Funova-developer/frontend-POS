@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { FaExclamationTriangle } from "react-icons/fa";
-import PasswordInput from "../PasswordInput";
+import { useEffect, useId, useState } from "react";
+import { FaExclamationTriangle, FaQuestionCircle } from "react-icons/fa";
+import PasswordField from "./PasswordField";
+import Button from "./Button";
+import FormField from "./FormField";
+import Modal from "./Modal";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -15,7 +18,11 @@ export interface ConfirmDialogProps {
   requireReason?: boolean;
   reasonOptional?: boolean;
   reasonLabel?: string;
+  /** Quick-pick reasons shown as chips above the text box. */
+  reasonSuggestions?: string[];
   requireConfirmText?: string;
+  /** Replaces the default "This cannot always be undone" line when the action can be reversed. */
+  hint?: string;
   error?: string | null;
   passwordError?: string | null;
   submitting?: boolean;
@@ -23,6 +30,10 @@ export interface ConfirmDialogProps {
   onConfirm: (data: { password?: string; reason?: string }) => void;
 }
 
+/**
+ * Asks "are you sure?" before something risky. Closes with X, ESC, Cancel or a click outside
+ * (not while the request is running). Same props as before, so existing callers keep working.
+ */
 export default function ConfirmDialog({
   open,
   title,
@@ -30,17 +41,20 @@ export default function ConfirmDialog({
   confirmLabel = "Confirm",
   danger = false,
   requirePassword = false,
-  passwordLabel = "Your Current Password",
+  passwordLabel = "Your current password",
   requireReason = false,
   reasonOptional = false,
   reasonLabel = "Reason",
+  reasonSuggestions,
   requireConfirmText,
+  hint,
   error,
   passwordError,
   submitting = false,
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
+  const formId = useId();
   const [password, setPassword] = useState("");
   const [reason, setReason] = useState("");
   const [typedConfirm, setTypedConfirm] = useState("");
@@ -55,123 +69,122 @@ export default function ConfirmDialog({
     return () => clearTimeout(id);
   }, [open]);
 
-  if (!open) return null;
-
   const canSubmit =
     !submitting &&
     (!requirePassword || password.length > 0) &&
     (!requireReason || reasonOptional || reason.trim().length > 0) &&
     (!requireConfirmText || typedConfirm.trim() === requireConfirmText);
 
+  const hasFields = requirePassword || requireReason || Boolean(requireConfirmText);
+
   return (
-    <div
-      className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-      style={{ backgroundColor: "rgba(15, 23, 42, 0.65)", zIndex: 1080, backdropFilter: "blur(4px)" }}
-      role="dialog"
-      aria-modal="true"
+    <Modal
+      open={open}
+      onClose={onCancel}
+      dismissible={!submitting}
+      size="sm"
+      title={title}
+      description={description}
+      icon={danger ? <FaExclamationTriangle size={16} /> : <FaQuestionCircle size={16} />}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onCancel} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            variant={danger ? "danger" : "primary"}
+            loading={submitting}
+            disabled={!canSubmit}
+          >
+            {confirmLabel}
+          </Button>
+        </>
+      }
     >
-      <div className="pos-surface p-4 w-100" style={{ maxWidth: 460, boxShadow: "var(--shadow-md)" }}>
-        <div className="d-flex align-items-start gap-2 mb-2">
-          <FaExclamationTriangle
-            size={18}
-            className={`mt-1 flex-shrink-0 ${danger ? "text-danger" : "text-warning"}`}
-          />
-          <div>
-            <h5 className="fw-bold mb-1">{title}</h5>
-            <p className="mb-0" style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
-              {description}
-            </p>
-          </div>
+      {error && (
+        <div className="alert alert-danger py-2 px-3 mb-3" role="alert" style={{ fontSize: "0.82rem" }}>
+          {error}
         </div>
+      )}
+      <form
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!canSubmit) return;
+          onConfirm({
+            password: requirePassword ? password : undefined,
+            reason: requireReason ? reason.trim() || undefined : undefined,
+          });
+        }}
+        className="d-flex flex-column gap-3"
+        noValidate
+      >
+        {!hasFields && <div className="fv-hint">{hint ?? `This cannot always be undone. Press ${confirmLabel} to continue.`}</div>}
 
-        {error && (
-          <div className="alert alert-danger py-2 px-3 my-3" style={{ fontSize: "0.8rem" }}>
-            {error}
-          </div>
-        )}
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!canSubmit) return;
-            onConfirm({
-              password: requirePassword ? password : undefined,
-              reason: requireReason ? reason.trim() || undefined : undefined,
-            });
-          }}
-          className="mt-3 d-flex flex-column gap-3"
-        >
-          {requireReason && (
-            <div>
-              <label className="form-label small fw-semibold">
-                {reasonLabel} {!reasonOptional && <span className="text-danger">*</span>}
-              </label>
+        {requireReason && (
+          <FormField label={reasonLabel} required={!reasonOptional} optional={reasonOptional}>
+            {(p) => (
+              <>
+                {reasonSuggestions && reasonSuggestions.length > 0 && (
+                  <div className="d-flex flex-wrap gap-2 mb-2">
+                    {reasonSuggestions.map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        className={`fv-chip-btn ${reason === r ? "is-on" : ""}`}
+                        onClick={() => setReason(r)}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                )}
               <textarea
+                {...p}
                 rows={2}
                 maxLength={500}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder={reasonOptional ? "Optional reason..." : "Enter reason..."}
-                className="pos-input w-100 px-3 py-2"
-                style={{ fontSize: "0.84rem" }}
+                placeholder={reasonOptional ? "Add a note (optional)" : "Why are you doing this?"}
+                className="fv-input"
               />
-            </div>
-          )}
+              </>
+            )}
+          </FormField>
+        )}
 
-          {requireConfirmText && (
-            <div>
-              <label className="form-label small fw-semibold">
-                Type <code>{requireConfirmText}</code> to confirm <span className="text-danger">*</span>
-              </label>
+        {requireConfirmText && (
+          <FormField
+            label={`Type ${requireConfirmText} to confirm`}
+            required
+          >
+            {(p) => (
               <input
+                {...p}
                 type="text"
+                autoComplete="off"
                 value={typedConfirm}
                 onChange={(e) => setTypedConfirm(e.target.value)}
                 placeholder={requireConfirmText}
-                className="pos-input w-100 px-3 py-2"
-                style={{ fontSize: "0.84rem" }}
+                className="fv-input"
               />
-            </div>
-          )}
+            )}
+          </FormField>
+        )}
 
-          {requirePassword && (
-            <div>
-              <label className="form-label small fw-semibold">
-                {passwordLabel} <span className="text-danger">*</span>
-              </label>
-              <PasswordInput
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your current password"
-                isInvalid={Boolean(passwordError)}
-              />
-              {passwordError && (
-                <div className="invalid-feedback d-block small mt-1">{passwordError}</div>
-              )}
-            </div>
-          )}
-
-          <div className="d-flex justify-content-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={submitting}
-              className="pos-btn-icon px-3 py-2"
-              style={{ fontSize: "0.82rem" }}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!canSubmit}
-              className={`btn px-3 py-2 fw-semibold ${danger ? "btn-danger" : "pos-btn-primary"}`}
-              style={{ fontSize: "0.82rem", borderRadius: "var(--radius-btn)" }}
-            >
-              {submitting ? "Processing..." : confirmLabel}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {requirePassword && (
+          <PasswordField
+            label={passwordLabel}
+            value={password}
+            onChange={setPassword}
+            autoComplete="current-password"
+            placeholder="Enter your current password"
+            error={passwordError}
+          />
+        )}
+      </form>
+    </Modal>
   );
 }
