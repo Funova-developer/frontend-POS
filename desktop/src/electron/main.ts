@@ -5,6 +5,10 @@ import { DeviceAgent } from '../core/agent.ts';
 import { assertSafeBaseUrl, HttpDeviceApi } from '../core/api.ts';
 import { IdentityStore } from '../core/identity.ts';
 import type { PlatformAdapter } from '../core/ports.ts';
+import { NodeFiles } from '../core/offline/files.ts';
+import { OfflineHost } from '../core/offline/host.ts';
+import { SyncError } from '../core/sync/service.ts';
+import type { CommandType } from '../vendor/sync-client/index.ts';
 import { HttpPrintApi } from '../core/printing/api.ts';
 import { PrintHub } from '../core/printing/hub.ts';
 import { registerIpc } from './ipc.ts';
@@ -30,6 +34,7 @@ let win: BrowserWindow | null = null;
 let agent: DeviceAgent | null = null;
 let hub: PrintHub | null = null;
 let hubKey = '';
+let offline: OfflineHost | null = null;
 
 const platform: PlatformAdapter = {
   vault: createFileVault(join(app.getPath('userData'), 'vault'), safeStorage, insecureDevVault),
@@ -62,13 +67,26 @@ void app.whenReady().then(async () => {
   lockDownSession();
   serveApp(join(__dirname, 'renderer'));
   const base = assertSafeBaseUrl(API, DEV);
-  agent = new DeviceAgent({
-    api: new HttpDeviceApi({ baseUrl: base, userAgent: `FunovaCounter/${app.getVersion()}` }),
-    platform, identity: new IdentityStore(platform.vault),
-  });
+  const deviceApi = new HttpDeviceApi({ baseUrl: base, userAgent: `FunovaCounter/${app.getVersion()}` });
+  // Offline work: sealed files in this computer's own data folder, the key inside the operating system's vault.
+  offline = new OfflineHost({ files: new NodeFiles(join(app.getPath('userData'), 'offline')), vault: platform.vault, api: deviceApi, coreBaseUrl: CORE, host: platform.host });
+  agent = new DeviceAgent({ api: deviceApi, platform, identity: new IdentityStore(platform.vault), offline });
+  offline.bindSession(agent);
+  const a = agent;
+  offline.subscribe((v) => a.setSync(v));
   registerIpc(agent, () => (win ? [win.webContents] : []), {
     test: async (id, kind) => hub?.localTest(id, kind) ?? { ok: false, message: 'Printing is not ready yet.' },
     rescan: async () => { hub?.poke(); const found = await discoverPrinters().catch(() => []); await hubApi?.discovered(found).catch(() => undefined); },
+  }, {
+    now: () => offline?.syncNow(),
+    record: async (type, payload, orderId) => {
+      try { const r = await offline!.record(type as CommandType, payload, { orderId }); return { ok: true as const, ...r }; }
+      catch (e) { return { ok: false as const, message: e instanceof SyncError ? e.message : 'Something went wrong. Nothing was saved.' }; }
+    },
+    billNumber: async () => {
+      try { return { ok: true as const, number: await offline!.billNumber() }; }
+      catch (e) { return { ok: false as const, message: e instanceof SyncError ? e.message : 'Something went wrong. No bill number was used.' }; }
+    },
   });
   wirePrinting(agent, base);
   createWindow();
@@ -77,7 +95,19 @@ void app.whenReady().then(async () => {
   powerMonitor.on('lock-screen', () => { void agent?.lock(); });      // Windows lock screen (Win+L) also locks the till
   await agent.init();
 });
-app.on('before-quit', () => agent?.dispose());
+// Closing the app: tell the back office first (so it shows "offline" at once), but never wait more than a moment.
+let quitting = false;
+app.on('before-quit', (e) => {
+  if (quitting) return;
+  quitting = true;
+  e.preventDefault();
+  void (async () => {
+    try { await agent?.bye(1200); } catch { /* the server learns about it after a minute anyway */ }
+    await offline?.dispose();
+    agent?.dispose();
+    app.quit();
+  })();
+});
 
 /**
  * The print hub runs whenever this counter is paired and connected, and prints for the whole outlet. It uses the session of whoever is

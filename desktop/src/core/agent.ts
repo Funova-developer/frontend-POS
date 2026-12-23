@@ -3,10 +3,30 @@ import { ApiError, NetworkError, isApiError } from './errors.ts';
 import type { DescribedDevice, DeviceApiPort, KeyInfo } from './api.ts';
 import type { IdentityStore } from './identity.ts';
 import type { PlatformAdapter } from './ports.ts';
-import { initialState, type AppState, type Banner } from './shared.ts';
+import { initialState, type AppState, type Banner, type StaffEntry } from './shared.ts';
+import type { VerifyResult } from './offline/pass.ts';
 import { readPairingCode, versionIsOlder, weakPinReason } from './util.ts';
+import type { SyncView } from './sync/view.ts';
+
+/** What the agent needs from the offline layer. Everything is optional in tests: without it the app simply needs the internet. */
+export interface OfflineHooks {
+  /** The people who may sign in while the server cannot be reached (from the signed offline pass). */
+  roster(): StaffEntry[];
+  canWork(): boolean;
+  /** Resolves when the saved pass has been read from disk (at start-up the first answer must wait for it). */
+  whenReady(): Promise<void>;
+  verify(userId: string | undefined, pin: string): Promise<VerifyResult>;
+  deviceKnown(f: { deviceId: string; outletId: string; name: string }): void;
+  /** The terminal token is fresh: time to refresh the offline pass if needed. */
+  /** `force`: fetch a new one now (a PIN was just changed, so the old list is out of date). */
+  onToken(deviceToken: string, force?: boolean): Promise<void>;
+  network(online: boolean): void;
+  sessionChanged(): void;
+  wipe(): Promise<void>;
+}
 
 export interface AgentOptions {
+  offline?: OfflineHooks;
   api: DeviceApiPort;
   platform: PlatformAdapter;
   identity: IdentityStore;
@@ -42,6 +62,7 @@ export class DeviceAgent {
   private readonly minPollMs: number;
   private readonly retryMs: number[];
   private readonly pausedRetryMs: number;
+  private readonly hooks: OfflineHooks | undefined;
 
   // Secrets: memory only, never written anywhere, never published.
   private deviceToken: string | null = null;
@@ -66,9 +87,9 @@ export class DeviceAgent {
   private pollGeneration = 0;
 
   constructor(o: AgentOptions) {
-    this.api = o.api; this.platform = o.platform; this.identity = o.identity;
+    this.api = o.api; this.platform = o.platform; this.identity = o.identity; this.hooks = o.offline;
     this.now = o.now ?? Date.now;
-    this.heartbeatMs = o.heartbeatMs ?? 30_000;
+    this.heartbeatMs = o.heartbeatMs ?? 15_000;
     this.idleCheckMs = o.idleCheckMs ?? 5_000;
     this.minPollMs = o.minPollMs ?? 2_000;
     this.retryMs = o.retryMs ?? [3_000, 6_000, 12_000, 30_000, 60_000];
@@ -134,6 +155,7 @@ export class DeviceAgent {
   private showDevice(d: DescribedDevice) {
     this.outlet = d.outlet?.id ?? null;
     this.deviceIdValue = d.device_id;
+    if (d.outlet?.id) this.hooks?.deviceKnown({ deviceId: d.device_id, outletId: d.outlet.id, name: d.name });
     this.set({
       device: { name: d.name, kind: d.kind, station: d.station ?? null, outlet: d.outlet?.name ?? '', business: d.tenant?.name ?? '', seriesNo: d.series_no },
       policy: { pin_length: d.policy.pin_length, pin_mode: d.policy.pin_mode, idle_lock_minutes: d.policy.idle_lock_minutes, offline_hours: d.policy.offline_hours },
@@ -275,6 +297,7 @@ export class DeviceAgent {
       this.set({ minAppVersion: grant.min_app_version ?? null });
       if (grant.wipe_required) { await this.wipe('reset'); return; }
       if (versionIsOlder(this.platform.host().appVersion, grant.min_app_version)) { this.requireUpdate(); return; }
+      void this.hooks?.onToken(grant.access_token);
       await this.refreshStaff(true);
       if (!['signed_in', 'choose_pin', 'locked', 'welcome'].includes(this.state.phase)) this.set({ phase: this.justPaired ? 'welcome' : 'sign_in', banner: null });
       else this.set({ banner: null });
@@ -293,12 +316,27 @@ export class DeviceAgent {
     }
     if (e instanceof NetworkError) {
       this.markOffline();
-      if (this.state.phase === 'starting' || this.state.phase === 'connecting') this.set({ message: 'No connection to the server. Trying again...' });
+      if (this.state.phase === 'starting' || this.state.phase === 'connecting') {
+        // No internet at start-up: people who are on the offline pass can still sign in.
+        if (!(await this.offerOfflineSignIn())) this.set({ message: 'No connection to the server. Trying again...' });
+      }
       this.scheduleRetry(); return;
     }
     if (isApiError(e) && e.status === 429) { this.set({ message: 'The server asked this counter to wait a moment. Trying again...' }); this.scheduleRetry((e.retryAfterSeconds ?? 5) * 1000); return; }
     this.set({ message: this.explain(e, 'Could not connect.') });
     this.scheduleRetry();
+  }
+
+  /** Shows the name list from the offline pass. False when there is no usable pass (the screen then just waits for the connection). */
+  private async offerOfflineSignIn(): Promise<boolean> {
+    const h = this.hooks;
+    if (h) await h.whenReady().catch(() => undefined);
+    if (!h || this.state.phase === 'must_reconnect' || !h.canWork()) return false;
+    const staff = h.roster();
+    if (staff.length === 0) return false;
+    this.set({ phase: 'sign_in', staff, message: null, policy: this.state.policy ? { ...this.state.policy, pin_mode: 'name_pin' } : this.state.policy,
+      banner: this.banner('warning', 'No internet. You can still sign in and take orders. Everything is sent when the connection is back.') });
+    return true;
   }
 
   private scheduleRetry(ms?: number) {
@@ -310,6 +348,7 @@ export class DeviceAgent {
 
   private contactOk() {
     this.failures = 0; this.retryIndex = 0;
+    this.hooks?.network(true);
     this.lastContact = this.now();
     if (!this.state.online) this.set({ online: true, banner: null });
     else if (this.state.online !== true) this.set({ online: true });
@@ -321,6 +360,7 @@ export class DeviceAgent {
   }
 
   private markOffline() {
+    this.hooks?.network(false);
     if (this.state.online) this.set({ online: false, banner: this.banner('warning', 'No connection to the server.') });
     this.enforceOfflineLimit();
   }
@@ -379,6 +419,7 @@ export class DeviceAgent {
     try {
       const r = await this.api.heartbeat(this.deviceToken, this.platform.host().appVersion);
       this.contactOk();
+      void this.hooks?.onToken(this.deviceToken);
       this.set({ minAppVersion: r.min_app_version ?? null });
       if (r.wipe_required) { await this.wipe('reset'); return; }
       if (versionIsOlder(this.platform.host().appVersion, r.min_app_version)) { this.requireUpdate(); return; }
@@ -419,6 +460,8 @@ export class DeviceAgent {
     if (!PIN_RE.test(input.pin)) { this.set({ message: 'A PIN is 4 to 8 digits.' }); return; }
     const needsName = this.state.policy?.pin_mode === 'name_pin' || this.state.staff.find((s) => s.id === input.userId)?.requires_name;
     if (needsName && !input.userId) { this.set({ message: 'Pick your name first, then type your PIN.' }); return; }
+    // No connection (or no terminal token yet): the signed offline pass decides. Otherwise the server does.
+    if (this.hooks && (this.state.online === false || !this.deviceToken)) { await this.offlineSignIn(input); return; }
     if (!this.deviceToken) { this.set({ message: 'Not connected yet. Please wait a moment.' }); await this.connect(); return; }
     this.set({ busy: true, message: null });
     try {
@@ -436,7 +479,54 @@ export class DeviceAgent {
         const secs = e.retryAfterSeconds ?? Number((e.details as { retry_after_seconds?: number } | undefined)?.retry_after_seconds ?? 30);
         this.set({ pinLockedUntil: new Date(this.now() + secs * 1000).toISOString(), message: e.message });
       } else if (isApiError(e, 'DEVICE_REVOKED', 'DEVICE_SUSPENDED')) await this.connectFailed(e);
-      else if (e instanceof NetworkError) { this.markOffline(); this.set({ message: 'No connection. Signing in needs the internet right now.' }); }
+      else if (e instanceof NetworkError) {
+        this.markOffline();
+        if (this.hooks) await this.offlineSignIn(input);                    // the connection dropped just now: try the offline pass
+        else this.set({ message: 'No connection. Signing in needs the internet right now.' });
+      }
+      else this.set({ message: this.explain(e, 'That PIN was not accepted.') });
+    } finally { this.set({ busy: false }); }
+  }
+
+  /** Name + PIN checked against the signed offline pass (no network). The previous session, if any, stays as the one that sends the work. */
+  private async offlineSignIn(input: { pin: string; userId?: string }): Promise<void> {
+    const h = this.hooks;
+    if (!h) return;
+    const wasBusy = this.state.busy;
+    if (!wasBusy) this.set({ busy: true, message: null });
+    try {
+      const r = await h.verify(input.userId, input.pin);
+      if (!r.ok) {
+        if (r.code === 'LOCKED' && r.lockedUntil) this.set({ pinLockedUntil: r.lockedUntil, message: r.message });
+        else this.set({ message: r.code === 'WRONG_PIN' && r.triesLeft !== undefined ? `${r.message} ${r.triesLeft} ${r.triesLeft === 1 ? 'try' : 'tries'} left.` : r.message });
+        return;
+      }
+      this.lastActivity = this.now();
+      await this.identity.update((d) => { d.last_user_id = r.user.id; }).catch(() => undefined);
+      this.set({ user: { id: r.user.id, name: r.user.name }, lastUserId: r.user.id, pinLockedUntil: null, lockedAt: null, message: null, needsCode: false,
+        phase: 'signed_in', offlineSession: this.staff?.userId !== r.user.id });
+      h.sessionChanged();
+    } finally { if (!wasBusy) this.set({ busy: false }); }
+  }
+
+  /** The connection is back and somebody signed in offline: one online PIN check gives the session that can send their work. The PIN is never kept. */
+  async upgradeSession(input: { pin: string }): Promise<void> {
+    const u = this.state.user;
+    if (!u || !this.state.offlineSession || this.state.busy) return;
+    if (!PIN_RE.test(input.pin)) { this.set({ message: 'A PIN is 4 to 8 digits.' }); return; }
+    if (!this.deviceToken || !this.state.online) { this.set({ message: 'No connection yet. Try again when the internet is back.' }); return; }
+    this.set({ busy: true, message: null });
+    try {
+      const r = await this.api.pinLogin(this.deviceToken, { pin: input.pin, user_id: u.id });
+      if (r.user.id !== u.id) { this.set({ message: 'That PIN belongs to someone else.' }); return; }
+      const old = this.staff;
+      this.staff = { accessToken: r.access_token, refreshToken: r.refresh_token ?? '', expiresAt: this.now() + (r.expires_in ?? 900) * 1000, userId: r.user.id, userName: r.user.name };
+      if (old) void this.api.logout(old.accessToken).catch(() => undefined);
+      this.set({ offlineSession: false, message: null });
+      this.hooks?.sessionChanged();
+    } catch (e) {
+      if (isApiError(e, 'PIN_LOCKED') || (e instanceof ApiError && e.status === 429)) this.set({ message: e.message });
+      else if (e instanceof NetworkError) { this.markOffline(); this.set({ message: 'No connection. Try again when the internet is back.' }); }
       else this.set({ message: this.explain(e, 'That PIN was not accepted.') });
     } finally { this.set({ busy: false }); }
   }
@@ -449,7 +539,8 @@ export class DeviceAgent {
     this.lastActivity = this.now();
     await this.identity.update((d) => { d.last_user_id = r.user.id; }).catch(() => undefined);
     this.set({ user: { id: r.user.id, name: r.user.name }, lastUserId: r.user.id, pinLockedUntil: null, lockedAt: null, message: null, needsCode: false,
-      phase: r.pin_must_change ? 'choose_pin' : 'signed_in' });
+      phase: r.pin_must_change ? 'choose_pin' : 'signed_in', offlineSession: false });
+    this.hooks?.sessionChanged();
   }
 
   /** Owners and managers: email and password (and the authenticator code when they use one). The session is the same till-only session a PIN makes. */
@@ -502,6 +593,7 @@ export class DeviceAgent {
     try {
       await this.api.changeOwnPin(this.staff.accessToken, { current_pin: input.currentPin, new_pin: input.newPin });
       this.contactOk();
+      if (this.deviceToken) void this.hooks?.onToken(this.deviceToken, true);     // the offline list still has "must choose a PIN" for this person
       this.lastActivity = this.now();
       this.set({ phase: 'signed_in', message: null });
     } catch (e) {
@@ -515,7 +607,8 @@ export class DeviceAgent {
     const s = this.staff;
     this.staff = null;
     if (s && tellServer) void this.api.logout(s.accessToken).catch(() => undefined);
-    this.set({ user: null });
+    this.set({ user: null, offlineSession: false });
+    this.hooks?.sessionChanged();
   }
 
   /**
@@ -531,7 +624,9 @@ export class DeviceAgent {
 
   async signOut(): Promise<void> {
     if (this.state.phase !== 'signed_in' && this.state.phase !== 'choose_pin') return;
-    this.dropStaff(true);
+    // Somebody who signed in offline does not own the session that sends the work, so leaving does not end it.
+    if (this.state.offlineSession) { this.set({ user: null, offlineSession: false }); this.hooks?.sessionChanged(); }
+    else this.dropStaff(true);
     this.set({ phase: 'sign_in', message: null, needsCode: false });
     await this.refreshStaff(true).catch(() => undefined);
   }
@@ -555,10 +650,26 @@ export class DeviceAgent {
       if (e instanceof NetworkError) return;                                  // offline: try again at the next call
       if (this.staff !== s) return;
       this.staff = null;                                                       // the server ended this session (signed out elsewhere, disabled, expired)
+      this.hooks?.sessionChanged();
+      if (this.state.offlineSession) return;                                   // a person signed in offline keeps working; they type their PIN once to send the work
       if (this.state.phase === 'signed_in' || this.state.phase === 'choose_pin') this.set({ user: null, phase: 'sign_in', message: 'Your session ended. Please sign in again.' });
       else this.set({ user: null });
     }
   }
+  /* what the offline layer asks the agent (see OfflineHost) */
+  hasSession() { return this.staff !== null; }
+  sessionUserId() { return this.staff?.userId ?? null; }
+  actor() { return this.state.user; }
+  token() { return this.printToken(); }
+  setSync(v: SyncView | null) { if (!this.disposed) this.set({ sync: v }); }
+
+  /** The app is closing: the back office shows this counter as offline at once instead of after a minute. Never waits long. */
+  async bye(timeoutMs = 1500): Promise<void> {
+    const t = this.deviceToken;
+    if (!t) return;
+    await Promise.race([this.api.bye(t).catch(() => undefined), new Promise<void>((r) => setTimeout(r, timeoutMs))]);
+  }
+
   /** The print hub reports here; the screen shows it. */
   setPrinting(v: AppState['printing']) { if (!this.disposed) this.set({ printing: v }); }
   /** Which outlet this counter works for (the print server needs it). */
@@ -588,6 +699,7 @@ export class DeviceAgent {
     this.deviceToken = null;
     this.set({ phase: 'wiping', user: null, staff: [], message: kind === 'removed' ? 'This terminal was removed. Erasing its data...' : 'A manager reset this terminal. Erasing its data...' });
     try {
+      await this.hooks?.wipe().catch(() => undefined);
       await this.platform.wipeLocalData();
       const d = await this.identity.load();
       if (confirmWithServer && d.device && d.key) {

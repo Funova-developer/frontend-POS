@@ -4,6 +4,9 @@ import type { DescribedDevice, DeviceApiPort, PairStatus } from '../src/core/api
 import { ApiError, NetworkError } from '../src/core/errors.ts';
 import { IdentityStore } from '../src/core/identity.ts';
 import { MemoryVault, type PlatformAdapter } from '../src/core/ports.ts';
+import { MemoryFiles } from '../src/core/offline/files.ts';
+import { OfflineHost } from '../src/core/offline/host.ts';
+import { fakeVerify, makePass } from './offline-helpers.ts';
 
 export const DEVICE: DescribedDevice = {
   device_id: '11111111-1111-4111-8111-111111111111', name: 'Counter 1', kind: 'pos', station: null,
@@ -65,7 +68,7 @@ export class FakeApi implements DeviceApiPort {
   }
   async staff() { this.guard('staff'); return { pin_mode: this.rule.pin_mode, pin_length: this.rule.pin_length, staff: this.staffList }; }
   async pinLogin(_t: string, i: { pin: string; user_id?: string }) {
-    this.guard('pin'); if (this.pinError) throw this.pinError;
+    this.guard('pin'); if (this.pinError) throw this.pinError; this.pinUsers.push(i.user_id ?? '');
     if (i.pin !== '123459') throw new ApiError(401, 'PIN_NOT_ACCEPTED', 'That PIN was not accepted.');
     return { access_token: 'staff-token-SECRET', refresh_token: 'refresh-SECRET', expires_in: 900, user: { id: i.user_id ?? 'u1', name: 'Ravi' }, pin_must_change: this.pinMustChange };
   }
@@ -83,9 +86,16 @@ export class FakeApi implements DeviceApiPort {
   async refresh(rt: string) { this.refreshCalls++; if (this.refreshError) throw this.refreshError; return { access_token: `staff-token-R${this.refreshCalls}`, refresh_token: `refresh-R${this.refreshCalls}`, expires_in: 900 }; }
   async logout(t: string) { this.calls.push('logout'); this.loggedOut.push(t); }
   async changeOwnPin(_t: string, i: { current_pin: string; new_pin: string }) { this.guard('changePin'); this.changedPin = i; }
+  passError: ApiError | null = null; passPeople: Array<{ id: string; name: string; pin: string; role?: string; must?: boolean }> | undefined; passHours = 72; byeCalls = 0; byeHangs = false; pinUsers: string[] = [];
+  async pass() {
+    this.guard('pass'); if (this.passError) throw this.passError;
+    const iat = Date.now();
+    return { pass: makePass({ deviceId: DEVICE.device_id, outletId: 'o1', hours: this.passHours, at: iat, people: this.passPeople }), expires_at: new Date(iat + this.passHours * 3_600_000).toISOString() };
+  }
+  async bye() { this.byeCalls++; if (this.byeHangs) await new Promise(() => undefined); }
 }
 
-export function setup(opts: { vaultOk?: boolean } = {}) {
+export function setup(opts: { vaultOk?: boolean; offline?: boolean } = {}) {
   const vault = new MemoryVault(opts.vaultOk ?? true);
   const api = new FakeApi();
   const clock = { t: 1_700_000_000_000 };
@@ -95,7 +105,13 @@ export function setup(opts: { vaultOk?: boolean } = {}) {
     async wipeLocalData() { wiped++; },
   };
   const identity = new IdentityStore(vault);
-  const agent = new DeviceAgent({ api, platform, identity, now: () => clock.t, heartbeatMs: 3_600_000, idleCheckMs: 3_600_000, minPollMs: 5, retryMs: [3_600_000], pausedRetryMs: 3_600_000 });
-  return { vault, api, clock, agent, identity, wiped: () => wiped, platform };
+  const files = new MemoryFiles();
+  const host = opts.offline ? new OfflineHost({ files, vault, api, coreBaseUrl: 'http://core.test/api/core', host: platform.host, now: () => clock.t, verifyHash: fakeVerify,
+    fetch: (async () => { throw new TypeError('fetch failed'); }) as typeof fetch, idleMs: 3_600_000, busyMs: 3_600_000 }) : undefined;
+  const agent = new DeviceAgent({ api, platform, identity, now: () => clock.t, heartbeatMs: 3_600_000, idleCheckMs: 3_600_000, minPollMs: 5, retryMs: [3_600_000], pausedRetryMs: 3_600_000, offline: host });
+  host?.bindSession(agent);
+  host?.subscribe((v) => agent.setSync(v));
+  const done = () => { agent.dispose(); void host?.dispose(); };
+  return { vault, api, clock, agent, identity, wiped: () => wiped, platform, host, files, done };
 }
 export const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));

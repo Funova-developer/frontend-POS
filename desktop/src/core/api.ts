@@ -39,6 +39,8 @@ const pinLoginResponse = z.object({
 });
 const refreshResponse = z.object({ access_token: z.string(), refresh_token: z.string(), expires_in: z.number() }).passthrough();
 const okResponse = z.object({ ok: z.literal(true) });
+const passResponse = z.object({ pass: z.string().min(20), expires_at: z.string(), series_no: z.number().optional(), offline_hours: z.number().optional() });
+export type PassGrant = z.infer<typeof passResponse>;
 
 export type PairRequest = z.infer<typeof requestResponse>;
 export type PairStatus = z.infer<typeof statusResponse>;
@@ -61,6 +63,10 @@ export interface DeviceApiPort {
   pinLogin(token: string, input: { pin: string; user_id?: string }): Promise<PinLogin>;
   passwordLogin(token: string, input: { email: string; password: string; code?: string; recovery_code?: string }): Promise<PinLogin>;
   logout(staffToken: string): Promise<void>;
+  /** The signed list of people who may sign in here while the internet is down (409 `OFFLINE_NOT_ALLOWED` when the rules forbid working offline). */
+  pass(token: string): Promise<PassGrant>;
+  /** The app is closing: the back office shows this counter as offline at once. */
+  bye(token: string): Promise<void>;
   /** Trades the signed-in person's refresh token for fresh tokens (the old refresh token stops working). */
   refresh(refreshToken: string): Promise<{ access_token: string; refresh_token: string; expires_in: number }>;
   changeOwnPin(staffToken: string, input: { current_pin: string; new_pin: string }): Promise<void>;
@@ -130,6 +136,8 @@ export class HttpDeviceApi implements DeviceApiPort {
   async confirmWipe(i: Parameters<DeviceApiPort['confirmWipe']>[0]) { await this.call(okResponse, 'POST', '/device/wipe-confirmed', { body: i }); }
   heartbeat(token: string, app_version: string) { return this.call(heartbeatResponse, 'POST', '/device/heartbeat', { token, body: { app_version } }); }
   staff(token: string) { return this.call(staffResponse, 'GET', '/device/staff', { token }); }
+  pass(token: string) { return this.call(passResponse, 'GET', '/device/pass', { token }); }
+  async bye(token: string) { await this.call(okResponse, 'POST', '/device/bye', { token, body: {} }); }
   passwordLogin(token: string, i: { email: string; password: string; code?: string; recovery_code?: string }) { return this.call(pinLoginResponse, 'POST', '/device/auth/password', { token, body: i }); }
   pinLogin(token: string, i: { pin: string; user_id?: string }) { return this.call(pinLoginResponse, 'POST', '/device/auth/pin', { token, body: i }); }
   async refresh(refreshToken: string) { const r = await this.call(refreshResponse, 'POST', '/auth/refresh', { body: { refresh_token: refreshToken } }); return { access_token: r.access_token, refresh_token: r.refresh_token, expires_in: r.expires_in }; }

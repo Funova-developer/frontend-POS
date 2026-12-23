@@ -18,7 +18,9 @@ let ownPin = { cur: '', next: '', again: '' };
 let ownPinError: string | null = null;
 let codeText = '';
 let lastPhase = '';
-let view: 'home' | 'printing' = 'home';
+let view: 'home' | 'printing' | 'sync' = 'home';
+let upPin = '';
+let syncNote: string | null = null;
 let printNote: { id: string; ok: boolean; text: string } | null = null;
 let printBusy: string | null = null;
 
@@ -154,8 +156,9 @@ const submitPin = (s: AppState) => {
 function screenSignIn(s: AppState) {
   const policy = s.policy!;
   const locked = s.phase === 'locked';
-  const nameFirst = policy.pin_mode === 'name_pin';
-  const emailLink = h('div', { class: 'alt' }, h('span', { text: 'Owner or manager?' }), btn('Sign in with email', () => { mode = 'email'; render(); }, 'link', false, 'mail'));
+  const nameFirst = policy.pin_mode === 'name_pin' || s.online === false;   // without internet, signing in is always name first, then PIN
+  const offlineNow = s.online === false;           // email sign-in needs the server
+  const emailLink = offlineNow ? null : h('div', { class: 'alt' }, h('span', { text: 'Owner or manager?' }), btn('Sign in with email', () => { mode = 'email'; render(); }, 'link', false, 'mail'));
 
   if (mode === 'email') return screenEmail(s, locked);
 
@@ -169,6 +172,7 @@ function screenSignIn(s: AppState) {
       heading(locked ? 'Locked' : "Who's working?", locked ? 'This counter locked itself. Pick your name to continue.' : 'Tap your name.'),
       banner(s), msg(s),
       s.staff.length ? peopleGrid(s.staff, (p) => { pickedUser = p.id; mode = 'pin'; pin = ''; managerPick = false; render(); }, s.lastUserId)
+        : s.online === false ? h('div', { class: 'empty' }, icon('wifioff', 34), h('strong', { text: 'Nobody can sign in without internet yet' }), h('span', { text: 'This counter has not received its offline list. Connect to the internet once, wait a minute, and it will be ready.' }))
         : h('div', { class: 'empty' }, icon('user', 34), h('strong', { text: 'Nobody has a Counter PIN here yet' }), h('span', { text: 'A manager can create Counter PINs in the back office under Counters & devices. Owners and managers can sign in with email below.' })),
       emailLink);
   }
@@ -181,7 +185,7 @@ function screenSignIn(s: AppState) {
     person ? h('div', { class: 'who' }, avatar(person.name, true), h('span', {}, h('strong', { text: person.name }), h('small', { text: person.role || 'Staff' }))) : null,
     dots(pin.length, digits), waitLeft > 0 ? h('div', { class: 'msg', role: 'alert', id: 'pin-wait', text: `Too many wrong PINs. Try again in ${waitLeft} s.` }) : msg(s), banner(s),
     keypad(stuck, add, () => { pin = pin.slice(0, -1); render(); }, () => submitPin(s), pin.length >= 4),
-    h('div', { class: 'alt' }, !nameFirst && s.staff.length ? btn('I am a manager: pick my name', () => { managerPick = true; render(); }, 'link', false, 'user') : null, btn('Sign in with email', () => { mode = 'email'; render(); }, 'link', false, 'mail')));
+    h('div', { class: 'alt' }, !nameFirst && s.staff.length ? btn('I am a manager: pick my name', () => { managerPick = true; render(); }, 'link', false, 'user') : null, offlineNow ? null : btn('Sign in with email', () => { mode = 'email'; render(); }, 'link', false, 'mail')));
 }
 
 function screenEmail(s: AppState, locked: boolean) {
@@ -256,10 +260,11 @@ function printerSummary(s: AppState) {
 
 function screenHome(s: AppState) {
   if (view === 'printing') return screenPrinting(s);
+  if (view === 'sync') return screenSync(s);
   const d = s.device!;
   return frame(s, h('div', { class: 'home-top' }, avatar(s.user?.name ?? '?', true), h('div', {}, h('h1', { text: `Hello, ${s.user?.name ?? ''}` }), h('p', { class: 'sub', text: `${d.name} · ${d.outlet}` }))),
     h('div', { class: 'ok-note' }, h('strong', { text: 'You are signed in.' }), h('span', { text: ' Taking orders and billing arrive in the next update. The counter is paired, online and ready.' })),
-    printerSummary(s), banner(s), h('div', { class: 'actions' }, btn('Switch user', () => run(api.signOut()), 'primary', false, 'switch')));
+    pinUpgrade(s), s.offlineSession && s.sync?.pending && s.online ? null : syncSummary(s), printerSummary(s), s.sync && s.sync.state !== 'off' ? null : banner(s), h('div', { class: 'actions' }, btn('Switch user', () => run(api.signOut()), 'primary', false, 'switch')));
 }
 
 async function doPrintTest(id: string, kind: 'test' | 'ruler' | 'drawer') {
@@ -299,6 +304,84 @@ function screenPrinting(s: AppState) {
     h('div', { class: 'actions' }, btn('Check printers again', () => { run(api.printRescan()); }, 'ghost', false, 'refresh'), btn('Done', () => { view = 'home'; render(); }, 'primary')));
 }
 
+/* ------------------------------------------------ offline and sync ------------------------------------------------ */
+type Tone = 'good' | 'warn' | 'bad' | 'idle';
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const hoursText = (hrs: number | null) => (hrs === null ? '' : hrs <= 0 ? 'ended' : hrs < 1 ? `${Math.max(1, Math.round(hrs * 60))} min` : hrs < 48 ? `${Math.round(hrs)} hours` : `${Math.floor(hrs / 24)} days`);
+
+/** One plain sentence and a colour for the state of offline work. null = everything is fine and nothing is waiting. */
+function syncLine(s: AppState): { tone: Tone; title: string; sub: string } | null {
+  const y = s.sync;
+  if (!y || y.state === 'off') return null;
+  const waiting = y.pending ? `${plural(y.pending, 'item')} waiting to be sent.` : '';
+  switch (y.state) {
+    case 'first_sync': return { tone: 'warn', title: 'Getting the menu ready', sub: 'This counter needs the internet once to download the menu, tables and taxes. After that it works without it.' };
+    case 'offline': return { tone: 'warn', title: 'Working offline', sub: `${waiting || 'Nothing is waiting.'} Everything is kept safely on this computer and sent when the internet is back.` };
+    case 'waiting_sign_in': return { tone: 'warn', title: 'Waiting to send your work', sub: s.offlineSession ? `${waiting} Type your PIN once to send it.` : `${waiting} Sign in to send it.` };
+    case 'blocked': return { tone: 'bad', title: 'This counter is stopped', sub: y.blockedReason ? `A manager stopped it: ${y.blockedReason}` : 'A manager stopped this counter from syncing. Ask them to allow it again.' };
+    case 'store_problem': return { tone: 'bad', title: 'Saving problem on this computer', sub: y.lastError ?? 'Free some disk space. Do not close the app until it is fixed.' };
+    case 'syncing': return y.pending ? { tone: 'idle', title: 'Sending...', sub: waiting } : null;
+    case 'online': return y.pending ? { tone: 'idle', title: 'Sending...', sub: waiting } : y.attention ? { tone: 'warn', title: 'A manager must look at some work', sub: `${plural(y.attention, 'item')} could not be accepted by the server.` } : null;
+  }
+}
+
+/** The card on the home screen. */
+function syncSummary(s: AppState) {
+  const y = s.sync;
+  if (!y || y.state === 'off') return null;
+  const line = syncLine(s);
+  const tone: Tone = line?.tone ?? 'good';
+  const title = line ? line.title : 'Online and up to date';
+  const sub = line ? line.sub : y.dataReady ? `${plural(y.data.menuItems, 'menu item')} and ${plural(y.data.tables, 'table')} are saved on this computer for offline use.` : 'Everything is sent.';
+  return h('button', { class: 'card-btn', type: 'button', on: { click: () => { view = 'sync'; syncNote = null; render(); } } },
+    h('span', { class: 'card-ic' }, icon(y.state === 'offline' ? 'wifioff' : 'refresh', 24)),
+    h('span', { class: 'card-body' }, h('strong', { text: title }), h('small', { text: sub })),
+    y.pending ? h('span', { class: `pill ${tone}` }, h('i', { class: 'dot-s' }), String(y.pending)) : h('i', { class: `dot-s ${tone}` }));
+}
+
+/** The one-time PIN that lets somebody who signed in offline send their work. */
+function pinUpgrade(s: AppState) {
+  const y = s.sync;
+  if (!s.offlineSession || !y || !y.pending) return null;
+  if (!s.online) return h('div', { class: 'banner banner-info', text: `${plural(y.pending, 'item')} saved on this computer. When the internet is back you will type your PIN once to send them.` });
+  const digits = Math.max(s.policy?.pin_length ?? 4, 4);
+  const go = () => { const p = upPin; upPin = ''; render(); run(api.upgradeSession({ pin: p })); };
+  const add = (d: string) => { if (s.busy || upPin.length >= 8) return; upPin += d; render(); if (upPin.length === digits) go(); };
+  return h('div', { class: 'upgrade' },
+    h('div', { class: 'up-head' }, h('span', { class: 'card-ic' }, icon('lock', 22)), h('div', {}, h('strong', { text: `Type your PIN to send ${plural(y.pending, 'saved item')}` }), h('small', { text: 'The internet is back. Your PIN is checked once and is not kept.' }))),
+    dots(upPin.length, digits), s.message ? h('div', { class: 'msg', role: 'alert', text: s.message }) : null,
+    keypad(s.busy, add, () => { upPin = upPin.slice(0, -1); render(); }, go, upPin.length >= 4));
+}
+
+function statBox(n: string, label: string, tone: Tone = 'idle') { return h('div', { class: `stat ${tone}` }, h('strong', { text: n }), h('small', { text: label })); }
+
+function screenSync(s: AppState) {
+  const y = s.sync;
+  const line = syncLine(s);
+  const doNow = async () => { syncNote = 'Checking now...'; render(); try { await api.syncNow(); syncNote = 'Checked just now.'; } catch { syncNote = 'Could not start.'; } render(); };
+  const passTone: Tone = !y || y.passHoursLeft === null ? 'warn' : y.passHoursLeft < 4 ? 'warn' : 'good';
+  const passText = !y ? '' : !y.offlineAllowed ? 'Working offline is turned off for this counter.' : y.passHoursLeft === null ? 'Not ready yet. Stay online for a minute so this counter gets its offline list.'
+    : y.passHoursLeft <= 0 ? 'The offline time is over. Connect to the internet.' : `${y.passPeople === 1 ? '1 person' : `${y.passPeople} people`} can sign in without internet for the next ${hoursText(y.passHoursLeft)}.`;
+  return frame(s, back(() => { view = 'home'; render(); }, 'Back'),
+    heading('Sync & offline', 'Orders made without internet are kept on this computer and sent in order when the connection is back.'),
+    line ? h('div', { class: `banner banner-${line.tone === 'bad' ? 'danger' : line.tone === 'warn' ? 'warning' : 'info'}`, text: `${line.title}. ${line.sub}` }) : h('div', { class: 'banner banner-info', text: 'Everything is sent. This counter is up to date.' }),
+    pinUpgrade(s),
+    y ? h('div', { class: 'stats4' }, statBox(String(y.pending), 'waiting to send', y.pending ? 'warn' : 'good'), statBox(String(y.attention), 'need a manager', y.attention ? 'warn' : 'good'),
+      statBox(y.lastSyncAt ? ago(y.lastSyncAt) : 'Never', 'last sent'), statBox(y.backupAgeDays === null ? 'None' : y.backupAgeDays < 1 ? 'Today' : `${Math.round(y.backupAgeDays)} d`, 'last backup', y.backupAgeDays !== null && y.backupAgeDays > 3 ? 'warn' : 'idle')) : null,
+    y ? h('div', { class: 'facts' },
+      h('div', { class: `fact-row ${passTone}` }, icon('user', 22), h('div', {}, h('strong', { text: 'Offline sign-in' }), h('small', { text: passText }))),
+      h('div', { class: `fact-row ${y.dataReady ? 'good' : 'warn'}` }, icon('store', 22), h('div', {}, h('strong', { text: 'Saved on this computer' }),
+        h('small', { text: y.dataReady ? `${plural(y.data.menuItems, 'menu item')} · ${y.data.categories} ${y.data.categories === 1 ? 'category' : 'categories'} · ${plural(y.data.tables, 'table')} · ${plural(y.data.openOrders, 'open order')}${y.data.updatedAt ? ` · updated ${ago(y.data.updatedAt)}` : ''}` : 'Not downloaded yet.' }))),
+      y.clockOff || y.clockRolledBack ? h('div', { class: 'fact-row bad' }, icon('clock', 22), h('div', {}, h('strong', { text: 'The date or time of this computer looks wrong' }), h('small', { text: y.clockRolledBack ? 'The clock was set back. Offline sign-in is stopped until it is fixed.' : 'It is far from the server time. Fix it so bills have the right time.' }))) : null,
+      y.storageFreeMb !== null && y.storageFreeMb < 500 ? h('div', { class: `fact-row ${y.storageFreeMb < 50 ? 'bad' : 'warn'}` }, icon('alert', 22), h('div', {}, h('strong', { text: 'Low disk space' }), h('small', { text: `${Math.round(y.storageFreeMb)} MB free. Free some space so work can keep being saved.` }))) : null,
+      ...y.storeNotes.map((n) => h('div', { class: 'fact-row warn' }, icon('alert', 22), h('div', {}, h('strong', { text: 'Saved data was repaired' }), h('small', { text: n }))))) : null,
+    y && y.queue.length ? h('div', { class: 'jobs' }, h('h3', { text: 'Waiting to be sent' }), ...y.queue.slice(0, 8).map((q) => h('div', { class: 'job printing' }, h('i', { class: 'dot-s' }), h('span', { class: 'job-t' }, h('strong', { text: q.label }), h('small', { text: `${ago(q.at)}${q.offline ? ' · made offline' : ''}` })), h('span', { class: 'job-s', text: 'Waiting' })))) : null,
+    y && y.problems.length ? h('div', { class: 'jobs' }, h('h3', { text: 'Not accepted by the server' }), ...y.problems.slice(0, 6).map((p) => h('div', { class: 'job failed' }, h('i', { class: 'dot-s' }), h('span', { class: 'job-t' }, h('strong', { text: p.label }), h('small', { text: `${ago(p.at)} · ${p.message}` })), h('span', { class: 'job-s', text: 'Ask a manager' })))) : null,
+    y && y.dead ? h('div', { class: 'banner banner-warning', text: `${plural(y.dead, 'item')} could not be read by the server. They are kept on this computer. Tell Funova support.` }) : null,
+    syncNote ? h('div', { class: 'note ok', role: 'status', text: syncNote }) : null,
+    h('div', { class: 'actions' }, btn('Send now', () => { void doNow(); }, 'ghost', false, 'refresh'), btn('Done', () => { view = 'home'; render(); }, 'primary')));
+}
+
 function screenSimple(s: AppState, title: string, sub: string | null, o: { spin?: boolean; retry?: boolean; ic?: string } = {}) {
   return frame(s, h('div', { class: 'center' }, o.spin ? spinner() : o.ic ? h('span', { class: 'big-ic' }, icon(o.ic, 36)) : null, h('h1', { text: title }), sub ? h('p', { class: 'sub', text: sub }) : null),
     banner(s), o.retry ? h('div', { class: 'actions center-actions' }, btn('Try again', () => run(api.retry()))) : null);
@@ -328,6 +411,7 @@ function body(s: AppState): HTMLElement {
 function render() {
   if (!state) return;
   const s = state;
+  if (!s.offlineSession) upPin = '';
   if (s.phase !== lastPhase) {
     if (lastPhase) { pin = ''; pickedUser = null; mode = 'pick'; managerPick = false; ownPinError = null; password = ''; code = ''; useRecovery = false; showPassword = false; if (s.phase !== 'sign_in' && s.phase !== 'locked') email = email; }
     lastPhase = s.phase;

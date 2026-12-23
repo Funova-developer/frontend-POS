@@ -29,6 +29,7 @@ export interface StaffEntry { id: string; name: string; role: string; requires_n
 export interface PolicyView { pin_length: number; pin_mode: 'pin_only' | 'name_pin'; idle_lock_minutes: number; offline_hours: number }
 
 import type { HubView } from './printing/view.ts';
+import type { SyncView } from './sync/view.ts';
 
 export interface AppState {
   phase: Phase;
@@ -55,11 +56,15 @@ export interface AppState {
   minAppVersion: string | null;
   /** The printers of this computer and the slips going through them (null until the counter is connected). */
   printing: HubView | null;
+  /** Offline work: what is waiting, what the server said, how long people can still sign in without internet. */
+  sync: SyncView | null;
+  /** The person signed in got in with the offline pass, so their work cannot be sent until they type their PIN once online. */
+  offlineSession: boolean;
 }
 
 export const initialState = (appVersion: string): AppState => ({
   phase: 'starting', online: true, appVersion, device: null, pairing: null, policy: null, staff: [], user: null, lastUserId: null,
-  pinLockedUntil: null, lockedAt: null, message: null, banner: null, busy: false, needsCode: false, minAppVersion: null, printing: null,
+  pinLockedUntil: null, lockedAt: null, message: null, banner: null, busy: false, needsCode: false, minAppVersion: null, printing: null, sync: null, offlineSession: false,
 });
 
 /** Everything the window may ask the main process to do. Each one is checked again in the main process. */
@@ -82,9 +87,15 @@ export interface FunovaBridge {
   /** Printing: a quick test on one of this computer's printers. */
   printTest(input: { printerId: string; kind: 'test' | 'ruler' | 'drawer' }): Promise<{ ok: boolean; message: string }>;
   printRescan(): Promise<void>;
+  /** Offline: "send now", and the one-time PIN that lets an offline sign-in send its work. */
+  syncNow(): Promise<void>;
+  upgradeSession(input: { pin: string }): Promise<void>;
+  /** For the order screens (E-4): save one piece of work on this computer, and take the next bill number. Both answer with a plain sentence when refused. */
+  syncRecord(input: { type: string; payload: Record<string, unknown>; orderId?: string }): Promise<{ ok: true; id: string; seq: number } | { ok: false; message: string }>;
+  syncBillNumber(): Promise<{ ok: true; number: string } | { ok: false; message: string }>;
 }
 export const CHANNELS = {
   getState: 'funova:get-state', state: 'funova:state', startPairing: 'funova:start-pairing', showEnterCode: 'funova:show-enter-code',
   enterCode: 'funova:enter-code', backToStart: 'funova:back-to-start', newPairingCode: 'funova:new-pairing-code', signIn: 'funova:sign-in',
-  changeOwnPin: 'funova:change-own-pin', signInWithPassword: 'funova:sign-in-password', continueFromWelcome: 'funova:continue-welcome', activity: 'funova:activity', lock: 'funova:lock', signOut: 'funova:sign-out', retry: 'funova:retry', printTest: 'funova:print-test', printRescan: 'funova:print-rescan',
+  changeOwnPin: 'funova:change-own-pin', signInWithPassword: 'funova:sign-in-password', continueFromWelcome: 'funova:continue-welcome', activity: 'funova:activity', lock: 'funova:lock', signOut: 'funova:sign-out', retry: 'funova:retry', printTest: 'funova:print-test', printRescan: 'funova:print-rescan', syncNow: 'funova:sync-now', upgradeSession: 'funova:upgrade-session', syncRecord: 'funova:sync-record', syncBillNumber: 'funova:sync-bill-number',
 } as const;

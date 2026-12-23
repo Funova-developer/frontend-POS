@@ -24,5 +24,9 @@ const bridge: FunovaBridge = {
   retry: () => ipcRenderer.invoke(CHANNELS.retry),
   printTest: (input) => ipcRenderer.invoke(CHANNELS.printTest, input),
   printRescan: () => ipcRenderer.invoke(CHANNELS.printRescan),
+  syncNow: () => ipcRenderer.invoke(CHANNELS.syncNow),
+  upgradeSession: (input) => ipcRenderer.invoke(CHANNELS.upgradeSession, input),
+  syncRecord: (input) => ipcRenderer.invoke(CHANNELS.syncRecord, input),
+  syncBillNumber: () => ipcRenderer.invoke(CHANNELS.syncBillNumber),
 };
 contextBridge.exposeInMainWorld('funova', Object.freeze(bridge));

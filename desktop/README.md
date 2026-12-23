@@ -61,3 +61,27 @@ Things to know:
 - Hardware that was **not** tested for this patch: every real printer. The LAN path is tested against a real TCP socket, everything else against fakes. Test on the real printers before trusting a model.
 - `serialport`, `usb` and `pdf-to-printer` are `optionalDependencies` and are never bundled (`scripts/build.mjs` keeps them external). When packaging, add them (and `node_modules/pdf-to-printer/dist`, which holds SumatraPDF) to the files that stay outside the asar archive.
 - The print server address is taken from `FUNOVA_API_URL` (`.../api/identity` becomes `.../api/core`). Override it with `FUNOVA_CORE_URL`.
+
+## Working without internet (E-3)
+
+The counter keeps working when the internet is gone, and nothing is lost or done twice.
+
+- **Signing in offline.** While online, the counter gets a signed *offline pass* from the server (`GET /device/pass`): the people allowed to work here and the
+  argon2 hash of each PIN (never the PIN). Offline, a person picks their name and types their PIN; it is checked on this computer (`hash-wasm`, about 0.1 s).
+  The pass is renewed every hour (and at once after someone chooses their own PIN), lasts as long as the counter's "offline hours" rule, cannot be stretched by
+  turning the clock back, locks a person for a few minutes after 5 wrong PINs (the lock survives a restart), and refuses people who still have a first-time PIN.
+- **Saving work.** Every piece of work (`syncRecord`) is written to the disk *before* the screen is told it worked. If the disk is full the answer is a plain
+  "not saved" and nothing is queued. Files are sealed with AES-256-GCM; the key lives only in the operating system's vault. Writes are atomic (temporary file, fsync, rename),
+  the previous copy is kept, and a damaged file falls back to the previous copy or to the daily backup (7 are kept).
+- **Sending.** The offline engine in `src/vendor/sync-client` (a copy of the backend's `packages/sync-client`, with 3 small fixes listed in its README) sends work in order, once
+  (every command has an id; the server answers "duplicate" if it already has it), and gives this counter its own gap-free bill numbers (`CODE/FY/00001`).
+  Work waits, in order, while nobody is signed in or the server refuses the token.
+- **Who sends.** Core-api needs a staff token. If somebody signs in offline and nobody holds a session, the screen asks them for their PIN **once** when the internet is back
+  (`upgradeSession`); it is checked online and never kept. Work done by someone other than the token holder carries the offline pass so the server can verify who did it.
+- **Menu and orders on this computer.** `bootstrap` (menu, taxes, floors, settings, printing, kitchen, tills, open orders) is downloaded once and kept fresh by `pull`.
+- **Erase.** When the server says "erase yourself" (reset or removed), the queue, menu, pass, PIN locks and the key are all destroyed.
+- **Closing the app** tells the back office "offline" at once (`POST /device/bye`); the heartbeat is every 15 s.
+
+Not done here (see the roadmap): device-token auth for `/sync` and `/printing/hub` (B-16), the order screens that use `syncRecord`/`syncBillNumber` (E-4).
+
+Tests: `npm test` (store, pass, sync service, transport, agent offline). The two end-to-end scripts that run the real identity-service and core-api are in `e2e/` (see `e2e/README.md`).
