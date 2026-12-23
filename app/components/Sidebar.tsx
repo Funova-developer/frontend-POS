@@ -9,6 +9,7 @@ import {
   FaCashRegister,
   FaCog,
   FaDesktop,
+  FaPrint,
   FaShieldAlt,
   FaThLarge,
   FaTimes,
@@ -93,6 +94,13 @@ export default function Sidebar({
       icon: <FaDesktop size={15} />,
       group: "main",
       requiredAnyPerms: PAGE_PERMS.devices,
+    },
+    {
+      id: "printing",
+      label: "Printing",
+      icon: <FaPrint size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.printing,
     },
     {
       id: "security",

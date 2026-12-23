@@ -15,6 +15,7 @@ import {
   DeviceSessionRow,
   DeviceStatusKey,
   PairingLookup,
+  DevicePresence,
   PartialDeviceRule,
   PartialSessionRule,
   SessionPolicyFull,
@@ -127,6 +128,10 @@ export const orgApi = {
   },
   listDevicesPage(query: { page: number; limit: number; search?: string; outlet_id?: string; kind?: string; status?: string }) {
     return apiRequest<DevicePage>("/devices", { query });
+  },
+  /** The smallest answer to "who is online right now?": asked every few seconds while the Devices page is open. */
+  devicePresence() {
+    return apiRequest<DevicePresence>("/devices/presence");
   },
   getDevice(id: string) {
     return apiRequest<PosDevice>(`/devices/${id}`);

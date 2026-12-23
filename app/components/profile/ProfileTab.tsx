@@ -185,7 +185,7 @@ export default function ProfileTab() {
     }
   };
 
-  const isPinOnly = !user?.email; // till staff have no email
+  const isPinOnly = !user?.email; // counter staff have no email
 
   return (
     <>

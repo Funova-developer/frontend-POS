@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FaCamera, FaCheckCircle, FaDesktop, FaMobileAlt, FaShieldAlt } from "react-icons/fa";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
@@ -28,6 +28,8 @@ function useCountdown(expiresAt?: string) {
   return Math.max(0, Math.floor((new Date(expiresAt).getTime() - now) / 1000));
 }
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+const platformName = (p?: string | null) => ({ windows: "Windows computer", android: "Android tablet", ios: "iPad / iPhone", macos: "Mac", linux: "Linux computer" } as Record<string, string>)[(p ?? "").toLowerCase()] ?? "A device";
 
 export default function PairWizard({
   outlets,
@@ -62,7 +64,50 @@ export default function PairWizard({
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<PairingCode | null>(null);
   const [paired, setPaired] = useState<PosDevice | null>(null);
+  /** Set when the device has used the code we showed: the wizard then switches to "connected" by itself. */
+  const [connected, setConnected] = useState<PosDevice | null>(null);
+  const [connectedNoInfo, setConnectedNoInfo] = useState(false);
   const left = useCountdown(created?.expires_at ?? lookup?.expires_at);
+
+  // While the code is on screen, ask every 3 seconds whether it is still waiting.
+  // A code that is no longer waiting (and has not expired or been cancelled by us) was used by the device.
+  const codeId = created?.id;
+  const codeName = created?.name;
+  const codeOutlet = created?.outlet_id;
+  const codeCreatedAt = useRef(0);
+  useEffect(() => {
+    if (step !== "result" || !codeId || connected || connectedNoInfo) return;
+    let stopped = false;
+    let busyNow = false;
+    const check = async () => {
+      if (busyNow || stopped) return;
+      busyNow = true;
+      try {
+        const waiting = await orgApi.listPairingCodes();
+        if (stopped || waiting.some((c) => c.id === codeId)) return;
+        // The code is gone. Find the device that was just paired with it.
+        const list = await orgApi.listDevices({ limit: 200 });
+        if (stopped) return;
+        const since = (codeCreatedAt.current || Date.now()) - 60_000;
+        const mine = list
+          .filter((d) => d.status !== "revoked" && d.outlet_id === codeOutlet && d.name === codeName && d.paired_at && new Date(d.paired_at).getTime() >= since)
+          .sort((a, b) => new Date(b.paired_at ?? 0).getTime() - new Date(a.paired_at ?? 0).getTime())[0];
+        if (mine) {
+          setConnected(mine);
+          toast.success(`${mine.name} is connected.`, "Device paired");
+        } else if (Date.now() < new Date(created?.expires_at ?? 0).getTime()) {
+          // Gone before it expired, but no matching device: the code was cancelled somewhere else or used just now.
+          setConnectedNoInfo(true);
+        }
+        void onDone();
+      } catch { /* a missed check is fine, the next one runs in 3 seconds */ } finally {
+        busyNow = false;
+      }
+    };
+    const t = setInterval(() => void check(), 3000);
+    return () => { stopped = true; clearInterval(t); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, codeId, connected, connectedNoInfo]);
 
   const sameOutlet = devices.filter((d) => d.outlet_id === outletId && d.status !== "revoked" && d.kind === kind);
 
@@ -95,6 +140,7 @@ export default function PairWizard({
     try {
       const common = { name: name.trim(), kind, outlet_id: outletId, station: kind === "kds" && station.trim() ? station.trim() : undefined, password };
       if (way === "show") {
+        codeCreatedAt.current = Date.now();
         setCreated(await orgApi.createPairingCode(common));
         setStep("result");
       } else {
@@ -137,7 +183,7 @@ export default function PairWizard({
   const detailsReady = baseOk && (way === "show" || (lookedUp && /^\d{4}$/.test(match)));
 
   return (
-    <Modal open onClose={step === "result" && created ? cancelCode : onClose} title={step === "result" ? (created ? "Pair the device now" : "Device paired") : "Pair a new device"}
+    <Modal open onClose={step === "result" && created && !connected && !connectedNoInfo ? cancelCode : onClose} title={step === "result" ? (created && !connected && !connectedNoInfo ? "Pair the device now" : "Device paired") : "Pair a new device"}
       description={step === "way" ? "Counters, captain handhelds, kitchen screens and more." : undefined} size="lg" dirty={step === "details" && name !== ""}>
       {step === "way" && (
         <div className="d-flex flex-column gap-3">
@@ -179,7 +225,7 @@ export default function PairWizard({
               )}
               {lookup && (
                 <div className="small d-flex flex-wrap align-items-center gap-2" aria-live="polite">
-                  <FaCheckCircle color="#16a34a" /> Found: {lookup.platform ?? "a device"}{lookup.app_version ? `, app ${lookup.app_version}` : ""}{lookup.install_id_hint ? `, ends ${lookup.install_id_hint}` : ""}. Expires in {mmss(left)}.
+                  <FaCheckCircle color="#16a34a" /> Found: {platformName(lookup.platform)}{lookup.app_version ? `, Funova ${lookup.app_version}` : ""}. Now check the 4-digit number below. Expires in {mmss(left)}.
                 </div>
               )}
               {lookup && (
@@ -239,12 +285,26 @@ export default function PairWizard({
         </div>
       )}
 
-      {step === "result" && created && (
+      {step === "result" && created && (connected || connectedNoInfo) && (
+        <div className="d-flex flex-column gap-3 align-items-center text-center" aria-live="polite">
+          <FaCheckCircle size={44} color="#16a34a" />
+          <div className="fw-bold fs-5">{connected ? `${connected.name} is connected` : `${created.name} is connected`}</div>
+          <div className="small text-secondary">
+            {connected ? `${platformName(connected.platform)}${connected.app_version ? `, Funova ${connected.app_version}` : ""}. ` : ""}
+            The code is used up and no longer works.
+          </div>
+          <div className="pos-surface-muted p-3 small text-start w-100">Next: create PINs for the people who will work on it (Counter PINs tab). They will see their names on the device and sign in with the PIN.</div>
+          <Button onClick={onClose}>Done</Button>
+        </div>
+      )}
+
+      {step === "result" && created && !connected && !connectedNoInfo && (
         <div className="d-flex flex-column gap-3 align-items-center text-center">
           <div className="small text-secondary">For {created.name} ({kindLabel(created.kind)})</div>
           <div className="fv-code-big" aria-label="Pairing code">{prettyCode(created.code ?? "")}</div>
           {created.qr_link && <QrCodeSvg value={created.qr_link} size={200} label="Pairing QR code" />}
           <div className={`fw-semibold ${left === 0 ? "text-danger" : ""}`} aria-live="off">{left > 0 ? `Works for ${mmss(left)}, once` : "Expired. Make a new code."}</div>
+          {left > 0 && <div className="small text-secondary">Waiting for the device. This window changes by itself when it connects.</div>}
           <ol className="fv-steps text-start">
             <li>Open the Funova app on the device and choose <strong>Pair</strong>.</li>
             <li>Scan this QR, or type the code.</li>
@@ -259,7 +319,7 @@ export default function PairWizard({
         <div className="d-flex flex-column gap-3 align-items-center text-center">
           <FaCheckCircle size={40} color="#16a34a" />
           <div className="fw-bold">{paired.name} is ready</div>
-          <div className="small text-secondary">It will sign in staff with a PIN. Create PINs under the Till PINs tab.</div>
+          <div className="small text-secondary">It will sign in staff with a PIN. Create PINs under the Counter PINs tab.</div>
           <Button onClick={onClose}>Done</Button>
         </div>
       )}
