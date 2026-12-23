@@ -259,7 +259,7 @@ export default function PairWizard({
         <div className="d-flex flex-column gap-3 align-items-center text-center">
           <FaCheckCircle size={40} color="#16a34a" />
           <div className="fw-bold">{paired.name} is ready</div>
-          <div className="small text-secondary">It will sign in staff with a PIN. Create PINs under the Till PINs tab.</div>
+          <div className="small text-secondary">It will sign in staff with a PIN. Create PINs under the Counter PINs tab.</div>
           <Button onClick={onClose}>Done</Button>
         </div>
       )}

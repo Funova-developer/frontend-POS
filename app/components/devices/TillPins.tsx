@@ -63,7 +63,7 @@ export default function TillPins({ outlets }: { outlets: Outlet[] }) {
   return (
     <div className="pos-surface p-3 p-md-4 d-flex flex-column gap-3">
       <div>
-        <h2 className="h6 fw-bold mb-1 d-flex align-items-center gap-2"><FaKey size={12} /> Till PINs</h2>
+        <h2 className="h6 fw-bold mb-1 d-flex align-items-center gap-2"><FaKey size={12} /> Counter PINs</h2>
         <div className="small text-secondary">Staff sign in on counters and handhelds with a PIN. Make a one-time PIN for someone; they choose their own at first sign-in. Making a new one also unlocks a locked PIN.</div>
       </div>
       <div style={{ maxWidth: 360 }}>
@@ -71,7 +71,7 @@ export default function TillPins({ outlets }: { outlets: Outlet[] }) {
         <Select value={outletId} onValueChange={setPicked} options={usable.map((o) => ({ value: o.id, label: o.name, description: o.property_name }))} />
       </div>
       {error ? <ErrorState message={error} onRetry={() => void load()} /> : people === null ? <LoadingState label="Loading people..." /> : people.length === 0 ? (
-        <EmptyState title="No counter staff here yet" description="Add people with a till role at this outlet from the Users page. They will show up here." />
+        <EmptyState title="No counter staff here yet" description="Add people with a counter role at this outlet from the Users page. They will show up here." />
       ) : (
         <div className="table-responsive">
           <table className="table fv-table align-middle mb-0">

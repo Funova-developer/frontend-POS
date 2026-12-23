@@ -74,7 +74,7 @@ export default function SignInTab() {
     }
   };
 
-  /* ---------------- Till PIN ---------------- */
+  /* ---------------- Counter PIN ---------------- */
   const [pin, setPin] = useState("");
   const [pinPwd, setPinPwd] = useState("");
   const [pinErrors, setPinErrors] = useState<ValidationErrors>({});
@@ -139,7 +139,7 @@ export default function SignInTab() {
 
       <SectionCard
         title="Counter PIN"
-        description="Work at a till or counter? A short PIN lets you sign in there fast. It works only on devices your business has paired, never on the web."
+        description="Work at a counter? A short PIN lets you sign in there fast. It works only on devices your business has paired, never on the web."
         icon={<FaThLarge size={14} />}
         status={
           <div className="form-check form-switch m-0 d-flex align-items-center gap-2">

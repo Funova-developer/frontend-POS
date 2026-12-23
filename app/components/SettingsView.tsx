@@ -60,7 +60,7 @@ export default function SettingsView() {
           <div className="d-flex flex-wrap gap-2">
             <Link href="/security?tab=policies" className="btn btn-sm btn-outline-secondary">Counter and sign-in rules</Link>
             <Link href="/devices" className="btn btn-sm btn-outline-secondary">Counters &amp; devices</Link>
-            <Link href="/devices?tab=pins" className="btn btn-sm btn-outline-secondary">Till PINs</Link>
+            <Link href="/devices?tab=pins" className="btn btn-sm btn-outline-secondary">Counter PINs</Link>
           </div>
         </div>
       )}

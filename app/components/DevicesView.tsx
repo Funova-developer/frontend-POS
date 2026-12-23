@@ -84,7 +84,7 @@ export default function DevicesView() {
         actions={canManage ? <Button leftIcon={<FaPlus size={11} />} onClick={() => setPairing(true)}>Pair a device</Button> : undefined} />
 
       <div className="fv-tabs" role="tablist">
-        {([["devices", "Counters & devices"], ["pins", "Till PINs"]] as const).map(([k, l]) => (
+        {([["devices", "Counters & devices"], ["pins", "Counter PINs"]] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={`fv-tab ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>

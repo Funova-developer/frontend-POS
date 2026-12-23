@@ -1,0 +1,27 @@
+{
+  "name": "funova-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Funova POS counter app (Windows). Pairs with a business, signs staff in with PINs and locks itself.",
+  "author": "Funova",
+  "main": "dist/main.cjs",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "test": "node --experimental-transform-types --test \"test/**/*.test.ts\"",
+    "lint": "node scripts/check-security.mjs"
+  },
+  "dependencies": {
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@electron/fuses": "^1.8.0",
+    "@types/node": "^22.0.0",
+    "electron": "^39.0.0",
+    "esbuild": "^0.25.0",
+    "qrcode-generator": "^2.0.4",
+    "typescript": "^5.9.0"
+  }
+}
