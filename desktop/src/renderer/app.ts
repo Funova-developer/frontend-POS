@@ -18,6 +18,9 @@ let ownPin = { cur: '', next: '', again: '' };
 let ownPinError: string | null = null;
 let codeText = '';
 let lastPhase = '';
+let view: 'home' | 'printing' = 'home';
+let printNote: { id: string; ok: boolean; text: string } | null = null;
+let printBusy: string | null = null;
 
 const colorOf = (name: string) => [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 8;
 const initial = (name: string) => (name.trim().charAt(0) || '?').toUpperCase();
@@ -232,11 +235,68 @@ function screenChoosePin(s: AppState) {
     h('div', { class: 'actions' }, btn('Switch user', () => run(api.signOut()), 'ghost', s.busy), btn(s.busy ? 'Saving...' : 'Save my PIN', go, 'primary', s.busy)));
 }
 
+const STATUS_TEXT: Record<string, string> = { online: 'Ready', unknown: 'Not checked yet', offline: 'Not reachable', paper_out: 'Out of paper', paper_low: 'Paper almost finished', cover_open: 'Cover open', error: 'Needs attention' };
+const STATUS_TONE: Record<string, string> = { online: 'good', unknown: 'idle', offline: 'bad', paper_out: 'bad', paper_low: 'warn', cover_open: 'bad', error: 'bad' };
+const CONN_TEXT: Record<string, string> = { lan: 'Network', usb: 'USB', system: 'Windows printer', bluetooth: 'Bluetooth', serial: 'Serial port' };
+const HUB_TEXT: Record<string, string> = { running: 'Printing is on', waiting_sign_in: 'Waiting for someone to sign in', offline: 'No connection to the server', stopped: 'Printing is off' };
+const ago = (iso: string) => { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+
+function printerSummary(s: AppState) {
+  const p = s.printing;
+  if (!p) return null;
+  const bad = p.printers.filter((x) => !['online', 'unknown'].includes(x.status)).length;
+  const tone = p.status === 'running' ? (bad ? 'warn' : 'good') : p.status === 'stopped' ? 'idle' : 'warn';
+  return h('button', { class: 'card-btn', type: 'button', on: { click: () => { view = 'printing'; render(); } } },
+    h('span', { class: 'card-ic' }, icon('printer', 24)),
+    h('span', { class: 'card-body' },
+      h('strong', { text: p.printers.length ? `${p.printers.length} printer${p.printers.length === 1 ? '' : 's'} on this computer` : 'No printer set up on this computer' }),
+      h('small', { text: p.printers.length ? `${HUB_TEXT[p.status] ?? ''}${bad ? ` · ${bad} need${bad === 1 ? 's' : ''} attention` : ''}${p.printedToday ? ` · ${p.printedToday} printed today` : ''}` : 'Add printers on the website under Printing, then they show up here.' })),
+    h('i', { class: `dot-s ${tone}` }));
+}
+
 function screenHome(s: AppState) {
+  if (view === 'printing') return screenPrinting(s);
   const d = s.device!;
   return frame(s, h('div', { class: 'home-top' }, avatar(s.user?.name ?? '?', true), h('div', {}, h('h1', { text: `Hello, ${s.user?.name ?? ''}` }), h('p', { class: 'sub', text: `${d.name} · ${d.outlet}` }))),
     h('div', { class: 'ok-note' }, h('strong', { text: 'You are signed in.' }), h('span', { text: ' Taking orders and billing arrive in the next update. The counter is paired, online and ready.' })),
-    banner(s), h('div', { class: 'actions' }, btn('Switch user', () => run(api.signOut()), 'primary', false, 'switch')));
+    printerSummary(s), banner(s), h('div', { class: 'actions' }, btn('Switch user', () => run(api.signOut()), 'primary', false, 'switch')));
+}
+
+async function doPrintTest(id: string, kind: 'test' | 'ruler' | 'drawer') {
+  printBusy = `${id}:${kind}`; printNote = null; render();
+  try { const r = await api.printTest({ printerId: id, kind }); printNote = { id, ok: r.ok, text: r.message }; }
+  catch { printNote = { id, ok: false, text: 'Could not start the test.' }; }
+  printBusy = null; render();
+}
+
+function printerCard(p: NonNullable<AppState['printing']>['printers'][number]) {
+  const tone = STATUS_TONE[p.status] ?? 'idle';
+  const b = (label: string, kind: 'test' | 'ruler' | 'drawer', ic: string) => h('button', { class: 'mini', type: 'button', disabled: printBusy !== null, on: { click: () => void doPrintTest(p.id, kind) } }, icon(ic, 18), printBusy === `${p.id}:${kind}` ? 'Sending...' : label);
+  return h('div', { class: `pcard tone-${tone}` },
+    h('div', { class: 'pc-top' }, h('span', { class: 'card-ic' }, icon('printer', 24)),
+      h('div', { class: 'pc-name' }, h('strong', { text: p.name }), h('small', { text: `${CONN_TEXT[p.connection] ?? p.connection}${p.address ? ` · ${p.address}` : ''} · ${p.paper}` })),
+      h('span', { class: `pill ${tone}` }, h('i', { class: 'dot-s' }), STATUS_TEXT[p.status] ?? p.status)),
+    p.detail && tone !== 'good' ? h('div', { class: 'pc-detail', text: p.detail }) : null,
+    h('div', { class: 'pc-actions' }, b('Test print', 'test', 'printer'), b('Check width', 'ruler', 'check'), p.hasDrawer ? b('Open drawer', 'drawer', 'drawer') : null),
+    printNote && printNote.id === p.id ? h('div', { class: `note ${printNote.ok ? 'ok' : 'bad'}`, role: 'status', text: printNote.text }) : null);
+}
+
+function screenPrinting(s: AppState) {
+  const p = s.printing;
+  const jobs = p?.jobs ?? [];
+  return frame(s, back(() => { view = 'home'; render(); }, 'Back'),
+    heading('Printing', 'Printers connected to this computer. Slips for the kitchen and bills are drawn by the server and printed here.'),
+    p && p.status !== 'running' ? h('div', { class: `banner banner-${p.status === 'waiting_sign_in' ? 'info' : 'warning'}`, text: p.reason ?? HUB_TEXT[p.status] ?? '' }) : null,
+    p?.printers.length ? h('div', { class: 'plist' }, ...p.printers.map(printerCard))
+      : h('div', { class: 'empty' }, icon('printer', 34), h('strong', { text: 'No printer is set up for this computer' }), h('span', { text: 'On the website, open Printing, add a printer and choose this counter as its computer.' })),
+    h('div', { class: 'print-stats' },
+      h('div', {}, h('strong', { text: String(p?.printedToday ?? 0) }), h('small', { text: 'printed today' })),
+      h('div', {}, h('strong', { text: String(p?.failedToday ?? 0) }), h('small', { text: 'failed today' })),
+      h('div', {}, h('strong', { text: String(p?.queued ?? 0) }), h('small', { text: 'waiting' }))),
+    jobs.length ? h('div', { class: 'jobs' }, h('h3', { text: 'Recent slips' }), ...jobs.slice(0, 8).map((j) => h('div', { class: `job ${j.status}` },
+      h('i', { class: 'dot-s' }), h('span', { class: 'job-t' }, h('strong', { text: j.title }), h('small', { text: `${j.printer} · ${ago(j.at)}` })),
+      h('span', { class: 'job-s', text: j.status === 'printed' ? 'Printed' : j.status === 'printing' ? 'Printing...' : (j.error ?? 'Failed') })))) : null,
+    h('div', { class: 'actions' }, btn('Check printers again', () => { run(api.printRescan()); }, 'ghost', false, 'refresh'), btn('Done', () => { view = 'home'; render(); }, 'primary')));
 }
 
 function screenSimple(s: AppState, title: string, sub: string | null, o: { spin?: boolean; retry?: boolean; ic?: string } = {}) {
@@ -271,6 +331,7 @@ function render() {
   if (s.phase !== lastPhase) {
     if (lastPhase) { pin = ''; pickedUser = null; mode = 'pick'; managerPick = false; ownPinError = null; password = ''; code = ''; useRecovery = false; showPassword = false; if (s.phase !== 'sign_in' && s.phase !== 'locked') email = email; }
     lastPhase = s.phase;
+    if (s.phase !== 'signed_in') view = 'home';
   }
   if (s.phase === 'locked' && !pickedUser && s.lastUserId && s.policy?.pin_mode === 'name_pin' && s.staff.some((x) => x.id === s.lastUserId)) { pickedUser = s.lastUserId; mode = 'pin'; }
   const active = document.activeElement as HTMLInputElement | null;

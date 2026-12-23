@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { ApiError } from '../src/core/errors.ts';
+import { ApiError, NetworkError } from '../src/core/errors.ts';
 import { DEVICE, setup, tick } from './helpers.ts';
 
 let current: ReturnType<typeof setup> | null = null;
@@ -160,7 +160,7 @@ describe('signing in with a PIN', () => {
 });
 
 describe('locking', () => {
-  it('locks after the idle time, signs out on the server and asks for the PIN again', async () => {
+  it('locks after the idle time, keeps the session for the printers and asks for the PIN again', async () => {
     const t = await pairedAndReady();
     await t.agent.signIn({ pin: '123459' });
     t.clock.t += 4 * 60_000; t.agent.activity(); t.clock.t += 4 * 60_000;
@@ -172,9 +172,38 @@ describe('locking', () => {
     assert.equal(s.phase, 'locked');
     assert.equal(s.user, null);
     assert.equal(s.lastUserId, 'u1');
-    assert.deepEqual(t.api.loggedOut, ['staff-token-SECRET']);
+    assert.deepEqual(t.api.loggedOut, [], 'a screen lock does not end the session: slips keep printing');
+    assert.equal(await t.agent.printToken(), 'staff-token-SECRET');
     await t.agent.signIn({ pin: '123459' });
     assert.equal(t.agent.getState().phase, 'signed_in');
+    await tick();
+    assert.deepEqual(t.api.loggedOut, ['staff-token-SECRET'], 'the next person replaces the old session');
+  });
+  it('"Switch user" ends the session, so printing stops until someone signs in', async () => {
+    const t = await pairedAndReady();
+    await t.agent.signIn({ pin: '123459' });
+    assert.ok(await t.agent.printToken());
+    await t.agent.signOut();
+    assert.equal(await t.agent.printToken(), null);
+    assert.deepEqual(t.api.loggedOut, ['staff-token-SECRET']);
+  });
+  it('renews the session token before it runs out, one renewal at a time', async () => {
+    const t = await pairedAndReady();
+    await t.agent.signIn({ pin: '123459' });
+    assert.equal(await t.agent.printToken(), 'staff-token-SECRET');
+    t.clock.t += 14.5 * 60_000;                                   // 1 minute left of 15
+    const [a, b] = await Promise.all([t.agent.printToken(), t.agent.printToken()]);
+    assert.equal(a, 'staff-token-R1'); assert.equal(b, 'staff-token-R1'); assert.equal(t.api.refreshCalls, 1);
+    assert.equal(JSON.stringify(t.agent.getState()).includes('R1'), false, 'tokens are never published');
+  });
+  it('a refused renewal ends the session (and a lost connection does not)', async () => {
+    const t = await pairedAndReady();
+    await t.agent.signIn({ pin: '123459' });
+    t.clock.t += 14.5 * 60_000; t.api.refreshError = new NetworkError();
+    assert.equal(await t.agent.printToken(), 'staff-token-SECRET');
+    t.api.refreshError = new ApiError(401, 'INVALID_REFRESH_TOKEN', 'Session ended');
+    assert.equal(await t.agent.printToken(), null);
+    const s = t.agent.getState(); assert.equal(s.phase, 'sign_in'); assert.equal(s.user, null);
   });
   it('never locks when the rule says 0 minutes', async () => {
     const t = make(); t.api.rule = { ...t.api.rule, idle_lock_minutes: 0 };

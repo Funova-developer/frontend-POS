@@ -23,5 +23,10 @@
     "esbuild": "^0.25.0",
     "qrcode-generator": "^2.0.4",
     "typescript": "^5.9.0"
+  },
+  "optionalDependencies": {
+    "pdf-to-printer": "^5.8.1",
+    "serialport": "^13.0.0",
+    "usb": "^3.3.1"
   }
 }

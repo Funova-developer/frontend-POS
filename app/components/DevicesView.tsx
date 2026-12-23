@@ -54,10 +54,13 @@ export default function DevicesView() {
     const t = setTimeout(() => void load(), 0);
     return () => clearTimeout(t);
   }, [load]);
-  // Online dots go stale; refresh quietly every minute.
+  // Online dots must follow reality: refresh quietly every 10 seconds while the tab is open, and the moment it comes back into view.
   useEffect(() => {
-    const t = setInterval(() => void load(), 60000);
-    return () => clearInterval(t);
+    const tick = () => { if (document.visibilityState === "visible") void load(); };
+    const t = setInterval(tick, 10000);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", tick); window.removeEventListener("focus", tick); };
   }, [load]);
 
   const rows = useMemo(() => {

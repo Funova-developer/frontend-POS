@@ -29,6 +29,8 @@ function useCountdown(expiresAt?: string) {
 }
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
+const platformName = (p?: string | null) => ({ windows: "Windows computer", android: "Android tablet", ios: "iPad / iPhone", macos: "Mac", linux: "Linux computer" } as Record<string, string>)[(p ?? "").toLowerCase()] ?? "A device";
+
 export default function PairWizard({
   outlets,
   devices,
@@ -179,7 +181,7 @@ export default function PairWizard({
               )}
               {lookup && (
                 <div className="small d-flex flex-wrap align-items-center gap-2" aria-live="polite">
-                  <FaCheckCircle color="#16a34a" /> Found: {lookup.platform ?? "a device"}{lookup.app_version ? `, app ${lookup.app_version}` : ""}{lookup.install_id_hint ? `, ends ${lookup.install_id_hint}` : ""}. Expires in {mmss(left)}.
+                  <FaCheckCircle color="#16a34a" /> Found: {platformName(lookup.platform)}{lookup.app_version ? `, Funova ${lookup.app_version}` : ""}. Now check the 4-digit number below. Expires in {mmss(left)}.
                 </div>
               )}
               {lookup && (

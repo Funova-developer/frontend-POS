@@ -55,6 +55,10 @@ const ICONS: Record<string, string> = {
   wifioff: 'M3 3l18 18M8.5 8.5A11 11 0 003 12M12 18h.01M16.5 11A8 8 0 0012 9',
   clock: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3',
+  printer: 'M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7zM16 11h.01',
+  refresh: 'M20 12a8 8 0 11-2.3-5.7M20 4v5h-5',
+  drawer: 'M3 14h18v6H3zM5 14l2-6h10l2 6M10 17h4',
+  alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
 };
 export function icon(name: keyof typeof ICONS | string, size = 22): SVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');

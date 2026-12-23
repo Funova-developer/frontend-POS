@@ -79,6 +79,8 @@ export class FakeApi implements DeviceApiPort {
     }
     return { access_token: 'staff-token-SECRET', refresh_token: 'refresh-SECRET', expires_in: 900, user: { id: 'owner1', name: 'Olivia Owner' }, pin_must_change: false };
   }
+  refreshCalls = 0; refreshError: Error | null = null;
+  async refresh(rt: string) { this.refreshCalls++; if (this.refreshError) throw this.refreshError; return { access_token: `staff-token-R${this.refreshCalls}`, refresh_token: `refresh-R${this.refreshCalls}`, expires_in: 900 }; }
   async logout(t: string) { this.calls.push('logout'); this.loggedOut.push(t); }
   async changeOwnPin(_t: string, i: { current_pin: string; new_pin: string }) { this.guard('changePin'); this.changedPin = i; }
 }

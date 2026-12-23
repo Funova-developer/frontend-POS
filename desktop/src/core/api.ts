@@ -37,6 +37,7 @@ const pinLoginResponse = z.object({
   access_token: z.string(), refresh_token: z.string(), expires_in: z.number(),
   user: z.object({ id: z.string(), name: z.string() }), pin_must_change: z.boolean().optional(),
 });
+const refreshResponse = z.object({ access_token: z.string(), refresh_token: z.string(), expires_in: z.number() }).passthrough();
 const okResponse = z.object({ ok: z.literal(true) });
 
 export type PairRequest = z.infer<typeof requestResponse>;
@@ -60,6 +61,8 @@ export interface DeviceApiPort {
   pinLogin(token: string, input: { pin: string; user_id?: string }): Promise<PinLogin>;
   passwordLogin(token: string, input: { email: string; password: string; code?: string; recovery_code?: string }): Promise<PinLogin>;
   logout(staffToken: string): Promise<void>;
+  /** Trades the signed-in person's refresh token for fresh tokens (the old refresh token stops working). */
+  refresh(refreshToken: string): Promise<{ access_token: string; refresh_token: string; expires_in: number }>;
   changeOwnPin(staffToken: string, input: { current_pin: string; new_pin: string }): Promise<void>;
 }
 
@@ -129,6 +132,7 @@ export class HttpDeviceApi implements DeviceApiPort {
   staff(token: string) { return this.call(staffResponse, 'GET', '/device/staff', { token }); }
   passwordLogin(token: string, i: { email: string; password: string; code?: string; recovery_code?: string }) { return this.call(pinLoginResponse, 'POST', '/device/auth/password', { token, body: i }); }
   pinLogin(token: string, i: { pin: string; user_id?: string }) { return this.call(pinLoginResponse, 'POST', '/device/auth/pin', { token, body: i }); }
+  async refresh(refreshToken: string) { const r = await this.call(refreshResponse, 'POST', '/auth/refresh', { body: { refresh_token: refreshToken } }); return { access_token: r.access_token, refresh_token: r.refresh_token, expires_in: r.expires_in }; }
   async logout(staffToken: string) { await this.call(z.unknown(), 'POST', '/auth/logout', { token: staffToken, body: {} }); }
   async changeOwnPin(staffToken: string, i: { current_pin: string; new_pin: string }) {
     await this.call(z.unknown(), 'POST', '/auth/pin', { token: staffToken, body: i });

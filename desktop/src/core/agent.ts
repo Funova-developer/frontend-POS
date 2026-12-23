@@ -18,7 +18,7 @@ export interface AgentOptions {
   pausedRetryMs?: number;
 }
 
-type Staff = { accessToken: string; userId: string; userName: string };
+type Staff = { accessToken: string; refreshToken: string; expiresAt: number; userId: string; userName: string };
 const PIN_RE = /^\d{4,8}$/;
 
 /**
@@ -47,6 +47,8 @@ export class DeviceAgent {
   private deviceToken: string | null = null;
   private deviceTokenExpiresAt = 0;
   private staff: Staff | null = null;
+  private outlet: string | null = null;
+  private deviceIdValue: string | null = null;
 
   private lastActivity = 0;
   private lastContact: number | null = null;
@@ -130,6 +132,8 @@ export class DeviceAgent {
   }
 
   private showDevice(d: DescribedDevice) {
+    this.outlet = d.outlet?.id ?? null;
+    this.deviceIdValue = d.device_id;
     this.set({
       device: { name: d.name, kind: d.kind, station: d.station ?? null, outlet: d.outlet?.name ?? '', business: d.tenant?.name ?? '', seriesNo: d.series_no },
       policy: { pin_length: d.policy.pin_length, pin_mode: d.policy.pin_mode, idle_lock_minutes: d.policy.idle_lock_minutes, offline_hours: d.policy.offline_hours },
@@ -437,9 +441,11 @@ export class DeviceAgent {
     } finally { this.set({ busy: false }); }
   }
 
-  private async finishSignIn(r: { access_token: string; user: { id: string; name: string }; pin_must_change?: boolean }) {
+  private async finishSignIn(r: { access_token: string; refresh_token?: string; expires_in?: number; user: { id: string; name: string }; pin_must_change?: boolean }) {
     this.contactOk();
-    this.staff = { accessToken: r.access_token, userId: r.user.id, userName: r.user.name };
+    // A screen lock keeps the last person's session alive so the printers keep working. Whoever signs in next replaces it.
+    if (this.staff) void this.api.logout(this.staff.accessToken).catch(() => undefined);
+    this.staff = { accessToken: r.access_token, refreshToken: r.refresh_token ?? '', expiresAt: this.now() + (r.expires_in ?? 900) * 1000, userId: r.user.id, userName: r.user.name };
     this.lastActivity = this.now();
     await this.identity.update((d) => { d.last_user_id = r.user.id; }).catch(() => undefined);
     this.set({ user: { id: r.user.id, name: r.user.name }, lastUserId: r.user.id, pinLockedUntil: null, lockedAt: null, message: null, needsCode: false,
@@ -512,9 +518,13 @@ export class DeviceAgent {
     this.set({ user: null });
   }
 
+  /**
+   * "Lock" hides the screen and nothing more: the session stays in this program's memory (never on screen, never on disk) so slips
+   * keep printing while the counter is locked. "Switch user" (signOut) ends the session on the server.
+   */
   async lock(): Promise<void> {
     if (this.state.phase !== 'signed_in' && this.state.phase !== 'choose_pin') return;
-    this.dropStaff(true);
+    this.set({ user: null });
     this.set({ phase: 'locked', lockedAt: new Date(this.now()).toISOString(), message: null });
     await this.refreshStaff(true).catch(() => undefined);
   }
@@ -525,6 +535,35 @@ export class DeviceAgent {
     this.set({ phase: 'sign_in', message: null, needsCode: false });
     await this.refreshStaff(true).catch(() => undefined);
   }
+
+  /** The token the print hub works with, kept fresh. Only the main process ever calls this; it is never published. */
+  private refreshing: Promise<void> | null = null;
+  async printToken(): Promise<string | null> {
+    const s = this.staff;
+    if (!s) return null;
+    if (s.refreshToken && s.expiresAt - this.now() < 60_000) {
+      this.refreshing ??= this.renewStaff(s).finally(() => { this.refreshing = null; });
+      await this.refreshing;
+    }
+    return this.staff?.accessToken ?? null;
+  }
+  private async renewStaff(s: Staff): Promise<void> {
+    try {
+      const r = await this.api.refresh(s.refreshToken);
+      if (this.staff === s) this.staff = { ...s, accessToken: r.access_token, refreshToken: r.refresh_token, expiresAt: this.now() + r.expires_in * 1000 };
+    } catch (e) {
+      if (e instanceof NetworkError) return;                                  // offline: try again at the next call
+      if (this.staff !== s) return;
+      this.staff = null;                                                       // the server ended this session (signed out elsewhere, disabled, expired)
+      if (this.state.phase === 'signed_in' || this.state.phase === 'choose_pin') this.set({ user: null, phase: 'sign_in', message: 'Your session ended. Please sign in again.' });
+      else this.set({ user: null });
+    }
+  }
+  /** The print hub reports here; the screen shows it. */
+  setPrinting(v: AppState['printing']) { if (!this.disposed) this.set({ printing: v }); }
+  /** Which outlet this counter works for (the print server needs it). */
+  outletId(): string | null { return this.outlet; }
+  deviceId(): string | null { return this.deviceIdValue; }
 
   /** The "Try again" button on any waiting screen. */
   async retry() {

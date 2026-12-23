@@ -28,6 +28,8 @@ export type Banner = { tone: 'info' | 'warning' | 'danger'; text: string } | nul
 export interface StaffEntry { id: string; name: string; role: string; requires_name: boolean }
 export interface PolicyView { pin_length: number; pin_mode: 'pin_only' | 'name_pin'; idle_lock_minutes: number; offline_hours: number }
 
+import type { HubView } from './printing/view.ts';
+
 export interface AppState {
   phase: Phase;
   online: boolean;
@@ -51,11 +53,13 @@ export interface AppState {
   /** Email sign-in: the person uses two-step verification, so the screen must ask for the code too. */
   needsCode: boolean;
   minAppVersion: string | null;
+  /** The printers of this computer and the slips going through them (null until the counter is connected). */
+  printing: HubView | null;
 }
 
 export const initialState = (appVersion: string): AppState => ({
   phase: 'starting', online: true, appVersion, device: null, pairing: null, policy: null, staff: [], user: null, lastUserId: null,
-  pinLockedUntil: null, lockedAt: null, message: null, banner: null, busy: false, needsCode: false, minAppVersion: null,
+  pinLockedUntil: null, lockedAt: null, message: null, banner: null, busy: false, needsCode: false, minAppVersion: null, printing: null,
 });
 
 /** Everything the window may ask the main process to do. Each one is checked again in the main process. */
@@ -75,9 +79,12 @@ export interface FunovaBridge {
   lock(): Promise<void>;
   signOut(): Promise<void>;
   retry(): Promise<void>;
+  /** Printing: a quick test on one of this computer's printers. */
+  printTest(input: { printerId: string; kind: 'test' | 'ruler' | 'drawer' }): Promise<{ ok: boolean; message: string }>;
+  printRescan(): Promise<void>;
 }
 export const CHANNELS = {
   getState: 'funova:get-state', state: 'funova:state', startPairing: 'funova:start-pairing', showEnterCode: 'funova:show-enter-code',
   enterCode: 'funova:enter-code', backToStart: 'funova:back-to-start', newPairingCode: 'funova:new-pairing-code', signIn: 'funova:sign-in',
-  changeOwnPin: 'funova:change-own-pin', signInWithPassword: 'funova:sign-in-password', continueFromWelcome: 'funova:continue-welcome', activity: 'funova:activity', lock: 'funova:lock', signOut: 'funova:sign-out', retry: 'funova:retry',
+  changeOwnPin: 'funova:change-own-pin', signInWithPassword: 'funova:sign-in-password', continueFromWelcome: 'funova:continue-welcome', activity: 'funova:activity', lock: 'funova:lock', signOut: 'funova:sign-out', retry: 'funova:retry', printTest: 'funova:print-test', printRescan: 'funova:print-rescan',
 } as const;

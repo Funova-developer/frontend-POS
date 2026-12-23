@@ -159,3 +159,56 @@ describe('the counter app against the real server', { skip: E ? false : 'set FUN
     assert.equal(again.agent.getState().device?.name, 'Counter E2E 7');
   });
 });
+
+describe('what the back office sees (real server)', { skip: E ? false : 'set FUNOVA_E2E_ENV' }, () => {
+  it('a connected counter shows as online in the devices list, right away and after each heartbeat', async () => {
+    const owner = (await call('POST', '/auth/login', { body: { email: E.ownerEmail, password: E.password } })).json.access_token;
+    const made = await call('POST', '/devices/pairing-codes', { token: owner, body: { name: 'Counter Online Check', kind: 'pos', outlet_id: E.main, password: E.password } });
+    const vault = new MemoryVault();
+    const platform: PlatformAdapter = { vault, host: () => ({ platform: 'windows', osVersion: '11', appVersion: '1.0.0', hostname: 'PC' }), async wipeLocalData() {} };
+    const agent = new DeviceAgent({ api: new HttpDeviceApi({ baseUrl: E.base }), platform, identity: new IdentityStore(vault), heartbeatMs: 400, idleCheckMs: 3_600_000, retryMs: [3_600_000] });
+    try {
+      await agent.init(); await agent.showEnterCode(); await agent.enterCode(made.json.qr_link);
+      const row = async () => (await call('GET', '/devices?search=Counter%20Online%20Check', { token: owner })).json.data[0];
+      const first = await row();
+      assert.equal(first.online, true, 'online right after it connected');
+      const seen1 = first.last_seen_at;
+      await tick(1500);
+      const second = await row();
+      assert.equal(second.online, true);
+      assert.notEqual(second.last_seen_at, seen1, 'the heartbeat keeps moving "last seen"');
+    } finally { agent.dispose(); }
+  });
+});
+
+describe('the print session on the real server', { skip: E ? false : 'set FUNOVA_E2E_ENV' }, () => {
+  it('a lock keeps the session, the token is renewed for real before it runs out, and switching user ends it', async () => {
+    const owner = (await call('POST', '/auth/login', { body: { email: E.ownerEmail, password: E.password } })).json.access_token;
+    const made = await call('POST', '/devices/pairing-codes', { token: owner, body: { name: 'Counter Print Session', kind: 'pos', outlet_id: E.main, password: E.password } });
+    const vault = new MemoryVault(); let off = 0; let n = 0;
+    const platform: PlatformAdapter = { vault, host: () => ({ platform: 'windows', osVersion: '11', appVersion: '1.0.0', hostname: 'PC' }), async wipeLocalData() {} };
+    const agent = new DeviceAgent({ api: new HttpDeviceApi({ baseUrl: E.base, fetch: ((u: any, i: any) => fetch(u, { ...i, headers: { ...i.headers, 'x-forwarded-for': `10.55.${++n % 250}.9` } })) as typeof fetch }), platform, identity: new IdentityStore(vault),
+      now: () => Date.now() + off, heartbeatMs: 3_600_000, idleCheckMs: 3_600_000, retryMs: [3_600_000] });
+    try {
+      await agent.init(); await agent.showEnterCode(); await agent.enterCode(made.json.qr_link); await agent.continueFromWelcome();
+      await agent.signInWithPassword({ email: E.ownerEmail, password: E.password });
+      assert.equal(agent.getState().phase, 'signed_in', agent.getState().message ?? '');
+      const t1 = await agent.printToken(); assert.ok(t1);
+      assert.equal((await call('GET', '/auth/me', { token: t1! })).status, 200);
+      await agent.lock();
+      assert.equal(agent.getState().phase, 'locked');
+      assert.equal(await agent.printToken(), t1, 'locking does not end the session');
+      assert.equal((await call('GET', '/auth/me', { token: t1! })).status, 200, 'the server still accepts it');
+      await tick(1200);                                              // (tokens carry the second they were made in: a renewal in the same second looks identical)
+      off = 14.5 * 60_000;                                           // the 15-minute token is almost out: the next use renews it
+      const t2 = await agent.printToken(); assert.ok(t2 && t2 !== t1, 'renewed');
+      assert.equal((await call('GET', '/auth/me', { token: t2! })).status, 200, 'the renewed token works');
+      await tick(1200);
+      await agent.signInWithPassword({ email: E.ownerEmail, password: E.password });   // unlock again (a new session replaces the old one)
+      assert.equal(agent.getState().phase, 'signed_in', agent.getState().message ?? '');
+      const t3 = await agent.printToken(); assert.ok(t3 && t3 !== t2);
+      await agent.signOut();
+      assert.equal(await agent.printToken(), null, 'switching user stops printing');
+    } finally { agent.dispose(); }
+  });
+});

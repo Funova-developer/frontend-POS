@@ -11,7 +11,9 @@ const code = z.string().max(200);
 /** Only our own page, in the top frame, may talk to the agent. Everything it sends is checked again here. */
 const fromUs = (e: IpcMainInvokeEvent | IpcMainEvent) => e.senderFrame !== null && e.senderFrame === e.sender.mainFrame && isOurPage(e.senderFrame.url);
 
-export function registerIpc(agent: DeviceAgent, windows: () => WebContents[]) {
+export interface PrintingControls { test(printerId: string, kind: 'test' | 'ruler' | 'drawer'): Promise<{ ok: boolean; message: string }>; rescan(): Promise<void> }
+
+export function registerIpc(agent: DeviceAgent, windows: () => WebContents[], printing: PrintingControls) {
   const handle = <T>(channel: string, schema: z.ZodType<T> | null, run: (v: T) => Promise<unknown> | unknown) => {
     ipcMain.handle(channel, async (e, raw) => {
       if (!fromUs(e)) throw new Error('Not allowed');
@@ -33,6 +35,8 @@ export function registerIpc(agent: DeviceAgent, windows: () => WebContents[]) {
   handle(CHANNELS.lock, null, () => agent.lock());
   handle(CHANNELS.signOut, null, () => agent.signOut());
   handle(CHANNELS.retry, null, () => agent.retry());
+  handle(CHANNELS.printTest, z.object({ printerId: id, kind: z.enum(['test', 'ruler', 'drawer']) }).strict(), (v) => printing.test(v.printerId, v.kind));
+  handle(CHANNELS.printRescan, null, () => printing.rescan());
   ipcMain.on(CHANNELS.activity, (e) => { if (fromUs(e)) agent.activity(); });
 
   agent.subscribe((s) => { for (const wc of windows()) if (!wc.isDestroyed()) wc.send(CHANNELS.state, s); });
