@@ -352,20 +352,94 @@ export interface Permission {
   limit_label?: string;
 }
 
+export type DeviceKindKey = "pos" | "waiter" | "kds" | "kiosk" | "manager" | "hub";
+export type DeviceStatusKey = "active" | "suspended" | "revoked";
+
 export interface PosDevice {
   id: string;
   name: string;
-  kind?: string;
+  kind?: DeviceKindKey | string;
+  station?: string | null;
   device_type?: string;
   outlet_id?: string | null;
   outlet_name?: string | null;
-  status: "active" | "suspended" | "revoked" | "pending";
+  status: DeviceStatusKey | "pending";
   online?: boolean;
+  platform?: string | null;
+  os_version?: string | null;
+  series_no?: number | null;
+  paired_at?: string | null;
+  paired_by_name?: string | null;
   last_seen_at?: string | null;
   last_ip?: string | null;
   ip_address?: string | null;
   app_version?: string | null;
+  wipe_requested?: boolean;
+  wipe_confirmed_at?: string | null;
+  revoked_at?: string | null;
+  revoked_reason?: string | null;
   created_at?: string;
+}
+
+export interface DeviceSessionRow {
+  id: string;
+  user_id: string;
+  user_name: string;
+  auth_method: string | null;
+  signed_in_at: string;
+  last_used_at: string | null;
+}
+
+export interface DevicePage {
+  data: PosDevice[];
+  meta: { page: number; limit: number; total: number; pages: number };
+}
+
+export interface DeviceRule {
+  offline_hours: number;
+  pin_length: number;
+  pin_mode: "pin_only" | "name_pin";
+  idle_lock_minutes: number;
+  max_devices_per_outlet: number;
+}
+export type PartialDeviceRule = { [K in keyof DeviceRule]: DeviceRule[K] | null };
+export interface DevicePolicyView {
+  ceiling: DeviceRule;
+  effective: DeviceRule;
+  by_kind: Record<string, { ceiling: DeviceRule; effective: DeviceRule }>;
+  chosen: { kind: string | null; rule: PartialDeviceRule }[];
+}
+
+export interface SessionRuleValues {
+  max_devices: number;
+  on_limit: "block" | "kick_oldest";
+  idle_timeout_minutes: number;
+  absolute_timeout_days: number;
+}
+export type PartialSessionRule = { [K in keyof SessionRuleValues]: SessionRuleValues[K] | null };
+export interface SessionPolicyEntry {
+  role_id: string | null;
+  role_key: string | null;
+  role_name: string;
+  granted: PartialSessionRule | null;
+  chosen: PartialSessionRule | null;
+  ceiling: SessionRuleValues;
+  effective: SessionRuleValues;
+}
+export interface SessionPolicyFull {
+  unrestricted: boolean;
+  owner_can_edit: boolean;
+  rules: SessionPolicyEntry[];
+}
+
+export interface PairingLookup {
+  request_id: string;
+  platform: string | null;
+  app_version: string | null;
+  install_id_hint: string | null;
+  requested_at: string;
+  expires_at: string;
+  seconds_left: number;
 }
 
 export interface MfaPolicyCoverageItem {
@@ -441,13 +515,16 @@ export interface AuditStatusResponse {
 
 export interface PairingCode {
   id: string;
-  code: string;
+  /** Only present in the answer to "create": the server keeps just a hash. */
+  code?: string;
   qr_link?: string;
   name?: string;
   kind?: string;
+  station?: string | null;
   outlet_id?: string;
+  outlet_name?: string;
+  created_by_name?: string | null;
   expires_at?: string;
-  used?: boolean;
   created_at?: string;
 }
 

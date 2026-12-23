@@ -1113,3 +1113,16 @@ tr[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offs
 .fv-org-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .8rem; color: var(--text-secondary); }
 .fv-org-meta span { display: inline-flex; align-items: center; gap: 6px; }
 .fv-org-icon { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+
+/* ---- Devices: camera scan frame, device cards ---- */
+.fv-scan-frame { position: relative; width: min(100%, 320px); aspect-ratio: 1; border-radius: 18px; overflow: hidden; background: #0b1511; }
+.fv-scan-frame video { width: 100%; height: 100%; object-fit: cover; }
+.fv-scan-corners { position: absolute; inset: 14%; border: 3px solid rgba(255,255,255,.85); border-radius: 16px; box-shadow: 0 0 0 999px rgba(0,0,0,.28); pointer-events: none; }
+.fv-code-big { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 2rem; font-weight: 800; letter-spacing: .12em; color: var(--text-primary); }
+.fv-dev-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--text-secondary); opacity: .5; }
+.fv-dev-dot.on { background: #16a34a; opacity: 1; box-shadow: 0 0 0 3px rgba(22,163,74,.18); }
+.fv-steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.fv-steps li { counter-increment: s; display: flex; gap: 10px; align-items: flex-start; font-size: .88rem; }
+.fv-steps li::before { content: counter(s); flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .72rem; font-weight: 700; background: var(--accent-soft); color: var(--accent); }
+.fv-row-click { cursor: pointer; }
+.fv-row-click:hover td, .fv-row-click:focus-visible td { background: var(--surface-muted, rgba(0,0,0,.03)); }
