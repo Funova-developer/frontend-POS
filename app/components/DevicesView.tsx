@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FaDesktop, FaPlus, FaQrcode } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { orgApi } from "../lib/api/orgApi";
 import { Outlet, PairingCode, PosDevice } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
-import { timeAgo } from "../lib/format";
+import { agoFromSeconds, timeAgo } from "../lib/format";
 import { useTabParam } from "../lib/useTabParam";
 import DeviceModal from "./devices/DeviceModal";
 import PairWizard from "./devices/PairWizard";
@@ -30,6 +30,7 @@ export default function DevicesView() {
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(0);
+  const [clock, setClock] = useState(0);
   const [outletId, setOutletId] = useState("");
   const [kind, setKind] = useState("");
   const [status, setStatus] = useState("");
@@ -54,14 +55,46 @@ export default function DevicesView() {
     const t = setTimeout(() => void load(), 0);
     return () => clearTimeout(t);
   }, [load]);
-  // Online dots must follow reality: refresh quietly every 10 seconds while the tab is open, and the moment it comes back into view.
+  // Online dots must follow reality. Every 3 seconds, while this page is in view, ask the small "who is online" question and update the dots,
+  // the counts and the "last seen" text in place. The whole list is read again every 30 seconds (new counters, renames) and at once when
+  // the answer shows a counter we do not know. Coming back to the tab refreshes everything immediately.
+  const lastFull = useRef(0);
   useEffect(() => {
-    const tick = () => { if (document.visibilityState === "visible") void load(); };
-    const t = setInterval(tick, 10000);
-    document.addEventListener("visibilitychange", tick);
-    window.addEventListener("focus", tick);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", tick); window.removeEventListener("focus", tick); };
+    let stopped = false;
+    let busy = false;
+    const full = async () => { lastFull.current = Date.now(); await load(); };
+    const poll = async () => {
+      if (stopped || busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        if (Date.now() - lastFull.current > 30000) { await full(); return; }
+        const p = await orgApi.devicePresence();
+        if (stopped) return;
+        let unknown = false;
+        setDevices((cur) => {
+          if (!cur) return cur;
+          const byId = new Map(p.data.map((x) => [x.id, x]));
+          const known = new Set(cur.map((d) => d.id));
+          unknown = p.data.some((x) => !known.has(x.id)) || cur.some((d) => d.status !== "revoked" && !byId.has(d.id));
+          return cur.map((d) => { const x = byId.get(d.id); return x ? { ...d, status: x.status, online: x.online, seconds_since_seen: x.seconds_since_seen, last_seen_at: x.last_seen_at, wipe_requested: x.wipe_requested, app_version: x.app_version ?? d.app_version } : d; });
+        });
+        setNow(Date.now());
+        setClock(Date.now());
+        if (unknown) await full();
+      } catch { /* a missed check is fine: the next one runs in 3 seconds */ } finally { busy = false; }
+    };
+    const refreshAll = () => { if (document.visibilityState === "visible") void full(); };
+    const t = setInterval(() => void poll(), 3000);
+    const clock = setInterval(() => setClock(Date.now()), 5000);   // "x sec ago" keeps counting between answers
+    document.addEventListener("visibilitychange", refreshAll);
+    window.addEventListener("focus", refreshAll);
+    return () => { stopped = true; clearInterval(t); clearInterval(clock); document.removeEventListener("visibilitychange", refreshAll); window.removeEventListener("focus", refreshAll); };
   }, [load]);
+  const seenText = (d: PosDevice) => {
+    if (!d.last_seen_at) return "Never";
+    if (typeof d.seconds_since_seen === "number" && now > 0) return agoFromSeconds(d.seconds_since_seen + Math.max(0, clock - now) / 1000);
+    return timeAgo(d.last_seen_at);
+  };
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -135,7 +168,7 @@ export default function DevicesView() {
                           <td><span className={`fv-dev-dot me-2 ${d.online && d.status === "active" ? "on" : ""}`} aria-hidden /><span className="fw-semibold">{d.name}</span><div className="small text-secondary">{kindShort(d.kind)}{d.station ? ` · ${d.station}` : ""}</div></td>
                           <td className="d-none d-md-table-cell">{d.outlet_name ?? "-"}</td>
                           <td><StatusChip tone={st.tone}>{st.label}</StatusChip></td>
-                          <td className="d-none d-lg-table-cell small text-secondary">{d.last_seen_at ? timeAgo(d.last_seen_at) : "Never"}</td>
+                          <td className="d-none d-lg-table-cell small text-secondary">{seenText(d)}</td>
                           <td className="d-none d-lg-table-cell small text-secondary">{d.app_version ?? "-"}</td>
                         </tr>
                       );

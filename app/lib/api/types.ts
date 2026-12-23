@@ -365,6 +365,8 @@ export interface PosDevice {
   outlet_name?: string | null;
   status: DeviceStatusKey | "pending";
   online?: boolean;
+  /** Counted by the server clock: show "x seconds ago" from this, not from the clock of this computer. */
+  seconds_since_seen?: number | null;
   platform?: string | null;
   os_version?: string | null;
   series_no?: number | null;
@@ -636,4 +638,10 @@ export interface AuditSegmentCheck {
   entries_checked: number;
   problems: { kind: string; seq: number | null; message: string }[];
   note?: string;
+}
+
+export interface DevicePresence {
+  server_time: string;
+  online_seconds: number;
+  data: Array<{ id: string; status: DeviceStatusKey | "pending"; wipe_requested: boolean; last_seen_at: string | null; app_version: string | null; online: boolean; seconds_since_seen: number | null }>;
 }
