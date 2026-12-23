@@ -87,7 +87,7 @@ function formatLocalDateTime(value?: string | null): string {
 function formatCheckpoint(checkpoint: AuditStatusResponse["last_checkpoint"]): string {
   if (!checkpoint) return "None yet";
   if (typeof checkpoint === "string") return formatLocalDateTime(checkpoint);
-  if (checkpoint.created_at) return formatLocalDateTime(checkpoint.created_at);
+  if (checkpoint.taken_at ?? checkpoint.created_at) return formatLocalDateTime((checkpoint.taken_at ?? checkpoint.created_at) as string);
   if (typeof checkpoint.seq === "number") return `Seq #${checkpoint.seq}`;
   return "Recorded";
 }

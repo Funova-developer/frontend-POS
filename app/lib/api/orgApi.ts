@@ -1,5 +1,25 @@
 import { apiDownload, apiRequest } from "../apiClient";
 import {
+  AuditActionCatalog,
+  AuditEntryDetail,
+  AuditFilters,
+  AuditPage,
+  AuditPolicyView,
+  AuditRule,
+  AuditSegmentCheck,
+  AuditSegmentPage,
+  AuditVerifyReport,
+  DeviceKindKey,
+  DevicePage,
+  DevicePolicyView,
+  DeviceSessionRow,
+  DeviceStatusKey,
+  PairingLookup,
+  PartialDeviceRule,
+  PartialSessionRule,
+  SessionPolicyFull,
+  OutletDetail,
+  PropertyDetail,
   AuditHistoryEntry,
   AuditStatusResponse,
   ExportFormat,
@@ -35,6 +55,19 @@ export const orgApi = {
     currency?: string;
   }) {
     return apiRequest<Outlet>("/outlets", { method: "POST", body: payload });
+  },
+  getOutlet(id: string) {
+    return apiRequest<OutletDetail>(`/outlets/${id}`);
+  },
+  /** Only the name and on/off can change: the code and currency are printed on bills. */
+  updateOutlet(id: string, payload: { name?: string; is_active?: boolean }) {
+    return apiRequest<Outlet>(`/outlets/${id}`, { method: "PATCH", body: payload });
+  },
+  getProperty(id: string) {
+    return apiRequest<PropertyDetail>(`/properties/${id}`);
+  },
+  updateProperty(id: string, payload: { name?: string; type?: "restaurant" | "hotel" | "camp" | "other"; address?: string | null; gstin?: string | null; is_active?: boolean }) {
+    return apiRequest<Property>(`/properties/${id}`, { method: "PATCH", body: payload });
   },
   async listProperties() {
     const res = await apiRequest<PaginatedResponse<Property> | Property[]>("/properties");
@@ -88,64 +121,59 @@ export const orgApi = {
   },
 
   // Devices & Pairing
-  async listDevices(query?: { status?: "active" | "suspended" | "revoked"; limit?: number }) {
-    const res = await apiRequest<PaginatedResponse<PosDevice> | PosDevice[]>("/devices", {
-      query,
-    });
+  async listDevices(query?: { status?: DeviceStatusKey; limit?: number }) {
+    const res = await apiRequest<PaginatedResponse<PosDevice> | PosDevice[]>("/devices", { query });
     return unwrapList(res);
   },
-  updateDevice(id: string, payload: { name?: string; outlet_id?: string }) {
+  listDevicesPage(query: { page: number; limit: number; search?: string; outlet_id?: string; kind?: string; status?: string }) {
+    return apiRequest<DevicePage>("/devices", { query });
+  },
+  getDevice(id: string) {
+    return apiRequest<PosDevice>(`/devices/${id}`);
+  },
+  updateDevice(id: string, payload: { name?: string; station?: string | null; outlet_id?: string }) {
     return apiRequest<PosDevice>(`/devices/${id}`, { method: "PATCH", body: payload });
   },
-  suspendDevice(id: string) {
-    return apiRequest<void>(`/devices/${id}/suspend`, { method: "POST" });
+  suspendDevice(id: string, reason?: string) {
+    return apiRequest<PosDevice>(`/devices/${id}/suspend`, { method: "POST", body: reason ? { reason } : {} });
   },
   resumeDevice(id: string) {
-    return apiRequest<void>(`/devices/${id}/resume`, { method: "POST" });
+    return apiRequest<PosDevice>(`/devices/${id}/resume`, { method: "POST" });
   },
-  revokeDevice(id: string) {
-    return apiRequest<void>(`/devices/${id}/revoke`, { method: "POST" });
+  listDeviceSessions(id: string) {
+    return apiRequest<{ data: DeviceSessionRow[] }>(`/devices/${id}/sessions`);
+  },
+  signOutDevice(id: string) {
+    return apiRequest<{ signed_out: number; device: PosDevice }>(`/devices/${id}/sign-out`, { method: "POST" });
+  },
+  resetDevice(id: string, reason?: string) {
+    return apiRequest<PosDevice>(`/devices/${id}/reset`, { method: "POST", body: reason ? { reason } : {} });
+  },
+  revokeDevice(id: string, reason?: string) {
+    return apiRequest<PosDevice>(`/devices/${id}/revoke`, { method: "POST", body: reason ? { reason } : {} });
   },
   async listPairingCodes() {
-    const res = await apiRequest<PaginatedResponse<PairingCode> | PairingCode[]>(
-      "/devices/pairing-codes"
-    );
+    const res = await apiRequest<PaginatedResponse<PairingCode> | PairingCode[]>("/devices/pairing-codes");
     return unwrapList(res);
   },
-  createPairingCode(payload: {
-    name: string;
-    kind: "pos" | "waiter" | "kds" | "kiosk" | "manager" | "hub";
-    outlet_id: string;
-    password: string;
-  }) {
-    return apiRequest<PairingCode>("/devices/pairing-codes", {
-      method: "POST",
-      body: payload,
-    });
-  },
-  approvePairingRequest(payload: {
-    code: string;
-    name: string;
-    kind: "pos" | "waiter" | "kds" | "kiosk" | "manager" | "hub";
-    outlet_id: string;
-    password: string;
-  }) {
-    return apiRequest<PosDevice>("/devices/pairing-requests/approve", {
-      method: "POST",
-      body: payload,
-    });
+  createPairingCode(payload: { name: string; kind: DeviceKindKey; outlet_id: string; station?: string; password: string }) {
+    return apiRequest<PairingCode>("/devices/pairing-codes", { method: "POST", body: payload });
   },
   deletePairingCode(id: string) {
     return apiRequest<void>(`/devices/pairing-codes/${id}`, { method: "DELETE" });
   },
-  getDevicePolicy() {
-    return apiRequest<Record<string, unknown>>("/devices/policy");
+  lookupPairing(code: string) {
+    return apiRequest<PairingLookup>("/devices/pairing-requests/lookup", { method: "POST", body: { code } });
   },
-  updateDevicePolicy(payload: Record<string, unknown>) {
-    return apiRequest<Record<string, unknown>>("/devices/policy", {
-      method: "PUT",
-      body: payload,
-    });
+  approvePairingRequest(payload: { code: string; match_number: string; name: string; kind: DeviceKindKey; outlet_id: string; station?: string; password: string }) {
+    return apiRequest<PosDevice>("/devices/pairing-requests/approve", { method: "POST", body: payload });
+  },
+  getDevicePolicy() {
+    return apiRequest<DevicePolicyView>("/devices/policy");
+  },
+  /** `kind: null` = every kind of terminal. A field that is null is "not set here". Needs a recent two-step check (the app asks for it). */
+  saveDevicePolicy(kind: string | null, rule: PartialDeviceRule) {
+    return apiRequest<DevicePolicyView>("/devices/policy", { method: "PUT", body: { kind, rule } });
   },
 
   // Tenant Sessions & Policies
@@ -156,13 +184,13 @@ export const orgApi = {
     return unwrapList(res);
   },
   getSessionPolicy() {
-    return apiRequest<Record<string, unknown>>("/session-policy");
+    return apiRequest<SessionPolicyFull>("/session-policy");
   },
-  updateSessionPolicy(payload: Record<string, unknown>) {
-    return apiRequest<Record<string, unknown>>("/session-policy", {
-      method: "PUT",
-      body: payload,
-    });
+  saveSessionRule(role_id: string | null, rule: Partial<PartialSessionRule>) {
+    return apiRequest<SessionPolicyFull>("/session-policy", { method: "PUT", body: { role_id, ...rule } });
+  },
+  clearSessionRule(role_id: string | null) {
+    return apiRequest<SessionPolicyFull>("/session-policy", { method: "DELETE", query: role_id ? { role_id } : undefined });
   },
   getMfaPolicy() {
     return apiRequest<MfaPolicyResponse>("/mfa/policy");
@@ -196,19 +224,36 @@ export const orgApi = {
   getAuditStatus() {
     return apiRequest<AuditStatusResponse>("/audit/status");
   },
-  verifyAuditChain() {
-    return apiRequest<Record<string, unknown>>("/audit/verify", { method: "POST" });
+  /** "recent" checks only what was written since the newest daily checkpoint (quick); "full" checks everything. */
+  verifyAuditChain(scope: "recent" | "full" = "full") {
+    return apiRequest<AuditVerifyReport>("/audit/verify", { method: "POST", body: { scope } });
   },
-  getAuditRetentionPreview() {
-    return apiRequest<Record<string, unknown>>("/audit/retention/preview");
+  /** One page of the audit log, with the total, for the filtered table. */
+  listAuditPage(query: AuditFilters & { page: number; limit: number }) {
+    return apiRequest<AuditPage>("/audit", { query });
   },
-  purgeAuditRetention(payload: { confirm_purge: boolean; older_than_days?: number }) {
-    return apiRequest<Record<string, unknown>>("/audit/retention/purge", {
-      method: "POST",
-      body: payload,
-    });
+  getAuditActions() {
+    return apiRequest<AuditActionCatalog>("/audit/actions");
   },
-  exportAudit(format: ExportFormat = "csv", query?: { action?: string; category?: string }) {
+  getAuditEntry(id: number) {
+    return apiRequest<AuditEntryDetail>(`/audit/${id}`);
+  },
+  getAuditPolicy() {
+    return apiRequest<AuditPolicyView>("/audit/policy");
+  },
+  saveAuditPolicy(rule: { mode: AuditRule["mode"] | null; live_days: number | null; archive_days: number | null }, confirmPurge = false) {
+    return apiRequest<AuditPolicyView>("/audit/policy", { method: "PUT", body: { rule, confirm_purge: confirmPurge || undefined } });
+  },
+  listAuditSegments(query: { page: number; limit: number; state?: string }) {
+    return apiRequest<AuditSegmentPage>("/audit/segments", { query });
+  },
+  downloadAuditSegment(id: string) {
+    return apiDownload(`/audit/segments/${id}/download`, undefined, "audit-archive.json");
+  },
+  verifyAuditSegment(id: string) {
+    return apiRequest<AuditSegmentCheck>(`/audit/segments/${id}/verify`, { method: "POST" });
+  },
+  exportAudit(format: ExportFormat = "csv", query?: AuditFilters) {
     return apiDownload("/audit/export", { ...query, format }, `audit-logs.${format}`);
   },
 
