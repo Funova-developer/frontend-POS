@@ -1,72 +1,40 @@
 "use client";
 
-import TwoStepRules from "./security/TwoStepRules";
-import { useTabParam } from "../lib/useTabParam";
-
-import Select from "./ui/Select";
-import { describeAudit } from "../lib/auditText";
-import { describeVerify, humanLines } from "../lib/format";
-import StatusChip from "./ui/StatusChip";
-import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
-import {
-  FaCheckCircle,
-  FaDownload,
-  FaHistory,
-  FaLock,
-  FaSearch,
-  FaShieldAlt,
-  FaTrash,
-} from "react-icons/fa";
+import { FaArchive, FaHistory, FaLock, FaShieldAlt } from "react-icons/fa";
 import { useToast } from "../context/ToastContext";
 import { orgApi } from "../lib/api/orgApi";
-import {
-  AuditHistoryEntry,
-  AuditStatusResponse,
-  ExportFormat,
-  UserSession,
-} from "../lib/api/types";
+import { UserSession } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
+import { useTabParam } from "../lib/useTabParam";
+import AuditKeepPanel from "./audit/AuditKeepPanel";
+import AuditLogPanel from "./audit/AuditLogPanel";
 import PageHeader from "./PageHeader";
-import ConfirmDialog from "./ui/ConfirmDialog";
+import TwoStepRules from "./security/TwoStepRules";
+import Select from "./ui/Select";
 
 interface SecurityAndAuditViewProps {
-  initialTab?: "audit" | "sessions" | "policies";
+  initialTab?: "audit" | "sessions" | "policies" | "keeping";
 }
 
 function asRecord(val: unknown): Record<string, unknown> {
   return val && typeof val === "object" ? (val as Record<string, unknown>) : {};
 }
 
-const SECURITY_TABS = ["audit", "sessions", "policies"] as const;
+const SECURITY_TABS = ["audit", "sessions", "policies", "keeping"] as const;
 
-export default function SecurityAndAuditView({
-  initialTab = "audit",
-}: SecurityAndAuditViewProps) {
+export default function SecurityAndAuditView({ initialTab = "audit" }: SecurityAndAuditViewProps) {
   const toast = useToast();
   const [tab, setTab] = useTabParam(SECURITY_TABS, initialTab);
-  const [logs, setLogs] = useState<AuditHistoryEntry[]>([]);
   const [sessions, setSessions] = useState<UserSession[]>([]);
   const [sessionPolicy, setSessionPolicy] = useState<Record<string, unknown> | null>(null);
   const [devicePolicy, setDevicePolicy] = useState<Record<string, unknown> | null>(null);
-  const [auditStatus, setAuditStatus] = useState<AuditStatusResponse | null>(null);
-  const [verifyResult, setVerifyResult] = useState<{ ok: boolean; headline: string; problems: string[] } | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  // Audit filters & proof modal
-  const [auditAction, setAuditAction] = useState("");
-  const [auditCategory, setAuditCategory] = useState("");
-  const [selectedEntry, setSelectedEntry] = useState<AuditHistoryEntry | null>(null);
-  const [retentionPreview, setRetentionPreview] = useState<Record<string, unknown> | null>(null);
-  const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
 
   // Editable Session Rules
   const [maxDevices, setMaxDevices] = useState("5");
   const [idleTimeoutMins, setIdleTimeoutMins] = useState("30");
   const [absoluteHours, setAbsoluteHours] = useState("24");
   const [pinSessionHours, setPinSessionHours] = useState("12");
-
-  // Editable 2FA Rules
 
   // Editable Terminal Rules
   const [pinMode, setPinMode] = useState("pin_only");
@@ -78,105 +46,35 @@ export default function SecurityAndAuditView({
   const [savingRule, setSavingRule] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [aRes, sRes, spRes, dpRes, stRes] = await Promise.allSettled([
-        orgApi.listAudit({
-          limit: 40,
-          action: auditAction.trim() || undefined,
-          category: auditCategory.trim() || undefined,
-        }),
-        orgApi.listTenantSessions(),
-        orgApi.getSessionPolicy(),
-        orgApi.getDevicePolicy(),
-        orgApi.getAuditStatus(),
-      ]);
-      if (aRes.status === "fulfilled") setLogs(aRes.value);
-      if (sRes.status === "fulfilled") setSessions(sRes.value);
-      if (spRes.status === "fulfilled") {
-        setSessionPolicy(spRes.value);
-        const eff = asRecord(spRes.value.effective ?? spRes.value.chosen ?? spRes.value);
-        if (eff.max_devices != null) setMaxDevices(String(eff.max_devices));
-        if (eff.idle_timeout_minutes != null) setIdleTimeoutMins(String(eff.idle_timeout_minutes));
-        if (eff.absolute_hours != null) setAbsoluteHours(String(eff.absolute_hours));
-        if (eff.pin_session_hours != null) setPinSessionHours(String(eff.pin_session_hours));
-      }
-      if (dpRes.status === "fulfilled") {
-        setDevicePolicy(dpRes.value);
-        const eff = asRecord(dpRes.value.effective ?? dpRes.value);
-        if (typeof eff.pin_mode === "string") setPinMode(eff.pin_mode);
-        if (eff.pin_length != null) setPinLength(String(eff.pin_length));
-        if (eff.idle_lock_minutes != null) setIdleLockMinutes(String(eff.idle_lock_minutes));
-        if (eff.max_devices_per_outlet != null)
-          setMaxDevicesPerOutlet(String(eff.max_devices_per_outlet));
-        if (typeof eff.min_app_version === "string") setMinAppVersion(eff.min_app_version);
-      }
-      if (stRes.status === "fulfilled") setAuditStatus(stRes.value);
-    } finally {
-      setLoading(false);
+    const [sRes, spRes, dpRes] = await Promise.allSettled([
+      orgApi.listTenantSessions(),
+      orgApi.getSessionPolicy(),
+      orgApi.getDevicePolicy(),
+    ]);
+    if (sRes.status === "fulfilled") setSessions(sRes.value);
+    if (spRes.status === "fulfilled") {
+      setSessionPolicy(spRes.value);
+      const eff = asRecord(spRes.value.effective ?? spRes.value.chosen ?? spRes.value);
+      if (eff.max_devices != null) setMaxDevices(String(eff.max_devices));
+      if (eff.idle_timeout_minutes != null) setIdleTimeoutMins(String(eff.idle_timeout_minutes));
+      if (eff.absolute_hours != null) setAbsoluteHours(String(eff.absolute_hours));
+      if (eff.pin_session_hours != null) setPinSessionHours(String(eff.pin_session_hours));
     }
-  }, [auditAction, auditCategory]);
+    if (dpRes.status === "fulfilled") {
+      setDevicePolicy(dpRes.value);
+      const eff = asRecord(dpRes.value.effective ?? dpRes.value);
+      if (typeof eff.pin_mode === "string") setPinMode(eff.pin_mode);
+      if (eff.pin_length != null) setPinLength(String(eff.pin_length));
+      if (eff.idle_lock_minutes != null) setIdleLockMinutes(String(eff.idle_lock_minutes));
+      if (eff.max_devices_per_outlet != null) setMaxDevicesPerOutlet(String(eff.max_devices_per_outlet));
+      if (typeof eff.min_app_version === "string") setMinAppVersion(eff.min_app_version);
+    }
+  }, []);
 
   useEffect(() => {
-    const id = setTimeout(() => {
-      void loadAll();
-    }, 0);
+    const id = setTimeout(() => { void loadAll(); }, 0);
     return () => clearTimeout(id);
   }, [loadAll]);
-
-  const handleVerifyChain = async () => {
-    try {
-      const res = await orgApi.verifyAuditChain();
-      const verdict = describeVerify(res);
-      setVerifyResult(verdict);
-      if (verdict.ok) toast.success("Audit log is intact");
-      else toast.warning(verdict.headline);
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.message : "Verification failed.";
-      setVerifyResult({ ok: false, headline: msg, problems: [] });
-      toast.error(msg);
-    }
-  };
-
-  const handleExportAudit = async (fmt: ExportFormat) => {
-    try {
-      const res = await orgApi.exportAudit(fmt, {
-        action: auditAction.trim() || undefined,
-        category: auditCategory.trim() || undefined,
-      });
-      if (res.truncated) {
-        toast.success(
-          "Audit export truncated",
-          `Exported ${res.rows ?? "maximum"} entries. Narrow filters for more.`
-        );
-      } else {
-        toast.success("Audit export downloaded", res.filename);
-      }
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Export failed.");
-    }
-  };
-
-  const handleRetentionPreview = async () => {
-    try {
-      const res = await orgApi.getAuditRetentionPreview();
-      setRetentionPreview(res);
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to load retention preview.");
-    }
-  };
-
-  const handlePurgeRetention = async () => {
-    try {
-      await orgApi.purgeAuditRetention({ confirm_purge: true });
-      setPurgeConfirmOpen(false);
-      setRetentionPreview(null);
-      toast.success("Expired audit entries purged");
-      await loadAll();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Purge failed.");
-    }
-  };
 
   const handleSaveSessionRules = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -225,247 +123,27 @@ export default function SecurityAndAuditView({
       <PageHeader
         badge="Compliance & Governance"
         title="Security & Audit"
-        subtitle="Inspect tamper-evident audit logs, active tenant sessions, and 2FA/session/terminal security rules."
+        subtitle="See everything that happened in your business, who is signed in, and the security rules."
         icon={<FaShieldAlt size={11} />}
       />
 
       <div className="d-flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => setTab("audit")}
-          className={`pos-pill d-inline-flex align-items-center gap-2 ${tab === "audit" ? "active" : ""}`}
-        >
-          <FaHistory size={12} /> Audit Logs
+        <button type="button" onClick={() => setTab("audit")} className={`pos-pill d-inline-flex align-items-center gap-2 ${tab === "audit" ? "active" : ""}`}>
+          <FaHistory size={12} /> Activity log
         </button>
-        <button
-          type="button"
-          onClick={() => setTab("sessions")}
-          className={`pos-pill ${tab === "sessions" ? "active" : ""}`}
-        >
-          Tenant Sessions ({sessions.length})
+        <button type="button" onClick={() => setTab("keeping")} className={`pos-pill d-inline-flex align-items-center gap-2 ${tab === "keeping" ? "active" : ""}`}>
+          <FaArchive size={12} /> Keeping the log
         </button>
-        <button
-          type="button"
-          onClick={() => setTab("policies")}
-          className={`pos-pill d-inline-flex align-items-center gap-2 ${tab === "policies" ? "active" : ""}`}
-        >
-          <FaShieldAlt size={12} /> Security Rules
+        <button type="button" onClick={() => setTab("sessions")} className={`pos-pill ${tab === "sessions" ? "active" : ""}`}>
+          Signed-in devices ({sessions.length})
+        </button>
+        <button type="button" onClick={() => setTab("policies")} className={`pos-pill d-inline-flex align-items-center gap-2 ${tab === "policies" ? "active" : ""}`}>
+          <FaShieldAlt size={12} /> Security rules
         </button>
       </div>
 
-      {tab === "audit" && (
-        <div className="d-flex flex-column gap-3">
-          {auditStatus && (
-            <div className="row g-3">
-              <div className="col-6 col-md-3">
-                <div className="pos-surface p-3">
-                  <div className="small text-secondary">Live Entries</div>
-                  <div className="h5 fw-bold mb-0 tabular-nums">
-                    {auditStatus.entries_in_live_log ?? logs.length}
-                  </div>
-                </div>
-              </div>
-              <div className="col-6 col-md-3">
-                <div className="pos-surface p-3">
-                  <div className="small text-secondary">Head Sequence</div>
-                  <div className="h5 fw-bold mb-0 tabular-nums">
-                    #{auditStatus.head_seq ?? "—"}
-                  </div>
-                </div>
-              </div>
-              <div className="col-6 col-md-3">
-                <div className="pos-surface p-3">
-                  <div className="small text-secondary">Integrity Check</div>
-                  <div className="h6 fw-bold mb-0">
-                    {auditStatus.last_check?.ok === true
-                      ? "Verified"
-                      : auditStatus.last_check?.ok === false
-                      ? "Alert"
-                      : "Pending"}
-                  </div>
-                </div>
-              </div>
-              <div className="col-6 col-md-3">
-                <div className="pos-surface p-3">
-                  <div className="small text-secondary">Legal Hold</div>
-                  <div className="h6 fw-bold mb-0">
-                    {auditStatus.legal_hold?.on ? "Active" : "Off"}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="pos-surface p-4">
-            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-              <h2 className="h6 fw-bold mb-0">Tenant Audit Log</h2>
-              <div className="d-flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={handleVerifyChain}
-                  className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
-                  style={{ fontSize: "0.8rem" }}
-                >
-                  <FaCheckCircle size={12} /> Verify Chain
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRetentionPreview}
-                  className="pos-btn-icon px-3 py-1 d-flex align-items-center gap-1"
-                  style={{ fontSize: "0.8rem" }}
-                >
-                  <FaTrash size={11} /> Retention Preview
-                </button>
-                <div className="dropdown">
-                  <button
-                    type="button"
-                    className="pos-btn-icon px-3 py-1 dropdown-toggle d-flex align-items-center gap-1"
-                    data-bs-toggle="dropdown"
-                    style={{ fontSize: "0.8rem" }}
-                  >
-                    <FaDownload size={11} /> Export
-                  </button>
-                  <ul className="dropdown-menu dropdown-menu-end">
-                    {(["csv", "json", "ndjson"] as ExportFormat[]).map((fmt) => (
-                      <li key={fmt}>
-                        <button
-                          type="button"
-                          className="dropdown-item text-uppercase"
-                          style={{ fontSize: "0.78rem" }}
-                          onClick={() => void handleExportAudit(fmt)}
-                        >
-                          {fmt}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </div>
-
-            <div className="row g-2 mb-3">
-              <div className="col-sm-5">
-                <div className="input-group input-group-sm">
-                  <span className="input-group-text">
-                    <FaSearch size={11} />
-                  </span>
-                  <input
-                    type="text"
-                    className="form-control"
-                    placeholder="Filter by action key, e.g. auth.login"
-                    value={auditAction}
-                    onChange={(e) => setAuditAction(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="col-sm-4">
-                <Select size="sm"
-                  
-                  value={auditCategory}
-                  onChange={(e) => setAuditCategory(e.target.value)}
-                >
-                  <option value="">All Categories</option>
-                  <option value="account">Account</option>
-                  <option value="access">Access</option>
-                  <option value="security">Security</option>
-                  <option value="sign_in">Sign-in</option>
-                  <option value="devices">Devices</option>
-                </Select>
-              </div>
-              <div className="col-sm-3">
-                <button
-                  type="button"
-                  onClick={() => void loadAll()}
-                  className="pos-btn-primary w-100 py-1"
-                  style={{ fontSize: "0.8rem" }}
-                >
-                  Apply Filter
-                </button>
-              </div>
-            </div>
-
-            {verifyResult && (
-              <div className="pos-surface-muted p-2 px-3 mb-3" style={{ fontSize: "0.78rem" }}>
-                <strong>Audit check:</strong> {verifyResult.headline}
-                {verifyResult.problems.length > 0 && (
-                  <ul className="mb-0 mt-1 ps-3">
-                    {verifyResult.problems.map((p) => (
-                      <li key={p}>{p}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-
-            {retentionPreview && (
-              <div className="pos-surface-muted p-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2" style={{ fontSize: "0.8rem" }}>
-                <div>
-                  <strong>Clean-up preview</strong>
-                  {humanLines(retentionPreview).length > 0 ? (
-                    <ul className="mb-0 mt-1 ps-3">
-                      {humanLines(retentionPreview).map((l) => (
-                        <li key={l}>{l}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <div>Nothing to remove right now.</div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPurgeConfirmOpen(true)}
-                  className="btn btn-sm btn-danger"
-                >
-                  Purge Expired Entries
-                </button>
-              </div>
-            )}
-
-            <div className="table-responsive">
-              <table className="table pos-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
-                <thead>
-                  <tr style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
-                    <th>What happened</th>
-                    <th>Type</th>
-                    <th>Done by</th>
-                    <th>From</th>
-                    <th>When</th>
-                  </tr>
-                </thead>
-                <tbody style={{ fontSize: "0.84rem" }}>
-                  {loading ? (
-                    <tr><td colSpan={5} className="text-center py-4">Loading audit logs...</td></tr>
-                  ) : logs.length === 0 ? (
-                    <tr><td colSpan={5} className="text-center py-4">No audit entries.</td></tr>
-                  ) : (
-                    logs.map((l) => {
-                      const d = describeAudit(l);
-                      return (
-                        <tr key={l.id} style={{ cursor: "pointer" }} onClick={() => setSelectedEntry(l)}>
-                          <td>
-                            <div className="fw-semibold">{d.sentence}</div>
-                            {d.details.length > 0 && (
-                              <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>{d.details.join(" · ")}</div>
-                            )}
-                          </td>
-                          <td>
-                            <StatusChip tone={d.tone === "neutral" ? "neutral" : d.tone}>{d.label}</StatusChip>
-                          </td>
-                          <td>{l.actor_name || "The system"}</td>
-                          <td>{d.where || "-"}</td>
-                          <td className="tabular-nums" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                            {d.when}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
+      {tab === "audit" && <AuditLogPanel />}
+      {tab === "keeping" && <AuditKeepPanel />}
 
       {tab === "sessions" && (
         <div className="pos-surface p-4">
@@ -649,58 +327,6 @@ export default function SecurityAndAuditView({
         </div>
       )}
 
-      {/* Entry Proof Modal */}
-      <Modal
-        open={Boolean(selectedEntry)}
-        onClose={() => setSelectedEntry(null)}
-        title="Activity details"
-        description={selectedEntry ? describeAudit(selectedEntry).sentence : undefined}
-        size="lg"
-      >
-        {selectedEntry && (
-          <div className="d-flex flex-column gap-3">
-            <div className="row g-3">
-              <div className="col-sm-6">
-                <div className="fv-hint">When</div>
-                <div className="fw-semibold">{describeAudit(selectedEntry).when}</div>
-              </div>
-              <div className="col-sm-6">
-                <div className="fv-hint">Done by</div>
-                <div className="fw-semibold">{selectedEntry.actor_name || "The system"}</div>
-              </div>
-              <div className="col-sm-6">
-                <div className="fv-hint">Type</div>
-                <div className="fw-semibold">{describeAudit(selectedEntry).label}</div>
-              </div>
-              <div className="col-sm-6">
-                <div className="fv-hint">From</div>
-                <div className="fw-semibold">{describeAudit(selectedEntry).where || "-"}</div>
-              </div>
-            </div>
-            {describeAudit(selectedEntry).details.length > 0 && (
-              <div className="pos-surface-muted p-3">
-                <div className="fv-hint mb-1">Details</div>
-                <ul className="mb-0 ps-3" style={{ fontSize: "0.9rem", lineHeight: 1.7 }}>
-                  {describeAudit(selectedEntry).details.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
-
-      <ConfirmDialog
-        open={purgeConfirmOpen}
-        title="Purge Expired Audit Entries"
-        description="This permanently removes audit log entries older than the retention window (unless under legal hold)."
-        confirmLabel="Purge Entries"
-        danger
-        requireConfirmText="PURGE"
-        onCancel={() => setPurgeConfirmOpen(false)}
-        onConfirm={() => void handlePurgeRetention()}
-      />
     </div>
   );
 }

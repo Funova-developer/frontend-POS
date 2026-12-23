@@ -105,6 +105,16 @@ const RULES: Record<string, Rule> = {
   "device_policy.chosen_changed": { label: "Counter rules changed", say: (a) => `${a} changed the counter sign-in rules`, tone: "info" },
 
   // Business setup
+  "role.customized": { label: "Own version of a role", say: (a, t) => `${a} made the business's own version of the role ${t}`, tone: "info" },
+  "role.reset_to_standard": { label: "Role back to standard", say: (a, t) => `${a} put the role ${t} back to the standard one`, tone: "info" },
+  "user.permissions_set": { label: "Personal access changed", say: (a, t) => `${a} changed what ${t} can do, for them only`, tone: "info" },
+  "user.permissions_reset": { label: "Back to their roles", say: (a, t) => `${a} put ${t} back to exactly what their roles give`, tone: "info" },
+  "outlet.updated": { label: "Outlet changed", say: (a, t) => `${a} changed the outlet ${t}`, tone: "info" },
+  "outlet.deactivated": { label: "Outlet switched off", say: (a, t) => `${a} switched off the outlet ${t}`, tone: "warning" },
+  "outlet.reactivated": { label: "Outlet switched on", say: (a, t) => `${a} switched the outlet ${t} on again`, tone: "success" },
+  "property.updated": { label: "Property changed", say: (a, t) => `${a} changed the property ${t}`, tone: "info" },
+  "property.deactivated": { label: "Property switched off", say: (a, t) => `${a} switched off the property ${t}`, tone: "warning" },
+  "property.reactivated": { label: "Property switched on", say: (a, t) => `${a} switched the property ${t} on again`, tone: "success" },
   "role.created": { label: "Role created", say: (a, t) => `${a} created the role ${t}`, tone: "info" },
   "role.updated": { label: "Role updated", say: (a, t) => `${a} updated the role ${t}`, tone: "info" },
   "outlet.created": { label: "Outlet added", say: (a, t) => `${a} added the outlet ${t}`, tone: "success" },
@@ -116,6 +126,11 @@ const RULES: Record<string, Rule> = {
   // Audit log
   "audit.exported": { label: "Audit log exported", say: (a) => `${a} exported the audit log` },
   "audit.archive_downloaded": { label: "Audit archive downloaded", say: (a) => `${a} downloaded an audit archive` },
+  "audit.verified": { label: "Audit log checked", say: (a) => `${a} checked that the audit log is untouched`, tone: "success" },
+  "audit.segment_sealed": { label: "Old entries archived", say: () => "Old entries were sealed into an archive file", tone: "info" },
+  "audit.archive_expired": { label: "Archive file removed", say: () => "An old archive file was removed because its time was up", tone: "info" },
+  "audit_policy.chosen_changed": { label: "Log keeping rule changed", say: (a) => `${a} changed how long the audit log is kept`, tone: "info" },
+  "audit_policy.hold_changed": { label: "Legal hold changed", say: (a) => `${a} changed the legal hold on the audit log`, tone: "warning" },
   "audit.integrity_failed": { label: "Audit check failed", say: () => "The audit log check found a problem", tone: "danger" },
 };
 
@@ -155,6 +170,10 @@ export function describeAudit(entry: AuditLike): AuditDescription {
 }
 
 const FIELD_LABEL: Record<string, string> = {
+  is_active: "on or off",
+  type: "type",
+  address: "address",
+  gstin: "GST number",
   name: "name",
   phone: "phone number",
   email: "email",
@@ -179,6 +198,23 @@ export function detailLines(entry: AuditLike): string[] {
     if (d.password_changed === true && !names.includes("password")) names.push("password");
     out.push(`Changed: ${list(names)}`);
   }
+  // { changes: { name: { from, to } } } as written by outlet and property edits
+  if (d.changes && typeof d.changes === "object") {
+    for (const [field, v] of Object.entries(d.changes as Record<string, { from?: unknown; to?: unknown }>)) {
+      const label = FIELD_LABEL[field] ?? field.replace(/_/g, " ");
+      const show = (x: unknown) => (x === null || x === undefined || x === "" ? "empty" : typeof x === "boolean" ? (x ? "on" : "off") : String(x));
+      out.push(`${label.charAt(0).toUpperCase() + label.slice(1)}: ${show(v?.from)} → ${show(v?.to)}`);
+    }
+  }
+  // personal access (user.permissions_set): what was added and taken away
+  const countOf = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]).length : 0);
+  if (entry.action === "user.permissions_set") {
+    if (countOf("added")) out.push(`${countOf("added")} added`);
+    if (countOf("removed")) out.push(`${countOf("removed")} taken away`);
+    if (countOf("limits")) out.push(`${countOf("limits")} limit${countOf("limits") === 1 ? "" : "s"} changed`);
+  }
+  if (entry.action === "user.permissions_reset" && typeof d.exceptions_removed === "number")
+    out.push(`${d.exceptions_removed} personal change${d.exceptions_removed === 1 ? "" : "s"} removed`);
   if (str("reason")) out.push(`Reason: ${str("reason")}`);
   const role = str("role_name") || str("role_key") || str("role");
   if (role) out.push(`Role: ${role.replace(/_/g, " ")}`);

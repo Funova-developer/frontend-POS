@@ -1,5 +1,16 @@
 import { apiDownload, apiRequest } from "../apiClient";
 import {
+  AuditActionCatalog,
+  AuditEntryDetail,
+  AuditFilters,
+  AuditPage,
+  AuditPolicyView,
+  AuditRule,
+  AuditSegmentCheck,
+  AuditSegmentPage,
+  AuditVerifyReport,
+  OutletDetail,
+  PropertyDetail,
   AuditHistoryEntry,
   AuditStatusResponse,
   ExportFormat,
@@ -35,6 +46,19 @@ export const orgApi = {
     currency?: string;
   }) {
     return apiRequest<Outlet>("/outlets", { method: "POST", body: payload });
+  },
+  getOutlet(id: string) {
+    return apiRequest<OutletDetail>(`/outlets/${id}`);
+  },
+  /** Only the name and on/off can change: the code and currency are printed on bills. */
+  updateOutlet(id: string, payload: { name?: string; is_active?: boolean }) {
+    return apiRequest<Outlet>(`/outlets/${id}`, { method: "PATCH", body: payload });
+  },
+  getProperty(id: string) {
+    return apiRequest<PropertyDetail>(`/properties/${id}`);
+  },
+  updateProperty(id: string, payload: { name?: string; type?: "restaurant" | "hotel" | "camp" | "other"; address?: string | null; gstin?: string | null; is_active?: boolean }) {
+    return apiRequest<Property>(`/properties/${id}`, { method: "PATCH", body: payload });
   },
   async listProperties() {
     const res = await apiRequest<PaginatedResponse<Property> | Property[]>("/properties");
@@ -196,19 +220,36 @@ export const orgApi = {
   getAuditStatus() {
     return apiRequest<AuditStatusResponse>("/audit/status");
   },
-  verifyAuditChain() {
-    return apiRequest<Record<string, unknown>>("/audit/verify", { method: "POST" });
+  /** "recent" checks only what was written since the newest daily checkpoint (quick); "full" checks everything. */
+  verifyAuditChain(scope: "recent" | "full" = "full") {
+    return apiRequest<AuditVerifyReport>("/audit/verify", { method: "POST", body: { scope } });
   },
-  getAuditRetentionPreview() {
-    return apiRequest<Record<string, unknown>>("/audit/retention/preview");
+  /** One page of the audit log, with the total, for the filtered table. */
+  listAuditPage(query: AuditFilters & { page: number; limit: number }) {
+    return apiRequest<AuditPage>("/audit", { query });
   },
-  purgeAuditRetention(payload: { confirm_purge: boolean; older_than_days?: number }) {
-    return apiRequest<Record<string, unknown>>("/audit/retention/purge", {
-      method: "POST",
-      body: payload,
-    });
+  getAuditActions() {
+    return apiRequest<AuditActionCatalog>("/audit/actions");
   },
-  exportAudit(format: ExportFormat = "csv", query?: { action?: string; category?: string }) {
+  getAuditEntry(id: number) {
+    return apiRequest<AuditEntryDetail>(`/audit/${id}`);
+  },
+  getAuditPolicy() {
+    return apiRequest<AuditPolicyView>("/audit/policy");
+  },
+  saveAuditPolicy(rule: { mode: AuditRule["mode"] | null; live_days: number | null; archive_days: number | null }, confirmPurge = false) {
+    return apiRequest<AuditPolicyView>("/audit/policy", { method: "PUT", body: { rule, confirm_purge: confirmPurge || undefined } });
+  },
+  listAuditSegments(query: { page: number; limit: number; state?: string }) {
+    return apiRequest<AuditSegmentPage>("/audit/segments", { query });
+  },
+  downloadAuditSegment(id: string) {
+    return apiDownload(`/audit/segments/${id}/download`, undefined, "audit-archive.json");
+  },
+  verifyAuditSegment(id: string) {
+    return apiRequest<AuditSegmentCheck>(`/audit/segments/${id}/verify`, { method: "POST" });
+  },
+  exportAudit(format: ExportFormat = "csv", query?: AuditFilters) {
     return apiDownload("/audit/export", { ...query, format }, `audit-logs.${format}`);
   },
 
