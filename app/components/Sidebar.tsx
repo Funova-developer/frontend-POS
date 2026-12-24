@@ -11,6 +11,7 @@ import {
   FaGift,
   FaQrcode,
   FaSyncAlt,
+  FaBoxes,
   FaFileInvoiceDollar,
   FaUserFriends,
   FaCog,
@@ -151,6 +152,13 @@ export default function Sidebar({
       icon: <FaSyncAlt size={15} />,
       group: "main",
       requiredAnyPerms: PAGE_PERMS.sync,
+    },
+    {
+      id: "stock",
+      label: "Stock",
+      icon: <FaBoxes size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.stock,
     },
     {
       id: "invoices",

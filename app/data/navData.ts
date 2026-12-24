@@ -15,6 +15,7 @@ export type NavPageId =
   | "kitchen"
   | "sync"
   | "invoices"
+  | "stock"
   | "outlet-settings"
   | "security"
   | "platform-users"
@@ -42,6 +43,7 @@ export const PAGE_PATH: Record<NavPageId, string> = {
   kitchen: "/kitchen",
   sync: "/sync",
   invoices: "/invoices",
+  stock: "/stock",
   "outlet-settings": "/outlet-settings",
   security: "/security",
   "platform-users": "/platform/team",
@@ -88,6 +90,7 @@ export const PAGE_PERMS: Partial<Record<NavPageId, string[]>> = {
   kitchen: ["kot.view", "kot.operate"],
   sync: ["sync.view", "sync.manage"],
   invoices: ["bill.view"],
+  stock: ["inventory.view", "inventory.adjust", "inventory.manage", "inventory.purchase", "inventory.waste", "inventory.recipe"],
   "outlet-settings": ["outlet.settings.view", "outlet.settings.manage"],
   security: [
     "audit.view",

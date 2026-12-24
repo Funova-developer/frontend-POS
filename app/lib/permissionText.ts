@@ -72,7 +72,11 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: "catalog.manage", label: "Edit the menu, prices and taxes", help: "Add dishes, change prices, tax rates and categories." },
       { key: "menu.availability", label: "Mark a dish sold out", help: "Switch items off and on during service." },
       { key: "inventory.view", label: "See stock levels", help: "Read only." },
-      { key: "inventory.adjust", label: "Change stock", help: "Add, remove and correct stock; see the stock history." },
+      { key: "inventory.adjust", label: "Change stock", help: "Add, remove and correct stock, count stock and see the stock history." },
+      { key: "inventory.manage", label: "Manage stock items and rules", help: "Add and edit stock items, set the low level and what happens when stock runs out." },
+      { key: "inventory.recipe", label: "Change recipes", help: "Say what every dish is made of (the grams of each ingredient)." },
+      { key: "inventory.purchase", label: "Record purchases", help: "Enter goods received from suppliers and manage the suppliers." },
+      { key: "inventory.waste", label: "Record waste", help: "Write off spoiled, expired or spilled stock and thrown-away dishes." },
     ],
   },
   {
