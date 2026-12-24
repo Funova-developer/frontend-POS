@@ -1,5 +1,6 @@
 "use client";
 
+import { channelLabel, orderStatusLabel } from "../../lib/orderLabels";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FaBell,
@@ -43,6 +44,7 @@ import { posSyncQueue } from "../../lib/posSyncQueue";
 import { terminalStorage } from "../../lib/terminalCrypto";
 import PageHeader from "../PageHeader";
 import PosBillingModal from "./PosBillingModal";
+import OrderToolsModal from "./OrderToolsModal";
 import PosOrderDrawer from "./PosOrderDrawer";
 import PosShiftDialog from "./PosShiftDialog";
 
@@ -74,6 +76,22 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
 
   // Active Order / Billing / Shift Modals
   const [activeOrder, setActiveOrder] = useState<PosOrder | null>(null);
+  const [toolsOrder, setToolsOrder] = useState<PosOrder | null>(null);
+  const openTools = async (summary: PosOrder) => {
+    try {
+      setToolsOrder(await posCoreApi.getOrder(summary.id));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not open the order tools.");
+    }
+  };
+  /** Lists carry a short version of an order (no items). Open the full order before it is shown. */
+  const openFull = async (summary: PosOrder) => {
+    try {
+      setActiveOrder(await posCoreApi.getOrder(summary.id));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not open the order.");
+    }
+  };
   const [billingOrder, setBillingOrder] = useState<PosOrder | null>(null);
   const [shiftModalMode, setShiftModalMode] = useState<"open" | "movement" | "close" | null>(null);
 
@@ -164,7 +182,7 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
           posCoreApi.listRunningOrders(),
           posCoreApi.listOrders({ limit: 30 }),
           posCoreApi.listRegisters(),
-          canApprovals ? posCoreApi.listApprovals("pending") : Promise.resolve([]),
+          canApprovals ? posCoreApi.listApprovals("pending", !can("approval.grant", activeOutletId)) : Promise.resolve([]),
           canQr ? posCoreApi.listQrOrders("pending") : Promise.resolve([]),
           canQr ? posCoreApi.listQrRequests() : Promise.resolve([]),
           canKds ? posCoreApi.getKdsQueue() : Promise.resolve([]),
@@ -192,16 +210,20 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
       if (histRes.status === "fulfilled") setOrderHistory(histRes.value);
       if (regRes.status === "fulfilled") {
         setRegisters(regRes.value);
-        if (regRes.value.length > 0) {
-          try {
-            const curShift = await posCoreApi.getCurrentShift(regRes.value[0].id);
-            setActiveShift(curShift);
-          } catch {
-            setActiveShift(null);
+        // Only people who run a till look for a shift (captains have no till access).
+        // With several registers, the first one that has an open shift is the one used.
+        let found: PosShift | null = null;
+        if (can("shift.operate", activeOutletId)) {
+          for (const reg of regRes.value) {
+            try {
+              found = await posCoreApi.getCurrentShift(reg.id);
+            } catch {
+              found = null;
+            }
+            if (found) break;
           }
-        } else {
-          setActiveShift(null);
         }
+        setActiveShift(found);
       }
       if (appRes.status === "fulfilled") setApprovals(appRes.value);
       if (qrORes.status === "fulfilled") setQrOrders(qrORes.value);
@@ -271,7 +293,7 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
     let stopped = false;
     const timer = setInterval(() => {
       if (stopped) return;
-      void posCoreApi.listApprovals("pending").then(setApprovals).catch((err) => {
+      void posCoreApi.listApprovals("pending", !can("approval.grant", activeOutletId)).then(setApprovals).catch((err) => {
         if (err instanceof ApiError && err.status === 403) stopped = true;
       });
     }, 5000);
@@ -286,7 +308,7 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
     if (existingOrderId) {
       try {
         const existing = await posCoreApi.getOrder(existingOrderId);
-        setActiveOrder(existing);
+        void openFull(existing);
       } catch (err) {
         toast.error(err instanceof ApiError ? err.message : "Could not load table order.");
       }
@@ -475,6 +497,7 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
             void loadPosState();
           }}
           onOpenBilling={(ord) => setBillingOrder(ord)}
+          onOpenTools={(ord) => void openTools(ord)}
           onClose={() => {
             setActiveOrder(null);
             void loadPosState();
@@ -647,25 +670,25 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
                       <div className="small text-secondary py-4 text-center">No active orders.</div>
                     ) : (
                       runningOrders.map((ord) => (
-                        <button
-                          key={ord.id}
-                          type="button"
-                          onClick={() => setActiveOrder(ord)}
-                          className="pos-surface-muted p-3 text-start border rounded-3 d-flex justify-content-between align-items-center"
-                        >
+                        <div key={ord.id} className="pos-surface-muted p-3 border rounded-3 d-flex justify-content-between align-items-center gap-2">
+                          <button type="button" onClick={() => void openFull(ord)} className="text-start flex-grow-1" style={{ background: "none", border: 0, padding: 0, color: "inherit" }}>
                           <div>
                             <div className="fw-semibold small">
                               #{ord.order_no || ord.id.slice(0, 6)} ·{" "}
                               {ord.table_name ? `Table ${ord.table_name}` : ord.channel}
                             </div>
                             <div className="small text-secondary" style={{ fontSize: "0.72rem" }}>
-                              {ord.items?.length || 0} items · {ord.status}
+                              {ord.item_count ?? ord.items?.length ?? 0} items · {orderStatusLabel(ord.status)}
                             </div>
                           </div>
+                          </button>
                           <span className="fw-bold tabular-nums small">
                             {formatPaise(ord.total_paise)}
                           </span>
-                        </button>
+                          <button type="button" onClick={() => void openTools(ord)} className="pos-btn-icon px-2 py-1" style={{ fontSize: "0.74rem" }} title="Move, join, split, cancel">
+                            Tools
+                          </button>
+                        </div>
                       ))
                     )}
                   </div>
@@ -697,10 +720,10 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
                       orderHistory.map((ord) => (
                         <tr key={ord.id}>
                           <td className="fw-semibold">#{ord.order_no || ord.id.slice(0, 6)}</td>
-                          <td>{ord.table_name ? `Table ${ord.table_name}` : ord.channel}</td>
+                          <td>{ord.table_name ? `Table ${ord.table_name}` : channelLabel(ord.channel ?? ord.order_type)}</td>
                           <td>
                             <span className="badge rounded-pill text-uppercase" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
-                              {ord.status}
+                              {orderStatusLabel(ord.status)}
                             </span>
                           </td>
                           <td className="fw-bold tabular-nums">{formatPaise(ord.total_paise)}</td>
@@ -711,7 +734,7 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
                             <div className="d-inline-flex gap-1">
                               <button
                                 type="button"
-                                onClick={() => setActiveOrder(ord)}
+                                onClick={() => void openFull(ord)}
                                 className="pos-btn-icon px-2 py-1"
                                 style={{ fontSize: "0.74rem" }}
                               >
@@ -729,20 +752,14 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
                               >
                                 <FaPrint size={11} />
                               </button>
-                              {ord.status === "billed" && can("order.reopen", activeOutletId) && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    await posCoreApi.reopenOrder(ord.id, "Counter reopen", newUuid());
-                                    toast.success("Order reopened");
-                                    await loadPosState();
-                                  }}
-                                  className="pos-btn-icon px-2 py-1"
-                                  style={{ fontSize: "0.74rem" }}
-                                >
-                                  Reopen
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => void openTools(ord)}
+                                className="pos-btn-icon px-2 py-1"
+                                style={{ fontSize: "0.74rem" }}
+                              >
+                                Tools
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -955,6 +972,22 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
             </div>
           )}
         </>
+      )}
+
+      {toolsOrder && (
+        <OrderToolsModal
+          key={toolsOrder.id + toolsOrder.version}
+          order={toolsOrder}
+          outletId={activeOutletId}
+          tables={tables}
+          runningOrders={runningOrders}
+          registerId={activeShift?.register_id || registers[0]?.id}
+          onClose={() => setToolsOrder(null)}
+          onChanged={(updated) => {
+            setActiveOrder((cur) => (cur && cur.id === updated.id ? updated : cur));
+            void loadPosState();
+          }}
+        />
       )}
 
       {billingOrder && (

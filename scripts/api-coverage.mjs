@@ -45,18 +45,19 @@ function* files(dir) {
   }
 }
 
-const CALL = /\b(coreRequest|apiRequest|apiDownload)\s*(?:<[^()]*?>)?\(\s*(`[^`]*`|"[^"]*"|'[^']*')\s*(?:,\s*\{([\s\S]*?)\}\s*\)|\))/g;
+// orderRequest / paidRequest / post are thin helpers around coreRequest (post always sends a POST).
+const CALL = /\b(coreRequest|orderRequest|paidRequest|post|apiRequest|apiDownload)\s*(?:<[^()]*?>)?\(\s*(`[^`]*`|"[^"]*"|'[^']*')\s*(?:,\s*\{([\s\S]*?)\}\s*\)|\))/g;
 const wrong = [];
 let seen = 0;
 let skipped = 0;
 for (const file of files(join(root, 'app'))) {
   const src = readFileSync(file, 'utf8');
   for (const m of src.matchAll(CALL)) {
-    const svc = m[1] === 'coreRequest' ? 'core' : 'identity';
+    const svc = ['coreRequest', 'orderRequest', 'paidRequest', 'post'].includes(m[1]) ? 'core' : 'identity';
     let path = m[2].slice(1, -1);
     if (!path.startsWith('/')) { skipped++; continue; }
     path = path.replace(/\$\{[^}]*\}/g, 'x').split('?')[0];
-    const method = m[1] === 'apiDownload' ? 'GET' : (/method:\s*["'](\w+)["']/.exec(m[3] || '')?.[1] || 'GET').toUpperCase();
+    const method = m[1] === 'post' ? 'POST' : m[1] === 'apiDownload' ? 'GET' : (/method:\s*["'](\w+)["']/.exec(m[3] || '')?.[1] || 'GET').toUpperCase();
     seen++;
     const found = specs[svc].filter((o) => o.method === method && o.rx.test(path));
     if (found.length) found.forEach((o) => (o.hit = true));

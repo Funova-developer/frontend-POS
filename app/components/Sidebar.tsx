@@ -8,6 +8,7 @@ import {
   FaSlidersH,
   FaCashRegister,
   FaChair,
+  FaUserFriends,
   FaCog,
   FaUtensils,
   FaStore,
@@ -111,6 +112,13 @@ export default function Sidebar({
       icon: <FaChair size={15} />,
       group: "main",
       requiredAnyPerms: PAGE_PERMS.tables,
+    },
+    {
+      id: "customers",
+      label: "Customers",
+      icon: <FaUserFriends size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.customers,
     },
     {
       id: "outlet-settings",
