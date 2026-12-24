@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   FaArrowsAltH, FaBan, FaTools, FaCoins, FaExchangeAlt, FaLayerGroup, FaMinusCircle, FaPlusCircle,
-  FaPrint, FaReceipt, FaRedo, FaTrashAlt, FaUndo, FaUserEdit,
+  FaCut, FaPrint, FaReceipt, FaRedo, FaTrashAlt, FaUndo, FaUserEdit,
 } from "react-icons/fa";
 import Modal from "../ui/Modal";
 import Button from "../ui/Button";
@@ -18,6 +18,7 @@ import { formatPaise } from "../../lib/api/posTypes";
 import type { PaymentMethod, PosOrder, PosTable } from "../../lib/api/posTypes";
 import { orderToolsApi, customersApi, type CustomerFull } from "../../lib/api/orderToolsApi";
 import { posCoreApi } from "../../lib/api/posCoreApi";
+import SplitPanel from "./tools/SplitPanel";
 import ApprovalPanel, { type ApprovalGate } from "./tools/ApprovalPanel";
 import {
   Actions, Back, MethodSelect, OrderPicker, PanelTitle, ReasonField, TablePicker, reasonOk,
@@ -25,7 +26,7 @@ import {
 
 type View =
   | "menu" | "transfer" | "addTable" | "removeTable" | "moveItems" | "merge" | "advance" | "details"
-  | "cancelOrder" | "reopen" | "cancelBill" | "refund" | "void";
+  | "split" | "cancelOrder" | "reopen" | "cancelBill" | "refund" | "void";
 
 interface Props {
   order: PosOrder;
@@ -93,6 +94,7 @@ export default function OrderToolsModal({ order, outletId, tables, runningOrders
     { id: "addTable" as View, show: status === "open" && needTransfer && isDine, icon: <FaPlusCircle />, title: "Join another table", desc: "A big party sits at more than one table." },
     { id: "removeTable" as View, show: status === "open" && needTransfer && isDine && orderTables.length > 1, icon: <FaMinusCircle />, title: "Take a table off", desc: "Free one of the tables of this order." },
     { id: "moveItems" as View, show: status === "open" && needTransfer && liveItems.length > 0, icon: <FaArrowsAltH />, title: "Move items", desc: "Split the bill: send some items to another order or table." },
+    { id: "split" as View, show: status === "open" && can("bill.create", oid) && liveItems.length > 0, icon: <FaCut />, title: "Split the bill", desc: "Separate bills for each person or group, each with its own bill number. The table stays busy until all are paid." },
     { id: "merge" as View, show: status === "open" && needTransfer && isDine && otherDine.length > 0, icon: <FaLayerGroup />, title: "Merge with another order", desc: "Two parties sit together. Their items come here." },
     { id: "advance" as View, show: status === "open" && can("payment.take", oid), icon: <FaCoins />, title: "Take an advance", desc: "Money taken before the bill. It is counted when the bill is paid." },
     { id: "details" as View, show: status === "open" && can("order.create", oid), icon: <FaUserEdit />, title: "Guests, note, customer", desc: "Change how many guests, add a note or attach a customer." },
@@ -271,6 +273,21 @@ export default function OrderToolsModal({ order, outletId, tables, runningOrders
             })}>Move {pickedItems.length || ""} item{pickedItems.length === 1 ? "" : "s"}</Button>
           </Actions>
         </>
+      );
+    }
+
+    if (view === "split") {
+      return (
+        <SplitPanel
+          order={order}
+          busy={busy}
+          error={formError}
+          onBack={() => go("menu")}
+          onSplit={async (parts) => submit(async () => {
+            const r = await orderToolsApi.split(order.id, parts);
+            finish(r.order, `${r.parts.length} new bill${r.parts.length === 1 ? "" : "s"} made`, r.parts);
+          })}
+        />
       );
     }
 

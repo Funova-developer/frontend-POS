@@ -13,12 +13,33 @@ import { normalizeOrder } from "./orderModel.ts";
 const post = async (path: string, body: unknown, key = newUuid()): Promise<PosOrder> =>
   normalizeOrder(await coreRequest<unknown>(path, { method: "POST", body, idempotencyKey: key }));
 
+export interface SplitPart {
+  label?: string;
+  lines: Array<{ item_id: string; quantity: number }>;
+}
+export interface SplitResult {
+  /** The original order, with what is left on it. */
+  order: PosOrder;
+  /** The new bills, in the order they were asked for. */
+  parts: PosOrder[];
+}
+
 export interface MoveItemsResult {
   from: PosOrder;
   to: PosOrder;
 }
 
 export const orderToolsApi = {
+  /** Cuts lines into bills of their own (own bill number, own payments). The original keeps the rest. */
+  async split(orderId: string, parts: SplitPart[]): Promise<SplitResult> {
+    const res = await coreRequest<{ order: unknown; parts: unknown[] }>(`/orders/${orderId}/split`, {
+      method: "POST",
+      body: { parts },
+      idempotencyKey: newUuid(),
+    });
+    return { order: normalizeOrder(res.order), parts: (res.parts ?? []).map(normalizeOrder) };
+  },
+
   transferTable: (orderId: string, toTableId: string, fromTableId?: string) =>
     post(`/orders/${orderId}/transfer-table`, { to_table_id: toTableId, ...(fromTableId ? { from_table_id: fromTableId } : {}) }),
 

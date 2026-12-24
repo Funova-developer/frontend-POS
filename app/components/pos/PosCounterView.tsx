@@ -676,6 +676,7 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
                             <div className="fw-semibold small">
                               #{ord.order_no || ord.id.slice(0, 6)} ·{" "}
                               {ord.table_name ? `Table ${ord.table_name}` : ord.channel}
+                              {ord.split_label && <span className="fv-chip fv-chip-info ms-2" title="A separate bill cut from another order">{ord.split_label}</span>}
                             </div>
                             <div className="small text-secondary" style={{ fontSize: "0.72rem" }}>
                               {ord.item_count ?? ord.items?.length ?? 0} items · {orderStatusLabel(ord.status)}

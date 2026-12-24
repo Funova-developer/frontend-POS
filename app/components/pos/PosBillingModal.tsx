@@ -20,6 +20,7 @@ import {
   rupeesToPaise,
 } from "../../lib/api/posTypes";
 import { ApiError } from "../../lib/apiClient";
+import { splitEvenly } from "../../lib/splitMath";
 
 interface PosBillingModalProps {
   order: PosOrder;
@@ -533,6 +534,27 @@ export default function PosBillingModal({
                   value={payAmountRupees}
                   onChange={(e) => setPayAmountRupees(e.target.value)}
                 />
+                {(() => {
+                  const due = currentOrder.due_paise ?? currentOrder.total_paise ?? 0;
+                  if (due <= 0) return null;
+                  return (
+                    <div className="d-flex flex-wrap align-items-center gap-2 mt-2">
+                      <span className="small text-secondary w-100">Split equally between how many people?</span>
+                      {[2, 3, 4, 5, 6].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          className="pos-pill"
+                          style={{ fontSize: "0.74rem", minHeight: 30, padding: "0 12px" }}
+                          title={`Each person pays about ₹${(splitEvenly(due, n)[0] / 100).toFixed(2)}. Take one payment, then the next.`}
+                          onClick={() => setPayAmountRupees((splitEvenly(due, n)[0] / 100).toFixed(2))}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
               {method !== "cash" && (
                 <div>

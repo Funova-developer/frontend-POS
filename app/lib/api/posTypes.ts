@@ -162,6 +162,10 @@ export interface PosOrder {
   void_reason?: string | null;
   user_name?: string | null;
   minutes_open?: number | null;
+  /** Set on a split bill: the order it was cut from. */
+  split_from_id?: string | null;
+  /** What the staff called the split bill ("Rohan", "Bill 2"). */
+  split_label?: string | null;
   items: PosOrderItem[];
   created_at: string;
   updated_at?: string;

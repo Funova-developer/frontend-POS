@@ -114,6 +114,8 @@ export function normalizeOrder(input: unknown): PosOrder {
     business_date: str(raw.business_date),
     user_name: str(raw.user_name),
     minutes_open: raw.minutes_open === null || raw.minutes_open === undefined ? null : num(raw.minutes_open),
+    split_from_id: str(raw.split_from_id),
+    split_label: str(raw.split_label),
   }) as PosOrder;
 }
 
