@@ -8,6 +8,7 @@ import {
   FaSlidersH,
   FaCashRegister,
   FaChair,
+  FaGift,
   FaUserFriends,
   FaCog,
   FaUtensils,
@@ -119,6 +120,13 @@ export default function Sidebar({
       icon: <FaUserFriends size={15} />,
       group: "main",
       requiredAnyPerms: PAGE_PERMS.customers,
+    },
+    {
+      id: "offers",
+      label: "Offers",
+      icon: <FaGift size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.offers,
     },
     {
       id: "outlet-settings",

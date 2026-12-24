@@ -5,7 +5,7 @@ import { FaMinus, FaPlus, FaTimes, FaUserPlus } from "react-icons/fa";
 import Button from "../../ui/Button";
 import { formatPaise } from "../../../lib/api/posTypes";
 import type { PosOrder } from "../../../lib/api/posTypes";
-import { orderToolsApi, type SplitResult } from "../../../lib/api/orderToolsApi";
+import { type SplitResult } from "../../../lib/api/orderToolsApi";
 import { partOfLine, quantityLeft } from "../../../lib/splitMath";
 import { Actions, Back, PanelTitle } from "./panels";
 

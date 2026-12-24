@@ -325,20 +325,24 @@ export const posCoreApi = {
       complimentary_reason?: string;
       service_charge?: "auto" | "off";
       tip_paise?: number;
+      customer_id?: string | null;
+      coupon_code?: string;
+      redeem_points?: number;
       include_unsent?: boolean;
     }
   ) {
+    // The server names the amount to pay `payable_paise` (bill plus tip). The screens read `total_paise`.
     return coreRequest<{
       subtotal_paise: number;
       discount_paise: number;
       tax_paise: number;
       service_charge_paise: number;
       tip_paise: number;
-      total_paise: number;
+      payable_paise: number;
     }>(`/orders/${orderId}/bill/preview`, {
       method: "POST",
       body: payload,
-    });
+    }).then((r) => ({ ...r, total_paise: r.payable_paise }));
   },
 
   createBill(
@@ -351,6 +355,8 @@ export const posCoreApi = {
       service_charge?: "auto" | "off";
       tip_paise?: number;
       customer_id?: string | null;
+      coupon_code?: string;
+      redeem_points?: number;
       include_unsent?: boolean;
       approval_id?: string;
       expected_version?: number;

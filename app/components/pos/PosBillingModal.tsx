@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   FaCheckCircle,
+  FaGift,
   FaMoneyBillWave,
+  FaPlus,
   FaPrint,
   FaShieldAlt,
   FaTimes,
@@ -20,7 +22,9 @@ import {
   rupeesToPaise,
 } from "../../lib/api/posTypes";
 import { ApiError } from "../../lib/apiClient";
-import { splitEvenly } from "../../lib/splitMath";
+import { crmApi, type LoyaltySettings } from "../../lib/api/crmApi";
+import { useFeatures } from "../../lib/useFeatures";
+import { checkRows, equalRows, newRow, toPayments, type PayRow } from "../../lib/paymentRows";
 
 interface PosBillingModalProps {
   order: PosOrder;
@@ -58,12 +62,21 @@ export default function PosBillingModal({
   const [newCustPhone, setNewCustPhone] = useState("");
   const [showNewCust, setShowNewCust] = useState(false);
 
+  // Offers: a coupon code and loyalty points, only when the business plan has them
+  const features = useFeatures();
+  const [couponCode, setCouponCode] = useState("");
+  const [pointsText, setPointsText] = useState("");
+  const [loyalty, setLoyalty] = useState<LoyaltySettings | null>(null);
+  const hasLoyalty = features.on("loyalty");
+  useEffect(() => {
+    if (!hasLoyalty) return;
+    let live = true;
+    void crmApi.loyaltySettings().then((v) => { if (live) setLoyalty(v); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [hasLoyalty]);
+
   // Payment
-  const [method, setMethod] = useState<PaymentMethod>("cash");
-  const [payAmountRupees, setPayAmountRupees] = useState(
-    ((order.due_paise ?? order.total_paise) / 100).toFixed(2)
-  );
-  const [reference, setReference] = useState("");
+  const [rows, setRows] = useState<PayRow[]>(() => [newRow("cash", order.due_paise ?? order.total_paise)]);
   const [approvalId, setApprovalId] = useState("");
   const [needsApproval, setNeedsApproval] = useState(false);
   const [approvalReason, setApprovalReason] = useState("Discount exceeds cashier limit");
@@ -71,9 +84,25 @@ export default function PosBillingModal({
   const [currentOrder, setCurrentOrder] = useState<PosOrder>(order);
   const [busy, setBusy] = useState(false);
 
+  /** What is still to be paid: the rest of a bill that is already made, or the previewed total. */
+  const dueNow = currentOrder.status === "open"
+    ? (preview?.total_paise ?? currentOrder.total_paise)
+    : (currentOrder.due_paise ?? currentOrder.total_paise);
+  const resetRows = (paise: number) => setRows([newRow("cash", paise)]);
+  const setRow = (key: string, patch: Partial<PayRow>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const baseCheck = checkRows(rows, dueNow);
+  // an order that is not billed yet is settled in one go: part payments are taken after "Generate Bill"
+  const check = currentOrder.status === "open" && !baseCheck.problem && !baseCheck.covers
+    ? { ...baseCheck, problem: "The rows are less than the bill. Press Generate Bill first to take a part payment, or add the rest here." }
+    : baseCheck;
+
   const buildBillPayload = () => {
     const pct = Number(discountPercent) || 0;
+    const code = couponCode.trim().toUpperCase();
+    const pts = /^\d+$/.test(pointsText.trim()) ? Number(pointsText) : 0;
     return {
+      coupon_code: code || undefined,
+      redeem_points: selectedCustomer && pts > 0 ? pts : undefined,
       discount: pct > 0 ? { percent: pct } : undefined,
       discount_reason: pct > 0 ? discountReason.trim() || "Counter discount" : undefined,
       complimentary,
@@ -91,7 +120,7 @@ export default function PosBillingModal({
     try {
       const p = await posCoreApi.previewBill(currentOrder.id, buildBillPayload());
       setPreview(p);
-      setPayAmountRupees((p.total_paise / 100).toFixed(2));
+      resetRows(p.total_paise);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Preview failed.");
     } finally {
@@ -162,7 +191,7 @@ export default function PosBillingModal({
       );
       setCurrentOrder(billed);
       setNeedsApproval(false);
-      setPayAmountRupees(((billed.due_paise ?? billed.total_paise) / 100).toFixed(2));
+      resetRows(billed.due_paise ?? billed.total_paise);
       toast.success("Bill generated", billed.bill_no ? `Bill #${billed.bill_no}` : undefined);
     } catch (err) {
       if (err instanceof ApiError && err.code === "APPROVAL_REQUIRED") {
@@ -178,54 +207,24 @@ export default function PosBillingModal({
 
   const handlePay = async (e: React.FormEvent) => {
     e.preventDefault();
-    const amountPaise = rupeesToPaise(payAmountRupees);
-    if (amountPaise <= 0) {
-      toast.error("Enter a positive payment amount.");
+    if (check.problem) {
+      toast.error(check.problem);
       return;
     }
     setBusy(true);
     try {
-      if (currentOrder.status === "open") {
-        const res = await posCoreApi.settleOrder(
-          currentOrder.id,
-          {
-            bill: buildBillPayload(),
-            payments: [
-              {
-                id: newUuid(),
-                method,
-                amount_paise: amountPaise,
-                reference: reference.trim() || undefined,
-              },
-            ],
-            register_id: registerId,
-          },
-          newUuid()
-        );
-        setCurrentOrder(res.order);
-        if (res.change_due_paise) setChangePaise(res.change_due_paise);
-        toast.success("Order settled & paid");
-        if (res.order.status === "completed") onCompleted(res.order);
+      const payments = toPayments(rows, newUuid);
+      const res = currentOrder.status === "open"
+        ? await posCoreApi.settleOrder(currentOrder.id, { bill: buildBillPayload(), payments, register_id: registerId }, newUuid())
+        : await posCoreApi.addPayments(currentOrder.id, { payments, register_id: registerId }, newUuid());
+      setCurrentOrder(res.order);
+      if (res.change_due_paise) setChangePaise(res.change_due_paise);
+      if (res.order.status === "completed") {
+        toast.success("Paid in full");
+        onCompleted(res.order);
       } else {
-        const res = await posCoreApi.addPayments(
-          currentOrder.id,
-          {
-            payments: [
-              {
-                id: newUuid(),
-                method,
-                amount_paise: amountPaise,
-                reference: reference.trim() || undefined,
-              },
-            ],
-            register_id: registerId,
-          },
-          newUuid()
-        );
-        setCurrentOrder(res.order);
-        if (res.change_due_paise) setChangePaise(res.change_due_paise);
-        toast.success("Payment recorded");
-        if (res.order.status === "completed") onCompleted(res.order);
+        toast.success("Part payment recorded", `${formatPaise(res.order.due_paise ?? 0)} still to pay`);
+        resetRows(res.order.due_paise ?? 0);
       }
     } catch (err) {
       if (err instanceof ApiError && err.code === "APPROVAL_REQUIRED") {
@@ -362,7 +361,7 @@ export default function PosBillingModal({
               {selectedCustomer ? (
                 <div className="d-flex justify-content-between align-items-center bg-white p-2 rounded border small">
                   <span>
-                    <strong>{selectedCustomer.name}</strong> ({selectedCustomer.phone})
+                    <strong>{selectedCustomer.name}</strong> ({selectedCustomer.phone}){hasLoyalty ? ` · ${selectedCustomer.loyalty_points ?? 0} pts` : ""}
                   </span>
                   <button
                     type="button"
@@ -432,6 +431,46 @@ export default function PosBillingModal({
                 </div>
               )}
             </div>
+
+            {currentOrder.status === "open" && (features.on("coupons") || hasLoyalty) && (() => {
+              const manual = Number(discountPercent) > 0 || complimentary;
+              const pv = loyalty?.point_value_paise ?? 0;
+              const balance = selectedCustomer?.loyalty_points ?? 0;
+              const room = loyalty ? Math.floor(((preview?.subtotal_paise ?? currentOrder.subtotal_paise) * loyalty.max_redeem_percent) / 100 / Math.max(pv, 1)) : 0;
+              const most = Math.max(0, Math.min(balance, room));
+              return (
+                <div className="pos-surface-muted p-3 rounded-3 d-flex flex-column gap-2">
+                  <div className="fw-semibold small d-flex align-items-center gap-1"><FaGift style={{ color: "var(--accent)" }} /> Offers</div>
+                  {manual && <div className="small text-secondary">A discount or complimentary is already set. Clear it to use a coupon or points.</div>}
+                  {features.on("coupons") && (
+                    <div>
+                      <label className="form-label small mb-1" htmlFor="bill-coupon">Coupon code</label>
+                      <input id="bill-coupon" type="text" className="pos-input w-100 px-2 py-1 text-uppercase" placeholder="For example DIWALI10" disabled={manual} maxLength={30}
+                        value={couponCode} onChange={(e) => { setCouponCode(e.target.value); setPreview(null); }} />
+                    </div>
+                  )}
+                  {hasLoyalty && (
+                    <div>
+                      <label className="form-label small mb-1" htmlFor="bill-points">Spend loyalty points</label>
+                      {!selectedCustomer ? <div className="small text-secondary">Pick a customer above to use their points.</div> : (
+                        <>
+                          <div className="d-flex gap-2">
+                            <input id="bill-points" type="text" inputMode="numeric" className="pos-input flex-fill px-2 py-1" placeholder="0" disabled={manual} value={pointsText}
+                              onChange={(e) => { setPointsText(e.target.value); setPreview(null); }} />
+                            <button type="button" className="pos-pill" style={{ minHeight: 34, fontSize: "0.76rem" }} disabled={manual || most <= 0} onClick={() => { setPointsText(String(most)); setPreview(null); }}>Use most</button>
+                          </div>
+                          <div className="small text-secondary mt-1">
+                            {selectedCustomer.name} has <strong>{balance}</strong> points{pv ? ` (worth ${formatPaise(balance * pv)})` : ""}.
+                            {loyalty ? ` At least ${loyalty.min_redeem_points} to spend, and at most ${loyalty.max_redeem_percent}% of the bill.` : ""}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  <div className="small text-secondary">Press <strong>Preview Bill</strong> to see the discount before you generate the bill.</div>
+                </div>
+              );
+            })()}
 
             {needsApproval && (
               <div className="alert alert-warning p-3 mb-0 small d-flex flex-column gap-2">
@@ -511,74 +550,92 @@ export default function PosBillingModal({
               <div className="fw-semibold small d-flex align-items-center gap-1">
                 <FaMoneyBillWave style={{ color: "var(--accent)" }} /> Payment
               </div>
-              <div className="d-flex flex-wrap gap-1">
-                {(["cash", "upi", "card", "wallet", "other"] as PaymentMethod[]).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMethod(m)}
-                    className={`pos-pill text-uppercase ${method === m ? "active" : ""}`}
-                    style={{ fontSize: "0.74rem", minHeight: 38 }}
-                  >
-                    {m}
+              {(currentOrder.payments ?? []).filter((p) => !p.refund_of && p.kind !== "refund" && p.kind !== "advance_refund").length > 0 && (
+                <div className="small border rounded-3 p-2 bg-white">
+                  <div className="fw-semibold mb-1">Paid so far</div>
+                  {(currentOrder.payments ?? []).filter((p) => !p.refund_of && p.kind !== "refund" && p.kind !== "advance_refund").map((p) => (
+                    <div key={p.id} className="d-flex justify-content-between">
+                      <span className="text-uppercase">{p.method}{p.reference ? ` · ${p.reference}` : ""}</span>
+                      <span className="tabular-nums">{formatPaise(p.amount_paise)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {rows.map((r, i) => (
+                <div key={r.key} className="border rounded-3 p-2 bg-white d-flex flex-column gap-2">
+                  <div className="d-flex align-items-center justify-content-between">
+                    <span className="small fw-semibold">Payment {i + 1}</span>
+                    {rows.length > 1 && (
+                      <button type="button" className="text-danger small" style={{ background: "none", border: 0, cursor: "pointer" }}
+                        onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}>
+                        <FaTimes size={9} className="me-1" />Remove
+                      </button>
+                    )}
+                  </div>
+                  <div className="d-flex flex-wrap gap-1">
+                    {(["cash", "upi", "card", "wallet", "other"] as PaymentMethod[]).map((m) => (
+                      <button key={m} type="button" onClick={() => setRow(r.key, { method: m })}
+                        className={`pos-pill text-uppercase ${r.method === m ? "active" : ""}`} style={{ fontSize: "0.74rem", minHeight: 34 }}>
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="d-flex gap-2">
+                    <div className="flex-fill">
+                      <label className="form-label small mb-1">Amount (₹)</label>
+                      <input type="text" inputMode="decimal" className="pos-input w-100 px-3 py-2 fw-bold tabular-nums" value={r.amount}
+                        onChange={(e) => setRow(r.key, { amount: e.target.value })} aria-label={`Amount for payment ${i + 1}`} />
+                    </div>
+                    {r.method !== "cash" && (
+                      <div className="flex-fill">
+                        <label className="form-label small mb-1">Reference / UTR</label>
+                        <input type="text" className="pos-input w-100 px-3 py-2" placeholder="UPI ref / card last 4" value={r.reference}
+                          onChange={(e) => setRow(r.key, { reference: e.target.value })} />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <button type="button" className="pos-pill" style={{ fontSize: "0.76rem", minHeight: 34 }}
+                  onClick={() => setRows((all) => [...all, newRow(all.some((x) => x.method === "upi") ? "card" : "upi", check.remainingPaise)])}>
+                  <FaPlus size={9} className="me-1" /> Add another payment
+                </button>
+                <span className="small text-secondary">Split equally:</span>
+                {[2, 3, 4, 5].map((n) => (
+                  <button key={n} type="button" className="pos-pill" style={{ fontSize: "0.74rem", minHeight: 30, padding: "0 12px" }}
+                    title={`${n} payments of about ${formatPaise(Math.floor(dueNow / n))} each`} onClick={() => setRows(equalRows(dueNow, n))}>
+                    {n}
                   </button>
                 ))}
               </div>
-              <div>
-                <label className="form-label small mb-1">Amount Tendered (₹)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  className="pos-input w-100 px-3 py-2 fw-bold tabular-nums"
-                  value={payAmountRupees}
-                  onChange={(e) => setPayAmountRupees(e.target.value)}
-                />
-                {(() => {
-                  const due = currentOrder.due_paise ?? currentOrder.total_paise ?? 0;
-                  if (due <= 0) return null;
-                  return (
-                    <div className="d-flex flex-wrap align-items-center gap-2 mt-2">
-                      <span className="small text-secondary w-100">Split equally between how many people?</span>
-                      {[2, 3, 4, 5, 6].map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          className="pos-pill"
-                          style={{ fontSize: "0.74rem", minHeight: 30, padding: "0 12px" }}
-                          title={`Each person pays about ₹${(splitEvenly(due, n)[0] / 100).toFixed(2)}. Take one payment, then the next.`}
-                          onClick={() => setPayAmountRupees((splitEvenly(due, n)[0] / 100).toFixed(2))}
-                        >
-                          {n}
-                        </button>
-                      ))}
-                    </div>
-                  );
-                })()}
-              </div>
-              {method !== "cash" && (
-                <div>
-                  <label className="form-label small mb-1">Reference / UTR (manual confirm)</label>
-                  <input
-                    type="text"
-                    className="pos-input w-100 px-3 py-2"
-                    placeholder="UPI ref / Card last 4"
-                    value={reference}
-                    onChange={(e) => setReference(e.target.value)}
-                  />
+
+              <div className="rounded-3 p-2 small" style={{ background: check.covers ? "var(--accent-soft, #e6f4ea)" : "#fff7e6" }}>
+                <div className="d-flex justify-content-between"><span>Bill to pay</span><strong className="tabular-nums">{formatPaise(dueNow)}</strong></div>
+                <div className="d-flex justify-content-between"><span>Entered</span><span className="tabular-nums">{formatPaise(check.enteredPaise)}</span></div>
+                <div className="d-flex justify-content-between">
+                  <span>{check.covers ? "Left to pay" : "Left to pay"}</span>
+                  <strong className="tabular-nums">{formatPaise(check.remainingPaise)}</strong>
                 </div>
-              )}
+                {check.changePaise > 0 && (
+                  <div className="d-flex justify-content-between text-success"><span>Give back (cash)</span><strong className="tabular-nums">{formatPaise(check.changePaise)}</strong></div>
+                )}
+                {check.problem && <div className="text-danger mt-1">{check.problem}</div>}
+                {!check.problem && !check.covers && currentOrder.status !== "open" && <div className="text-secondary mt-1">Less than the bill: this is recorded as a part payment. The bill stays open for the rest.</div>}
+              </div>
               <button
                 type="submit"
-                disabled={busy || currentOrder.status === "completed"}
+                disabled={busy || currentOrder.status === "completed" || !!check.problem}
                 className="pos-btn-primary w-100 py-2 mt-1 fw-semibold"
                 style={{ minHeight: 46 }}
               >
                 {currentOrder.status === "completed"
                   ? "Paid in Full"
-                  : currentOrder.status === "open"
-                  ? "Settle & Pay Now"
-                  : "Record Payment"}
+                  : check.covers
+                  ? (currentOrder.status === "open" ? "Settle & Pay Now" : "Take payment")
+                  : "Record part payment"}
               </button>
 
               {currentOrder.id && (

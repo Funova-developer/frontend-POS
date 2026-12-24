@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { FaPlus, FaSearch, FaUserFriends } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import { CustomerFull, customersApi } from "../lib/api/orderToolsApi";
 import { ApiError } from "../lib/apiClient";
 import { useAction } from "../lib/useAction";
+import { useFeatures } from "../lib/useFeatures";
 import PageHeader from "./PageHeader";
 import ReadOnlyNote from "./setup/ReadOnlyNote";
 import Button from "./ui/Button";
@@ -18,6 +20,8 @@ const LIMIT = 20;
 export default function CustomersView() {
   const { canAnywhere } = useAuth();
   const canManage = canAnywhere("customer.manage");
+  const features = useFeatures();
+  const showPoints = features.on("loyalty");
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [page, setPage] = useState(1);
@@ -60,14 +64,15 @@ export default function CustomersView() {
           <>
             <div className="table-responsive">
               <table className="table pos-table align-middle mb-0">
-                <thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>GST number</th>{canManage && <th />}</tr></thead>
+                <thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>GST number</th>{showPoints && <th className="text-end">Points</th>}{canManage && <th />}</tr></thead>
                 <tbody>
                   {rows.map((c) => (
                     <tr key={c.id}>
-                      <td className="fw-semibold">{c.name}{c.notes ? <div className="small text-secondary fw-normal">{c.notes}</div> : null}</td>
+                      <td className="fw-semibold"><Link href={`/customers/profile?id=${c.id}`} className="text-decoration-none">{c.name}</Link>{c.notes ? <div className="small text-secondary fw-normal">{c.notes}</div> : null}</td>
                       <td>{c.phone || <span className="text-secondary">-</span>}</td>
                       <td>{c.email || <span className="text-secondary">-</span>}</td>
                       <td>{c.tax_number || <span className="text-secondary">-</span>}</td>
+                      {showPoints && <td className="text-end tabular-nums">{c.loyalty_points ?? 0}</td>}
                       {canManage && <td className="text-end"><Button size="sm" variant="secondary" onClick={() => setEditing(c)}>Edit</Button></td>}
                     </tr>
                   ))}

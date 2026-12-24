@@ -261,6 +261,8 @@ export interface PosCustomer {
   tax_number?: string | null;
   gstin?: string | null;
   notes?: string | null;
+  /** Loyalty points now. Only meaningful when the business has loyalty on. */
+  loyalty_points?: number;
 }
 
 export interface OfflineQueueCommand {

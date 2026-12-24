@@ -10,6 +10,7 @@ export type NavPageId =
   | "menu"
   | "tables"
   | "customers"
+  | "offers"
   | "outlet-settings"
   | "security"
   | "platform-users"
@@ -32,6 +33,7 @@ export const PAGE_PATH: Record<NavPageId, string> = {
   menu: "/menu",
   tables: "/tables",
   customers: "/customers",
+  offers: "/offers",
   "outlet-settings": "/outlet-settings",
   security: "/security",
   "platform-users": "/platform/team",
@@ -73,6 +75,7 @@ export const PAGE_PERMS: Partial<Record<NavPageId, string[]>> = {
   menu: ["catalog.view", "catalog.manage"],
   tables: ["table.manage", "table.operate"],
   customers: ["customer.view", "customer.manage"],
+  offers: ["marketing.manage"],
   "outlet-settings": ["outlet.settings.view", "outlet.settings.manage"],
   security: [
     "audit.view",
