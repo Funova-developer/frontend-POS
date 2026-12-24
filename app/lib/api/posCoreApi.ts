@@ -109,8 +109,9 @@ export const posCoreApi = {
   },
 
   toggleItem86(itemId: string, available: boolean) {
-    return coreRequest<void>(`/menu/items/${itemId}/availability`, {
-      method: "PATCH",
+    // "86": take an item off the menu of THIS outlet now, or bring it back.
+    return coreRequest<void>(`/menu/outlet/items/${itemId}/availability`, {
+      method: "POST",
       body: { available },
     });
   },
@@ -555,9 +556,21 @@ export const posCoreApi = {
     payload: { decision: "approved" | "rejected"; note?: string },
     idempotencyKey?: string
   ) {
-    return coreRequest<PosApproval>(`/approvals/${approvalId}/decide`, {
+    // The server has two calls: /approve (note optional) and /reject (a reason of 3 or more letters is required).
+    const note = payload.note?.trim();
+    if (payload.decision === "approved") {
+      return coreRequest<PosApproval>(`/approvals/${approvalId}/approve`, {
+        method: "POST",
+        body: note ? { note } : {},
+        idempotencyKey,
+      });
+    }
+    if (!note || note.length < 3) {
+      throw new Error("Please give a short reason (at least 3 letters) when you refuse a request.");
+    }
+    return coreRequest<PosApproval>(`/approvals/${approvalId}/reject`, {
       method: "POST",
-      body: payload,
+      body: { note },
       idempotencyKey,
     });
   },
@@ -614,7 +627,8 @@ export const posCoreApi = {
     return unwrap(res);
   },
   resolveQrRequest(id: string, idempotencyKey?: string) {
-    return coreRequest<void>(`/qr/requests/${id}/resolve`, {
+    // "The call is answered". (`/seen` is the earlier "I am coming" step.)
+    return coreRequest<void>(`/qr/requests/${id}/done`, {
       method: "POST",
       body: {},
       idempotencyKey,

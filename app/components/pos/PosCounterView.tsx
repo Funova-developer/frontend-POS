@@ -936,7 +936,7 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
                           type="button"
                           onClick={async () => {
                             try {
-                              await posCoreApi.decideApproval(a.id, { decision: "rejected" }, newUuid());
+                              await posCoreApi.decideApproval(a.id, { decision: "rejected", note: "Not approved at the counter" }, newUuid());
                               toast.success("Approval rejected");
                               await loadPosState();
                             } catch (err) {

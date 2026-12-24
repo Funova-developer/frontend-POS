@@ -210,34 +210,18 @@ export const platformUsersApi = {
     });
   },
 
-  getTenant(id: string) {
-    return apiRequest<Record<string, unknown>>(`/platform/tenants/${id}`);
-  },
-
+  // Suspend / reactivate one business: PATCH /platform/tenants/{id}/status
   suspendTenant(id: string, reason?: string) {
-    return apiRequest<void>(`/platform/tenants/${id}/suspend`, {
-      method: "POST",
-      body: reason ? { reason } : {},
+    return apiRequest<Record<string, unknown>>(`/platform/tenants/${id}/status`, {
+      method: "PATCH",
+      body: reason ? { status: "suspended", reason } : { status: "suspended" },
     });
   },
 
   resumeTenant(id: string) {
-    return apiRequest<void>(`/platform/tenants/${id}/resume`, {
-      method: "POST",
-    });
-  },
-
-  updateTenantLimits(id: string, payload: Record<string, unknown>) {
-    return apiRequest<Record<string, unknown>>(`/platform/tenants/${id}/limits`, {
-      method: "PUT",
-      body: payload,
-    });
-  },
-
-  updateTenantPolicies(id: string, payload: Record<string, unknown>) {
-    return apiRequest<Record<string, unknown>>(`/platform/tenants/${id}/policies`, {
-      method: "PUT",
-      body: payload,
+    return apiRequest<Record<string, unknown>>(`/platform/tenants/${id}/status`, {
+      method: "PATCH",
+      body: { status: "active" },
     });
   },
 
@@ -266,10 +250,14 @@ export const platformUsersApi = {
     });
   },
 
+  // Legal hold is per log ("chain"): our own team's log is "platform", a business's log is its tenant id.
   setLegalHold(payload: { enabled: boolean; reason?: string; tenant_id?: string }) {
-    return apiRequest<Record<string, unknown>>("/platform/audit/legal-hold", {
-      method: "POST",
-      body: payload,
+    const chain = encodeURIComponent(payload.tenant_id || "platform");
+    return apiRequest<Record<string, unknown>>(`/platform/audit/chains/${chain}/hold`, {
+      method: "PUT",
+      body: payload.enabled
+        ? { hold: true, reason: payload.reason || "Compliance review" }
+        : { hold: false },
     });
   },
 
