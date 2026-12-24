@@ -12,6 +12,8 @@ export type NavPageId =
   | "customers"
   | "offers"
   | "qr-ordering"
+  | "kitchen"
+  | "sync"
   | "outlet-settings"
   | "security"
   | "platform-users"
@@ -36,6 +38,8 @@ export const PAGE_PATH: Record<NavPageId, string> = {
   customers: "/customers",
   offers: "/offers",
   "qr-ordering": "/qr-ordering",
+  kitchen: "/kitchen",
+  sync: "/sync",
   "outlet-settings": "/outlet-settings",
   security: "/security",
   "platform-users": "/platform/team",
@@ -79,6 +83,8 @@ export const PAGE_PERMS: Partial<Record<NavPageId, string[]>> = {
   customers: ["customer.view", "customer.manage"],
   offers: ["marketing.manage"],
   "qr-ordering": ["guest.operate", "guest.manage"],
+  kitchen: ["kot.view", "kot.operate"],
+  sync: ["sync.view", "sync.manage"],
   "outlet-settings": ["outlet.settings.view", "outlet.settings.manage"],
   security: [
     "audit.view",

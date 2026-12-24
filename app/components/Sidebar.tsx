@@ -10,6 +10,7 @@ import {
   FaChair,
   FaGift,
   FaQrcode,
+  FaSyncAlt,
   FaUserFriends,
   FaCog,
   FaUtensils,
@@ -135,6 +136,20 @@ export default function Sidebar({
       icon: <FaQrcode size={15} />,
       group: "main",
       requiredAnyPerms: PAGE_PERMS["qr-ordering"],
+    },
+    {
+      id: "kitchen",
+      label: "Kitchen",
+      icon: <FaUtensils size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.kitchen,
+    },
+    {
+      id: "sync",
+      label: "Offline and sync",
+      icon: <FaSyncAlt size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.sync,
     },
     {
       id: "outlet-settings",
