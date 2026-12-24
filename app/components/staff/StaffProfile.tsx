@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { FaArrowLeft } from "react-icons/fa";
+import { FaArrowLeft, FaCalendarAlt, FaClock, FaDesktop, FaEnvelope, FaHistory, FaKey, FaPhone, FaShieldAlt, FaUser, FaUserShield } from "react-icons/fa";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../context/AuthContext";
 import { orgApi } from "../../lib/api/orgApi";
@@ -28,6 +28,13 @@ const TAB_LABEL: Record<(typeof TABS)[number], string> = {
   security: "Sign-in & security",
   sessions: "Sessions",
   activity: "Activity",
+};
+const TAB_ICON: Record<(typeof TABS)[number], React.ReactNode> = {
+  overview: <FaUser size={13} />,
+  access: <FaUserShield size={13} />,
+  security: <FaKey size={13} />,
+  sessions: <FaDesktop size={13} />,
+  activity: <FaHistory size={13} />,
 };
 const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "neutral"> = { active: "success", disabled: "warning", locked: "danger", archived: "neutral" };
 const STATUS_LABEL: Record<string, string> = { active: "Active", disabled: "Disabled", locked: "Locked", archived: "Archived" };
@@ -109,25 +116,59 @@ export default function StaffProfile({ id }: { id: string }) {
     <div className="d-flex flex-column gap-3">
       <div>
         {back}
-        <div className="pos-surface p-4 d-flex flex-wrap align-items-center gap-3">
-          <Avatar name={user.name} />
-          <div className="flex-grow-1 min-w-0">
-            <div className="d-flex flex-wrap align-items-center gap-2">
-              <h1 className="h4 fw-bold mb-0">{user.name}</h1>
-              <StatusChip tone={STATUS_TONE[user.status] ?? "neutral"}>{STATUS_LABEL[user.status] ?? user.status}</StatusChip>
-              {isSelf && <StatusChip tone="info" dot={false}>You</StatusChip>}
+        <div className="pos-surface p-4">
+          <div className="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-4">
+            <div className="d-flex align-items-start sm:align-items-center gap-3 min-w-0">
+              <Avatar name={user.name} size={56} />
+              <div className="min-w-0">
+                <div className="d-flex flex-wrap align-items-center gap-2">
+                  <h1 className="h4 fw-bold mb-0">{user.name}</h1>
+                  <StatusChip tone={STATUS_TONE[user.status] ?? "neutral"}>{STATUS_LABEL[user.status] ?? user.status}</StatusChip>
+                  {isSelf && <StatusChip tone="info" dot={false}>You</StatusChip>}
+                </div>
+                <div className="d-flex flex-wrap gap-1 mt-2">
+                  {roleNames.length === 0 ? (
+                    <StatusChip tone="neutral" dot={false}>No role</StatusChip>
+                  ) : (
+                    roleNames.map((n) => <StatusChip key={n} tone="neutral" dot={false}>{n}</StatusChip>)
+                  )}
+                </div>
+                <div className="d-flex flex-wrap align-items-center gap-x-4 gap-y-1 mt-2" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                  <span className="d-inline-flex align-items-center gap-1">
+                    {user.email ? <FaEnvelope size={11} /> : user.phone ? <FaPhone size={11} /> : <FaKey size={11} />}
+                    <span>{user.email || user.phone || "Counter PIN only"}</span>
+                  </span>
+                  <span className="d-inline-flex align-items-center gap-1">
+                    <FaClock size={11} />
+                    <span>Last sign-in: {user.last_login_at ? timeAgo(user.last_login_at) : "Never"}</span>
+                  </span>
+                  {user.created_at && (
+                    <span className="d-inline-flex align-items-center gap-1">
+                      <FaCalendarAlt size={11} />
+                      <span>Added {fullDate(user.created_at)}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
             </div>
-            <div className="d-flex flex-wrap gap-1 mt-2">
-              {roleNames.length === 0 ? (
-                <StatusChip tone="neutral" dot={false}>No role</StatusChip>
-              ) : (
-                roleNames.map((n) => <StatusChip key={n} tone="neutral" dot={false}>{n}</StatusChip>)
-              )}
-            </div>
-            <div className="mt-2" style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
-              {user.email || user.phone || "Counter PIN only"}
-              {" · "}Last sign-in {user.last_login_at ? timeAgo(user.last_login_at) : "never"}
-              {user.created_at ? ` · Added ${fullDate(user.created_at)}` : ""}
+
+            <div className="d-flex flex-wrap gap-2 flex-shrink-0">
+              <div className="pos-surface-muted px-3 py-2 rounded-3" style={{ minWidth: 118 }}>
+                <div style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }} className="text-uppercase fw-semibold">
+                  Sign-in
+                </div>
+                <div className="fw-semibold" style={{ fontSize: "0.84rem" }}>
+                  {user.auth_method === "pin" ? "Counter PIN" : "Email & Password"}
+                </div>
+              </div>
+              <div className="pos-surface-muted px-3 py-2 rounded-3" style={{ minWidth: 118 }}>
+                <div style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }} className="text-uppercase fw-semibold d-flex align-items-center gap-1">
+                  <FaShieldAlt size={10} /> Two-step
+                </div>
+                <div className="fw-semibold" style={{ fontSize: "0.84rem", color: user.mfa?.enabled || user.mfa_enabled ? "var(--accent)" : "var(--text-primary)" }}>
+                  {user.mfa?.enabled || user.mfa_enabled ? "Enabled" : "Off"}
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -151,10 +192,11 @@ export default function StaffProfile({ id }: { id: string }) {
         </div>
       )}
 
-      <div role="tablist" aria-label="Staff profile sections" className="fv-tabs">
+      <div role="tablist" aria-label="Staff profile sections" className="fv-tabs overflow-auto">
         {TABS.map((t) => (
-          <button key={t} type="button" role="tab" id={`staff-p-${t}`} aria-selected={tab === t} aria-controls={`staff-pp-${t}`} className="fv-tab" onClick={() => setTab(t)}>
-            {TAB_LABEL[t]}
+          <button key={t} type="button" role="tab" id={`staff-p-${t}`} aria-selected={tab === t} aria-controls={`staff-pp-${t}`} className="fv-tab text-nowrap" onClick={() => setTab(t)}>
+            {TAB_ICON[t]}
+            <span>{TAB_LABEL[t]}</span>
           </button>
         ))}
       </div>

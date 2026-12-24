@@ -560,14 +560,16 @@ export default function AuthViews({
                 {sessionLimitSessions.map((s) => (
                   <label
                     key={s.id}
-                    className="d-flex align-items-start gap-2 p-2 rounded-2 border bg-white"
+                    className="d-flex align-items-start gap-2 p-2 rounded-2 border"
                     style={{
                       fontSize: "0.8rem",
                       cursor: "pointer",
+                      backgroundColor: "var(--bg-surface)",
                       borderColor:
                         selectedSignOutSessionId === s.id
                           ? "var(--accent)"
                           : "var(--border-color)",
+
                     }}
                   >
                     <input
@@ -807,10 +809,11 @@ export default function AuthViews({
                 {sessionLimitSessions.map((s) => (
                   <label
                     key={s.id}
-                    className="d-flex align-items-start gap-2 p-2 rounded-2 border bg-white"
+                    className="d-flex align-items-start gap-2 p-2 rounded-2 border"
                     style={{
                       fontSize: "0.8rem",
                       cursor: "pointer",
+                      backgroundColor: "var(--bg-surface)",
                       borderColor:
                         selectedSignOutSessionId === s.id
                           ? "var(--accent)"

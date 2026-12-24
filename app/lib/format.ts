@@ -28,6 +28,17 @@ export function timeAgo(value?: string | null): string {
   return formatDate(value);
 }
 
+/** "x seconds ago" for an age that the server counted (so a wrong clock on this computer cannot show a counter as "just now" while it is offline). */
+export function agoFromSeconds(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 15) return "Just now";
+  if (s < 60) return `${s} sec ago`;
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  if (s < 172800) return "Yesterday";
+  return `${Math.round(s / 86400)} days ago`;
+}
+
 /** Network addresses are for support, not for reading: show "This computer" for local ones. */
 export function ipLabel(ip?: string | null): string {
   if (!ip) return "";

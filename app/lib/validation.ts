@@ -54,8 +54,8 @@ export function validatePassword(
 
 export function validatePin(value: string, required = true): string | undefined {
   const trimmed = value.trim();
-  if (!trimmed) return required ? "Till PIN is required." : undefined;
-  if (!PIN_RE.test(trimmed)) return "Till PIN must be 4 to 8 digits (numbers only).";
+  if (!trimmed) return required ? "Counter PIN is required." : undefined;
+  if (!PIN_RE.test(trimmed)) return "Counter PIN must be 4 to 8 digits (numbers only).";
   if (/^(\d)\1+$/.test(trimmed)) {
     return "PIN cannot be all repeating digits.";
   }

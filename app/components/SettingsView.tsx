@@ -19,9 +19,12 @@ import {
 import { useToast } from "../context/ToastContext";
 import { LANDING_OPTIONS, NavPageId } from "../data/navData";
 import { API_BASE_URL } from "../lib/apiClient";
+import Link from "next/link";
+import { useAuth } from "../context/AuthContext";
 import PageHeader from "./PageHeader";
 
 export default function SettingsView() {
+  const { hasPerm } = useAuth();
   const { prefs, updatePrefs, resetPrefs } = usePreferences();
   const toast = useToast();
 
@@ -49,6 +52,18 @@ export default function SettingsView() {
           </button>
         }
       />
+
+      {(hasPerm("device.view") || hasPerm("session.policy.manage") || hasPerm("device.policy.manage")) && (
+        <div className="pos-surface p-4">
+          <h3 className="h6 fw-bold mb-1">Counters and sign-in</h3>
+          <div className="small text-secondary mb-3">The rules every counter, handheld and website sign-in follows: PIN length, screen lock, how long a counter works offline, and how many devices one person may use.</div>
+          <div className="d-flex flex-wrap gap-2">
+            <Link href="/security?tab=policies" className="btn btn-sm btn-outline-secondary">Counter and sign-in rules</Link>
+            <Link href="/devices" className="btn btn-sm btn-outline-secondary">Counters &amp; devices</Link>
+            <Link href="/devices?tab=pins" className="btn btn-sm btn-outline-secondary">Counter PINs</Link>
+          </div>
+        </div>
+      )}
 
       <div className="row g-4">
         {/* Appearance & Layout Options */}

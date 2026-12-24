@@ -1,488 +1,400 @@
 "use client";
 
-import Select from "./ui/Select";
-import { useCallback, useEffect, useState } from "react";
-import { FaBan, FaDesktop, FaPause, FaPlay, FaPlus, FaTrash } from "react-icons/fa";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  FaBolt,
+  FaDesktop,
+  FaHourglassHalf,
+  FaLink,
+  FaLock,
+  FaPause,
+  FaPlusCircle,
+  FaQrcode,
+  FaSearch,
+  FaSyncAlt,
+} from "react-icons/fa";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { orgApi } from "../lib/api/orgApi";
-import PageHeader from "./PageHeader";
-import PasswordInput from "./PasswordInput";
-import { PosTerminalIllustration } from "./PosIllustrations";
-import SecretDialog from "./ui/SecretDialog";
 import { Outlet, PairingCode, PosDevice } from "../lib/api/types";
 import { ApiError } from "../lib/apiClient";
-import { hasErrors, validatePassword, validateRequired, ValidationErrors } from "../lib/validation";
+import { agoFromSeconds, timeAgo } from "../lib/format";
+import { useTabParam } from "../lib/useTabParam";
+import DeviceModal from "./devices/DeviceModal";
+import PairWizard from "./devices/PairWizard";
+import TillPins from "./devices/TillPins";
+import { KINDS, deviceState, kindShort } from "./devices/deviceText";
+import PageHeader from "./PageHeader";
+import Button from "./ui/Button";
+import Select from "./ui/Select";
+import StatusChip from "./ui/StatusChip";
+import { ErrorState, LoadingState } from "./ui/StateBoxes";
 
-type DeviceKind = "pos" | "waiter" | "kds" | "kiosk" | "manager" | "hub";
+const TABS = ["devices", "pins"] as const;
+
+function DeviceTerminalIllustration({ badge = "check" }: { badge?: "check" | "plus" }) {
+  return (
+    <div
+      className="position-relative d-flex align-items-center justify-content-center"
+      style={{
+        width: 82,
+        height: 82,
+        borderRadius: "50%",
+        background: "radial-gradient(circle at 30% 30%, rgba(76, 199, 154, 0.24), rgba(16, 185, 129, 0.08))",
+      }}
+      aria-hidden="true"
+    >
+      <svg width="56" height="56" viewBox="0 0 64 64" fill="none">
+        {/* Stand */}
+        <path d="M26 48L24 54H40L38 48H26Z" fill="#1e293b" />
+        <rect x="20" y="53" width="24" height="4" rx="2" fill="#0f172a" />
+        {/* Screen body */}
+        <rect x="12" y="12" width="40" height="34" rx="5" fill="#1e293b" stroke="#334155" strokeWidth="2" />
+        <rect x="16" y="16" width="32" height="24" rx="2.5" fill="#e2f5ec" />
+        {/* UI tiles on screen */}
+        <rect x="19" y="19" width="12" height="8" rx="1.5" fill="#7dd3fc" />
+        <rect x="33" y="19" width="12" height="8" rx="1.5" fill="#a7f3d0" />
+        <rect x="19" y="29" width="12" height="8" rx="1.5" fill="#c4b5fd" />
+        <rect x="33" y="29" width="12" height="8" rx="1.5" fill="#10b981" />
+      </svg>
+      <span
+        className="position-absolute bottom-0 end-0 rounded-circle d-flex align-items-center justify-content-center text-white fw-bold shadow-sm"
+        style={{
+          width: 22,
+          height: 22,
+          backgroundColor: "#16a34a",
+          border: "2px solid var(--bg-surface)",
+          fontSize: "0.72rem",
+        }}
+      >
+        {badge === "plus" ? "+" : "✓"}
+      </span>
+    </div>
+  );
+}
 
 export default function DevicesView() {
+  const { can, hasPerm } = useAuth();
   const toast = useToast();
-  const [devices, setDevices] = useState<PosDevice[]>([]);
-  const [pairingCodes, setPairingCodes] = useState<PairingCode[]>([]);
+  const [tab, setTab] = useTabParam(TABS, "devices");
+  const [devices, setDevices] = useState<PosDevice[] | null>(null);
+  const [codes, setCodes] = useState<PairingCode[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
-  const [deviceName, setDeviceName] = useState("");
-  const [deviceKind, setDeviceKind] = useState<DeviceKind>("pos");
-  const [selectedOutletId, setSelectedOutletId] = useState("");
-  const [pairingPassword, setPairingPassword] = useState("");
-  const [createdCode, setCreatedCode] = useState<PairingCode | null>(null);
-  const [approveCode, setApproveCode] = useState("");
-  const [approveName, setApproveName] = useState("");
-  const [approveKind, setApproveKind] = useState<DeviceKind>("pos");
-  const [approveOutletId, setApproveOutletId] = useState("");
-  const [approvePassword, setApprovePassword] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [formErrors, setFormErrors] = useState<ValidationErrors>({});
+  const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(0);
+  const [clock, setClock] = useState(0);
+  const [outletId, setOutletId] = useState("");
+  const [kind, setKind] = useState("");
+  const [status, setStatus] = useState("");
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState<PosDevice | null>(null);
+  const [pairing, setPairing] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const canManage = hasPerm("device.manage");
 
-  const notify = (type: "ok" | "err", text: string) => {
-    if (type === "ok") toast.success(text);
-    else toast.error(text);
-  };
-
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
     try {
-      const [dRes, pRes, oRes] = await Promise.allSettled([
-        orgApi.listDevices(),
-        orgApi.listPairingCodes(),
-        orgApi.listOutlets(),
-      ]);
-      if (dRes.status === "fulfilled") setDevices(dRes.value);
-      if (pRes.status === "fulfilled") setPairingCodes(pRes.value);
-      if (oRes.status === "fulfilled") {
-        setOutlets(oRes.value);
-        if (oRes.value.length > 0) {
-          setSelectedOutletId((prev) => prev || oRes.value[0].id);
-          setApproveOutletId((prev) => prev || oRes.value[0].id);
-        }
-      }
-    } finally {
-      setLoading(false);
+      const [d, o, c] = await Promise.all([orgApi.listDevices(), orgApi.listOutlets(), orgApi.listPairingCodes().catch(() => [] as PairingCode[])]);
+      setDevices(d);
+      setOutlets(o);
+      setCodes(c);
+      setNow(Date.now());
+      setError(null);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not load the devices.");
     }
   }, []);
-
   useEffect(() => {
-    const id = setTimeout(() => {
-      void loadAll();
-    }, 0);
-    return () => clearTimeout(id);
-  }, [loadAll]);
-
-  const handleGeneratePairing = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const errs: ValidationErrors = {
-      deviceName: validateRequired(deviceName, "Device name", 2),
-      selectedOutletId: validateRequired(selectedOutletId, "Outlet"),
-      pairingPassword: validatePassword(pairingPassword, { required: true, minLength: 1 }),
+    const t = setTimeout(() => void load(), 0);
+    return () => clearTimeout(t);
+  }, [load]);
+  // Online dots must follow reality. Every 3 seconds, while this page is in view, ask the small "who is online" question and update the dots,
+  // the counts and the "last seen" text in place. The whole list is read again every 30 seconds (new counters, renames) and at once when
+  // the answer shows a counter we do not know. Coming back to the tab refreshes everything immediately.
+  const lastFull = useRef(0);
+  useEffect(() => {
+    let stopped = false;
+    let busy = false;
+    const full = async () => { lastFull.current = Date.now(); await load(); };
+    const poll = async () => {
+      if (stopped || busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        if (Date.now() - lastFull.current > 30000) { await full(); return; }
+        const p = await orgApi.devicePresence();
+        if (stopped) return;
+        let unknown = false;
+        setDevices((cur) => {
+          if (!cur) return cur;
+          const byId = new Map(p.data.map((x) => [x.id, x]));
+          const known = new Set(cur.map((d) => d.id));
+          unknown = p.data.some((x) => !known.has(x.id)) || cur.some((d) => d.status !== "revoked" && !byId.has(d.id));
+          return cur.map((d) => { const x = byId.get(d.id); return x ? { ...d, status: x.status, online: x.online, seconds_since_seen: x.seconds_since_seen, last_seen_at: x.last_seen_at, wipe_requested: x.wipe_requested, app_version: x.app_version ?? d.app_version } : d; });
+        });
+        setNow(Date.now());
+        setClock(Date.now());
+        if (unknown) await full();
+      } catch { /* a missed check is fine: the next one runs in 3 seconds */ } finally { busy = false; }
     };
-    setFormErrors(errs);
-    if (hasErrors(errs)) {
-      notify("err", "Please fix the highlighted pairing fields.");
-      return;
-    }
-    try {
-      const generated = await orgApi.createPairingCode({
-        name: deviceName.trim(),
-        kind: deviceKind,
-        outlet_id: selectedOutletId,
-        password: pairingPassword,
-      });
-      setCreatedCode(generated);
-      setDeviceName("");
-      setPairingPassword("");
-      setFormErrors({});
-      notify("ok", "Pairing code generated.");
-      await loadAll();
-    } catch (err) {
-      notify("err", err instanceof ApiError ? err.message : "Could not generate pairing code.");
-    }
+    const refreshAll = () => { if (document.visibilityState === "visible") void full(); };
+    const t = setInterval(() => void poll(), 3000);
+    const clock = setInterval(() => setClock(Date.now()), 5000);   // "x sec ago" keeps counting between answers
+    document.addEventListener("visibilitychange", refreshAll);
+    window.addEventListener("focus", refreshAll);
+    return () => { stopped = true; clearInterval(t); clearInterval(clock); document.removeEventListener("visibilitychange", refreshAll); window.removeEventListener("focus", refreshAll); };
+  }, [load]);
+  const seenText = (d: PosDevice) => {
+    if (!d.last_seen_at) return "Never";
+    if (typeof d.seconds_since_seen === "number" && now > 0) return agoFromSeconds(d.seconds_since_seen + Math.max(0, clock - now) / 1000);
+    return timeAgo(d.last_seen_at);
   };
 
-  const handleApproveRequest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!approveCode.trim() || !approveName.trim() || !approveOutletId || !approvePassword) {
-      notify("err", "Code, terminal name, outlet, and your password are required.");
-      return;
-    }
-    try {
-      await orgApi.approvePairingRequest({
-        code: approveCode.trim().toUpperCase(),
-        name: approveName.trim(),
-        kind: approveKind,
-        outlet_id: approveOutletId,
-        password: approvePassword,
-      });
-      setApproveCode("");
-      setApproveName("");
-      setApprovePassword("");
-      notify("ok", "Terminal pairing request approved.");
-      await loadAll();
-    } catch (err) {
-      notify("err", err instanceof ApiError ? err.message : "Could not approve pairing request.");
-    }
-  };
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (devices ?? []).filter((d) =>
+      (!outletId || d.outlet_id === outletId) && (!kind || d.kind === kind) &&
+      (status ? (status === "online" ? d.online && d.status === "active" : d.status === status) : d.status !== "revoked") &&
+      (!q || d.name.toLowerCase().includes(q) || (d.station ?? "").toLowerCase().includes(q)));
+  }, [devices, outletId, kind, status, search]);
 
-  const activeDevicesCount = devices.filter((d) => d.status === "active").length;
-  const onlineDevicesCount = devices.filter((d) => d.online === true).length;
+  const live = (devices ?? []).filter((d) => d.status !== "revoked");
+  const onlineNow = live.filter((d) => d.online && d.status === "active").length;
+  const paused = live.filter((d) => d.status === "suspended").length;
+
+  const cancelCode = async (c: PairingCode) => {
+    try { await orgApi.deletePairingCode(c.id); toast.success("The code no longer works.", "Code cancelled"); await load(); }
+    catch (e) { toast.error(e instanceof ApiError ? e.message : "Could not cancel the code.", "Failed"); }
+  };
 
   return (
     <div className="d-flex flex-column gap-3">
       <PageHeader
-        badge="Hardware & Terminals"
-        title="POS Devices & Pairing"
-        subtitle="Manage paired POS, waiter, KDS, and kiosk terminals and generate secure pairing codes."
+        variant="hero"
+        badge="Devices"
+        title="Counters & devices"
         icon={<FaDesktop size={11} />}
+        illustration={<DeviceTerminalIllustration badge="check" />}
+        subtitle="Every counter, captain handheld and kitchen screen paired with your business. Pair new ones, pause or remove them, and give staff their PINs."
+        actions={
+          canManage ? (
+            <button
+              type="button"
+              onClick={() => setPairing(true)}
+              className="pos-btn-primary rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2"
+              style={{ fontSize: "0.86rem" }}
+            >
+              <FaPlusCircle size={14} />
+              <span>Pair a device</span>
+            </button>
+          ) : undefined
+        }
       />
 
-      <div className="row g-3">
-        <div className="col-6 col-lg-3">
-          <div className="pos-surface pos-card-hover p-3">
-            <div className="small fw-semibold mb-1" style={{ color: "var(--text-secondary)" }}>
-              Total Terminals
-            </div>
-            <div className="fw-bold tabular-nums" style={{ fontSize: "1.65rem" }}>
-              {devices.length}
-            </div>
-          </div>
-        </div>
-        <div className="col-6 col-lg-3">
-          <div className="pos-surface pos-card-hover p-3">
-            <div className="small fw-semibold mb-1" style={{ color: "var(--text-secondary)" }}>
-              Active Terminals
-            </div>
-            <div className="fw-bold tabular-nums" style={{ fontSize: "1.65rem", color: "#059669" }}>
-              {activeDevicesCount}
-            </div>
-          </div>
-        </div>
-        <div className="col-6 col-lg-3">
-          <div className="pos-surface pos-card-hover p-3">
-            <div className="small fw-semibold mb-1" style={{ color: "var(--text-secondary)" }}>
-              Online Now
-            </div>
-            <div className="fw-bold tabular-nums" style={{ fontSize: "1.65rem", color: "var(--accent)" }}>
-              {onlineDevicesCount}
-            </div>
-          </div>
-        </div>
-        <div className="col-6 col-lg-3">
-          <div className="pos-surface pos-card-hover p-3">
-            <div className="small fw-semibold mb-1" style={{ color: "var(--text-secondary)" }}>
-              Pairing Codes
-            </div>
-            <div className="fw-bold tabular-nums" style={{ fontSize: "1.65rem" }}>
-              {pairingCodes.length}
-            </div>
-          </div>
-        </div>
+      <div className="d-flex flex-wrap gap-2" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "devices"}
+          onClick={() => setTab("devices")}
+          className={`pos-pill d-inline-flex align-items-center gap-2 ${tab === "devices" ? "active" : ""}`}
+        >
+          <FaDesktop size={12} />
+          <span>Counters &amp; devices</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "pins"}
+          onClick={() => setTab("pins")}
+          className={`pos-pill d-inline-flex align-items-center gap-2 ${tab === "pins" ? "active" : ""}`}
+        >
+          <FaLock size={12} />
+          <span>Counter PINs</span>
+        </button>
       </div>
 
-      {/* Registered Devices */}
-      <div className="pos-surface p-4">
-        <h2 className="h6 fw-bold mb-3 d-flex align-items-center gap-2">
-          <FaDesktop size={14} style={{ color: "var(--accent)" }} />
-          <span>Registered POS Devices ({devices.length})</span>
-        </h2>
-
-        <div className="table-responsive">
-          <table className="table pos-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
-            <thead>
-              <tr style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
-                <th>Device</th>
-                <th>Outlet</th>
-                <th>Status</th>
-                <th>Last Seen</th>
-                <th className="text-end">Actions</th>
-              </tr>
-            </thead>
-            <tbody style={{ fontSize: "0.85rem" }}>
-              {loading ? (
-                <tr><td colSpan={5} className="text-center py-4">Loading devices...</td></tr>
-              ) : devices.length === 0 ? (
-                <tr><td colSpan={5} className="text-center py-4">No registered devices.</td></tr>
-              ) : (
-                devices.map((d) => (
-                  <tr key={d.id}>
-                    <td>
-                      <div className="fw-semibold">{d.name}</div>
-                      <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>
-                        {d.ip_address || d.device_type || d.id.slice(0, 8)}
-                      </div>
-                    </td>
-                    <td>{d.outlet_name || d.outlet_id || "—"}</td>
-                    <td>
-                      <span className="badge rounded-pill text-capitalize" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
-                        {d.status}
-                      </span>
-                    </td>
-                    <td style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-                      {d.last_seen_at ? new Date(d.last_seen_at).toLocaleString() : "—"}
-                    </td>
-                    <td className="text-end">
-                      <div className="d-inline-flex gap-2">
-                        {d.status === "suspended" ? (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await orgApi.resumeDevice(d.id);
-                              notify("ok", "Device resumed.");
-                              await loadAll();
-                            }}
-                            className="pos-btn-icon px-2 py-1 d-inline-flex align-items-center gap-1"
-                            style={{ fontSize: "0.76rem" }}
-                          >
-                            <FaPlay size={10} /> Resume
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await orgApi.suspendDevice(d.id);
-                              notify("ok", "Device suspended.");
-                              await loadAll();
-                            }}
-                            className="pos-btn-icon px-2 py-1 d-inline-flex align-items-center gap-1"
-                            style={{ fontSize: "0.76rem" }}
-                          >
-                            <FaPause size={10} /> Suspend
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await orgApi.revokeDevice(d.id);
-                            notify("ok", "Device revoked.");
-                            await loadAll();
-                          }}
-                          className="pos-btn-icon px-2 py-1 text-danger d-inline-flex align-items-center gap-1"
-                          style={{ fontSize: "0.76rem" }}
-                        >
-                          <FaBan size={10} /> Revoke
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Pairing Codes */}
-      <div className="pos-surface p-4">
-        <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
-          <div>
-            <h2 className="h6 fw-bold mb-1">Device Pairing Codes</h2>
-            <p className="mb-0" style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
-              Generate a pairing code to connect a new POS, waiter, KDS, or kiosk terminal.
-            </p>
-          </div>
-          <div className="d-none d-md-block">
-            <PosTerminalIllustration size={76} />
-          </div>
-        </div>
-
-        <form onSubmit={handleGeneratePairing} noValidate autoComplete="off" className="row g-2 mb-4">
-          <div className="col-12 col-md-3">
-            <input
-              type="text"
-              name="pos-device-name"
-              autoComplete="off"
-              placeholder="Counter 1"
-              value={deviceName}
-              onChange={(e) => {
-                setDeviceName(e.target.value);
-                if (formErrors.deviceName) setFormErrors((p) => ({ ...p, deviceName: undefined }));
-              }}
-              className={`pos-input w-100 px-3 py-2 ${formErrors.deviceName ? "is-invalid" : ""}`}
-              style={{ fontSize: "0.82rem" }}
-            />
-            {formErrors.deviceName && <div className="pos-field-error">{formErrors.deviceName}</div>}
-          </div>
-          <div className="col-6 col-md-2">
-            <Select
-              value={deviceKind}
-              onChange={(e) => setDeviceKind(e.target.value as DeviceKind)}
-              className="w-100"
-              style={{ fontSize: "0.82rem" }}
-            >
-              {(["pos", "waiter", "kds", "kiosk", "manager", "hub"] as const).map((k) => (
-                <option key={k} value={k}>
-                  {k.toUpperCase()}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="col-6 col-md-3">
-            <Select
-              value={selectedOutletId}
-              onChange={(e) => {
-                setSelectedOutletId(e.target.value);
-                if (formErrors.selectedOutletId) setFormErrors((p) => ({ ...p, selectedOutletId: undefined }));
-              }}
-              className={`pos-input w-100 px-2 py-2 ${formErrors.selectedOutletId ? "is-invalid" : ""}`}
-              style={{ fontSize: "0.82rem" }}
-            >
-              <option value="">Select Outlet *</option>
-              {outlets.map((o) => (
-                <option key={o.id} value={o.id}>{o.name}</option>
-              ))}
-            </Select>
-            {formErrors.selectedOutletId && <div className="pos-field-error">{formErrors.selectedOutletId}</div>}
-          </div>
-          <div className="col-12 col-md-2">
-            <PasswordInput
-              name="pairing-confirm-password"
-              autoComplete="new-password"
-              placeholder="Your password *"
-              value={pairingPassword}
-              onChange={(e) => {
-                setPairingPassword(e.target.value);
-                if (formErrors.pairingPassword) setFormErrors((p) => ({ ...p, pairingPassword: undefined }));
-              }}
-              isInvalid={Boolean(formErrors.pairingPassword)}
-              style={{ fontSize: "0.82rem" }}
-            />
-            {formErrors.pairingPassword && <div className="pos-field-error">{formErrors.pairingPassword}</div>}
-          </div>
-          <div className="col-12 col-md-2">
-            <button
-              type="submit"
-              className="pos-btn-primary w-100 py-2 d-flex align-items-center justify-content-center gap-1"
-              style={{ fontSize: "0.82rem" }}
-            >
-              <FaPlus size={11} /> Generate
-            </button>
-          </div>
-        </form>
-
-        <div className="d-flex flex-column gap-2">
-          {pairingCodes.length === 0 ? (
-            <div style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
-              No active pairing codes.
-            </div>
-          ) : (
-            pairingCodes.map((pc) => (
-              <div
-                key={pc.id}
-                className="pos-surface-muted p-3 d-flex justify-content-between align-items-center"
-              >
-                <div>
-                  <div className="d-flex align-items-center gap-2">
-                    <code className="fs-6 fw-bold tabular-nums">{pc.code}</code>
-                    {pc.kind && (
-                      <span className="badge rounded-pill text-uppercase" style={{ background: "var(--accent-soft)", color: "var(--accent)", fontSize: "0.68rem" }}>
-                        {pc.kind}
-                      </span>
-                    )}
-                    {pc.name && (
-                      <span className="fw-medium" style={{ fontSize: "0.8rem" }}>
-                        {pc.name}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
-                    {pc.expires_at ? `Expires: ${new Date(pc.expires_at).toLocaleString()}` : "Active"}
-                    {pc.qr_link && <> · <code>{pc.qr_link}</code></>}
-                  </div>
+      {tab === "pins" ? <TillPins outlets={outlets} /> : error ? <ErrorState message={error} onRetry={() => void load()} /> : devices === null ? <LoadingState label="Loading devices..." /> : (
+        <>
+          <div className="row g-3">
+            {/* 1. Devices */}
+            <div className="col-6 col-lg-3">
+              <div className="fv-kpi-card fv-kpi-green p-3 h-100 d-flex align-items-center gap-3">
+                <div
+                  className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                  style={{ width: 42, height: 42, backgroundColor: "var(--fv-green-100)", color: "var(--fv-green-800)" }}
+                >
+                  <FaDesktop size={16} />
                 </div>
+                <div className="min-w-0 position-relative" style={{ zIndex: 1 }}>
+                  <div className="small fw-medium" style={{ color: "var(--text-secondary)" }}>Devices</div>
+                  <div className="h4 fw-bold mb-0 tabular-nums">{live.length}</div>
+                  <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>Total paired devices</div>
+                </div>
+                <svg aria-hidden="true" width="44" height="40" viewBox="0 0 44 40" className="position-absolute end-0 bottom-0 me-2 mb-1" style={{ opacity: 0.16, color: "var(--fv-green-800)", pointerEvents: "none" }}>
+                  <rect x="6" y="6" width="32" height="22" rx="3" fill="currentColor" />
+                  <rect x="16" y="30" width="12" height="4" rx="1" fill="currentColor" />
+                </svg>
+              </div>
+            </div>
+
+            {/* 2. Online now */}
+            <div className="col-6 col-lg-3">
+              <div className="fv-kpi-card fv-kpi-blue p-3 h-100 d-flex align-items-center gap-3">
+                <div
+                  className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                  style={{ width: 42, height: 42, backgroundColor: "var(--fv-blue-soft)", color: "var(--fv-blue)" }}
+                >
+                  <FaBolt size={15} />
+                </div>
+                <div className="min-w-0 position-relative" style={{ zIndex: 1 }}>
+                  <div className="small fw-medium" style={{ color: "var(--text-secondary)" }}>Online now</div>
+                  <div className="h4 fw-bold mb-0 tabular-nums">{onlineNow}</div>
+                  <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>Active devices right now</div>
+                </div>
+                <svg aria-hidden="true" width="44" height="38" viewBox="0 0 44 38" className="position-absolute end-0 bottom-0 me-2 mb-1" style={{ opacity: 0.16, color: "var(--fv-blue)", pointerEvents: "none" }}>
+                  <rect x="8" y="20" width="7" height="14" rx="2" fill="currentColor" />
+                  <rect x="19" y="13" width="7" height="21" rx="2" fill="currentColor" />
+                  <rect x="30" y="6" width="7" height="28" rx="2" fill="currentColor" />
+                </svg>
+              </div>
+            </div>
+
+            {/* 3. Paused */}
+            <div className="col-6 col-lg-3">
+              <div className="fv-kpi-card fv-kpi-purple p-3 h-100 d-flex align-items-center gap-3">
+                <div
+                  className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                  style={{ width: 42, height: 42, backgroundColor: "rgba(139, 92, 246, 0.14)", color: "#7c3aed" }}
+                >
+                  <FaPause size={14} />
+                </div>
+                <div className="min-w-0 position-relative" style={{ zIndex: 1 }}>
+                  <div className="small fw-medium" style={{ color: "var(--text-secondary)" }}>Paused</div>
+                  <div className="h4 fw-bold mb-0 tabular-nums">{paused}</div>
+                  <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>Paused devices</div>
+                </div>
+                <svg aria-hidden="true" width="44" height="44" viewBox="0 0 44 44" className="position-absolute end-0 bottom-0 me-2 mb-1" style={{ opacity: 0.16, color: "#7c3aed", pointerEvents: "none" }}>
+                  <defs>
+                    <mask id="fvPauseCutout">
+                      <rect width="44" height="44" fill="white" />
+                      <rect x="17" y="15" width="3.5" height="14" rx="1.5" fill="black" />
+                      <rect x="23.5" y="15" width="3.5" height="14" rx="1.5" fill="black" />
+                    </mask>
+                  </defs>
+                  <circle cx="22" cy="22" r="16" fill="currentColor" mask="url(#fvPauseCutout)" />
+                </svg>
+              </div>
+            </div>
+
+            {/* 4. Waiting codes */}
+            <div className="col-6 col-lg-3">
+              <div className="fv-kpi-card fv-kpi-amber p-3 h-100 d-flex align-items-center gap-3">
+                <div
+                  className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                  style={{ width: 42, height: 42, backgroundColor: "var(--fv-amber-soft)", color: "var(--fv-amber)" }}
+                >
+                  <FaHourglassHalf size={15} />
+                </div>
+                <div className="min-w-0 position-relative" style={{ zIndex: 1 }}>
+                  <div className="small fw-medium" style={{ color: "var(--text-secondary)" }}>Waiting codes</div>
+                  <div className="h4 fw-bold mb-0 tabular-nums">{codes.length}</div>
+                  <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>Devices waiting for PIN</div>
+                </div>
+                <svg aria-hidden="true" width="40" height="44" viewBox="0 0 40 44" className="position-absolute end-0 bottom-0 me-2 mb-1" style={{ opacity: 0.16, color: "var(--fv-amber)", pointerEvents: "none" }}>
+                  <path d="M10 6H30V11L22 21L30 31V36H10V31L18 21L10 11V6Z" fill="currentColor" />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          {codes.length > 0 && (
+            <div className="pos-surface p-3 d-flex flex-column gap-2">
+              <div className="fw-semibold d-flex align-items-center gap-2"><FaQrcode size={12} /> Codes waiting to be used</div>
+              {codes.map((c) => (
+                <div key={c.id} className="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                  <span><strong>{c.name}</strong> · {kindShort(c.kind)} · {c.outlet_name ?? ""} <span className="text-secondary">· {c.expires_at ? `${Math.max(1, Math.ceil((new Date(c.expires_at).getTime() - now) / 60000))} min left` : "expires soon"}{c.created_by_name ? ` · made by ${c.created_by_name}` : ""}</span></span>
+                  {canManage && can("device.manage", c.outlet_id ?? undefined) && <Button size="sm" variant="danger-soft" onClick={() => void cancelCode(c)}>Cancel</Button>}
+                </div>
+              ))}
+              <div className="fv-hint">The code itself is not shown again. Cancel it and make a new one if it was lost.</div>
+            </div>
+          )}
+
+          <div className="pos-surface p-3 p-md-4 d-flex flex-column gap-3">
+            <div className="row g-2 align-items-center">
+              <div className="col-12 col-lg-3">
+                <label className="fv-search w-100" style={{ minWidth: 0 }}>
+                  <FaSearch size={12} aria-hidden />
+                  <input aria-label="Search devices" placeholder="Search by name" value={search} onChange={(e) => setSearch(e.target.value)} />
+                </label>
+              </div>
+              <div className="col-6 col-lg-3"><Select value={outletId} onValueChange={setOutletId} size="sm" options={[{ value: "", label: "All outlets" }, ...outlets.map((o) => ({ value: o.id, label: o.name }))]} /></div>
+              <div className="col-6 col-lg-2"><Select value={kind} onValueChange={setKind} size="sm" options={[{ value: "", label: "All kinds" }, ...KINDS.map((k) => ({ value: k.key, label: k.label }))]} /></div>
+              <div className="col-8 col-lg-2"><Select value={status} onValueChange={setStatus} size="sm" options={[{ value: "", label: "All except removed" }, { value: "online", label: "Online now" }, { value: "suspended", label: "Paused" }, { value: "revoked", label: "Removed" }]} /></div>
+              <div className="col-4 col-lg-2 d-flex justify-content-lg-end">
                 <button
                   type="button"
-                  onClick={async () => {
-                    await orgApi.deletePairingCode(pc.id);
-                    await loadAll();
+                  disabled={refreshing}
+                  onClick={() => {
+                    setRefreshing(true);
+                    void load().finally(() => setRefreshing(false));
                   }}
-                  className="btn btn-sm text-danger border-0"
+                  className="pos-btn-icon rounded-pill px-3 py-2 d-inline-flex align-items-center justify-content-center gap-2 w-100 w-lg-auto"
+                  style={{ fontSize: "0.82rem", color: "var(--accent)", borderColor: "var(--accent)" }}
                 >
-                  <FaTrash size={12} />
+                  <FaSyncAlt size={11} className={refreshing ? "fa-spin" : ""} />
+                  <span>Refresh</span>
                 </button>
               </div>
-            ))
-          )}
-        </div>
-      </div>
+            </div>
+            {rows.length === 0 ? (
+              <div className="text-center py-5 px-3">
+                <div className="d-inline-flex justify-content-center mb-3">
+                  <DeviceTerminalIllustration badge="plus" />
+                </div>
+                <h6 className="fw-bold mb-1">{live.length === 0 ? "No devices paired yet" : "No device matches"}</h6>
+                <p className="mb-3" style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+                  {live.length === 0 ? "Pair your first counter or captain handheld to start taking orders." : "Change the filters to see more."}
+                </p>
+                {live.length === 0 && canManage && (
+                  <button
+                    type="button"
+                    onClick={() => setPairing(true)}
+                    className="pos-btn-primary rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2"
+                    style={{ fontSize: "0.84rem" }}
+                  >
+                    <FaLink size={12} />
+                    <span>Pair a device</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="table-responsive">
+                <table className="table fv-table align-middle mb-0">
+                  <thead><tr><th>Device</th><th className="d-none d-md-table-cell">Outlet</th><th>Status</th><th className="d-none d-lg-table-cell">Last seen</th><th className="d-none d-lg-table-cell">App</th></tr></thead>
+                  <tbody>
+                    {rows.map((d) => {
+                      const st = deviceState(d);
+                      return (
+                        <tr key={d.id} className="fv-row-click" tabIndex={0} onClick={() => setOpen(d)} onKeyDown={(e) => { if (e.key === "Enter") setOpen(d); }}>
+                          <td><span className={`fv-dev-dot me-2 ${d.online && d.status === "active" ? "on" : ""}`} aria-hidden /><span className="fw-semibold">{d.name}</span><div className="small text-secondary">{kindShort(d.kind)}{d.station ? ` · ${d.station}` : ""}</div></td>
+                          <td className="d-none d-md-table-cell">{d.outlet_name ?? "-"}</td>
+                          <td><StatusChip tone={st.tone}>{st.label}</StatusChip></td>
+                          <td className="d-none d-lg-table-cell small text-secondary">{seenText(d)}</td>
+                          <td className="d-none d-lg-table-cell small text-secondary">{d.app_version ?? "-"}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      )}
 
-      {/* Way 2: Approve Terminal Pairing Request */}
-      <div className="pos-surface p-4">
-        <h3 className="h6 fw-bold mb-1">Approve Terminal Request (Way 2)</h3>
-        <p className="mb-3" style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-          If a terminal initiated pairing and displays a short request code, enter it here to authorize the device.
-        </p>
-        <form onSubmit={handleApproveRequest} className="row g-2 align-items-end">
-          <div className="col-6 col-md-2">
-            <input
-              type="text"
-              placeholder="Request Code *"
-              value={approveCode}
-              onChange={(e) => setApproveCode(e.target.value.toUpperCase())}
-              className="pos-input w-100 px-3 py-2 text-uppercase"
-              style={{ fontSize: "0.82rem" }}
-            />
-          </div>
-          <div className="col-6 col-md-3">
-            <input
-              type="text"
-              placeholder="Terminal Name *"
-              value={approveName}
-              onChange={(e) => setApproveName(e.target.value)}
-              className="pos-input w-100 px-3 py-2"
-              style={{ fontSize: "0.82rem" }}
-            />
-          </div>
-          <div className="col-6 col-md-2">
-            <Select
-              value={approveKind}
-              onChange={(e) => setApproveKind(e.target.value as DeviceKind)}
-              className="w-100"
-              style={{ fontSize: "0.82rem" }}
-            >
-              <option value="pos">POS Counter</option>
-              <option value="waiter">Waiter Handheld</option>
-              <option value="kds">Kitchen (KDS)</option>
-              <option value="kiosk">Self Kiosk</option>
-              <option value="manager">Manager Tablet</option>
-              <option value="hub">Print Hub</option>
-            </Select>
-          </div>
-          <div className="col-6 col-md-2">
-            <Select
-              value={approveOutletId}
-              onChange={(e) => setApproveOutletId(e.target.value)}
-              className="w-100"
-              style={{ fontSize: "0.82rem" }}
-            >
-              <option value="">Outlet *</option>
-              {outlets.map((o) => (
-                <option key={o.id} value={o.id}>{o.name}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="col-6 col-md-2">
-            <PasswordInput
-              placeholder="Password *"
-              value={approvePassword}
-              onChange={(e) => setApprovePassword(e.target.value)}
-              style={{ fontSize: "0.82rem" }}
-            />
-          </div>
-          <div className="col-6 col-md-1">
-            <button type="submit" className="pos-btn-primary w-100 py-2" style={{ fontSize: "0.8rem" }}>
-              Approve
-            </button>
-          </div>
-        </form>
-      </div>
-
-      <SecretDialog
-        open={Boolean(createdCode)}
-        title={`Pairing Code for ${createdCode?.name || "Terminal"}`}
-        subtitle="Enter this code on the terminal or scan the QR code below. Valid for 15 minutes."
-        secretLabel="Pairing Code"
-        secretValue={createdCode?.code || ""}
-        qrLink={createdCode?.qr_link}
-        expiresAt={createdCode?.expires_at}
-        onClose={() => setCreatedCode(null)}
-      />
+      {pairing && <PairWizard outlets={outlets} devices={devices ?? []} initialOutletId={outletId || undefined} onClose={() => setPairing(false)} onDone={load} />}
+      {open && <DeviceModal key={open.id} device={open} outlets={outlets} onClose={() => setOpen(null)} onChanged={load} />}
     </div>
   );
 }

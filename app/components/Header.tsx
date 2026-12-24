@@ -2,9 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  FaArrowRight,
   FaBars,
   FaBell,
+  FaCheckCircle,
   FaCog,
+  FaExclamationTriangle,
+  FaInfoCircle,
   FaMoon,
   FaSearch,
   FaSignOutAlt,
@@ -36,20 +40,40 @@ export default function Header({
   onSignOut,
 }: HeaderProps) {
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState([
+    { id: "n1", tone: "success" as const, title: "Audit log updated", desc: "New entry found in Security Log", time: "2m ago", unread: true },
+    { id: "n2", tone: "info" as const, title: "New device login", desc: "Session active on console", time: "10m ago", unread: true },
+    { id: "n3", tone: "warning" as const, title: "Security rule changed", desc: "Login policy updated", time: "1h ago", unread: true },
+  ]);
   const profileRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const { prefs, toggleMode, toggleSidebar } = usePreferences();
+
+  const unreadCount = notifications.filter((n) => n.unread).length;
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        profileRef.current &&
-        !profileRef.current.contains(event.target as Node)
-      ) {
+      if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
         setProfileOpen(false);
+      }
+      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const initials = userName
@@ -108,10 +132,11 @@ export default function Header({
               style={{ left: 13, color: "var(--header-muted)" }}
             />
             <input
+              ref={searchInputRef}
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search anything..."
+              placeholder="Search anything... (Ctrl + K)"
               className="w-100 py-2 pe-3 rounded-3 border"
               style={{
                 paddingLeft: 36,
@@ -152,23 +177,140 @@ export default function Header({
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onNavigate("security")}
-            className="position-relative d-none d-sm-flex align-items-center justify-content-center rounded-3 border"
-            style={{
-              width: 38,
-              height: 38,
-              background: "var(--header-input-bg)",
-              borderColor: "var(--border-color)",
-              color: "var(--header-text)",
-              cursor: "pointer",
-            }}
-            title="Security and audit log"
-            aria-label="Open security and audit log"
-          >
-            <FaBell size={14} />
-          </button>
+          <div className="position-relative d-none d-sm-block" ref={notifRef}>
+            <button
+              type="button"
+              onClick={() => setNotifOpen((prev) => !prev)}
+              className="position-relative d-flex align-items-center justify-content-center rounded-circle border"
+              style={{
+                width: 38,
+                height: 38,
+                background: "var(--header-input-bg)",
+                borderColor: "var(--border-color)",
+                color: "var(--header-text)",
+                cursor: "pointer",
+              }}
+              title="Notifications"
+              aria-label="Notifications"
+              aria-expanded={notifOpen}
+            >
+              <FaBell size={14} />
+              {unreadCount > 0 && (
+                <span
+                  className="position-absolute top-0 end-0 translate-middle-y rounded-circle d-flex align-items-center justify-content-center fw-bold text-white"
+                  style={{
+                    width: 17,
+                    height: 17,
+                    fontSize: "0.62rem",
+                    backgroundColor: "#ef4444",
+                    marginTop: 4,
+                    marginRight: -3,
+                  }}
+                >
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+
+            {notifOpen && (
+              <div
+                className="pos-surface position-absolute end-0 mt-2 overflow-hidden"
+                style={{
+                  width: 310,
+                  zIndex: 1060,
+                  boxShadow: "var(--shadow-md)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <div
+                  className="d-flex align-items-center justify-content-between px-3 py-2 border-bottom"
+                  style={{ borderColor: "var(--border-color)" }}
+                >
+                  <div className="d-flex align-items-center gap-2 fw-bold" style={{ fontSize: "0.86rem" }}>
+                    <FaBell size={12} />
+                    <span>Notifications</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))}
+                    className="btn btn-link p-0 text-decoration-none fw-semibold"
+                    style={{ fontSize: "0.75rem", color: "var(--accent)" }}
+                  >
+                    Mark all read
+                  </button>
+                </div>
+
+                <div className="d-flex flex-column">
+                  {notifications.map((n) => {
+                    const iconColor =
+                      n.tone === "success"
+                        ? { bg: "var(--fv-green-100)", fg: "var(--fv-green-800)", icon: <FaCheckCircle size={13} /> }
+                        : n.tone === "info"
+                          ? { bg: "var(--fv-blue-soft)", fg: "var(--fv-blue)", icon: <FaInfoCircle size={13} /> }
+                          : { bg: "var(--fv-amber-soft)", fg: "var(--fv-amber)", icon: <FaExclamationTriangle size={12} /> };
+                    return (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => {
+                          setNotifications((prev) => prev.map((item) => (item.id === n.id ? { ...item, unread: false } : item)));
+                          setNotifOpen(false);
+                          onNavigate("security");
+                        }}
+                        className="w-100 text-start px-3 py-2 border-0 border-bottom d-flex align-items-start gap-2"
+                        style={{
+                          background: "transparent",
+                          borderColor: "var(--border-color)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <span
+                          className="rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0 mt-1"
+                          style={{ width: 26, height: 26, background: iconColor.bg, color: iconColor.fg }}
+                        >
+                          {iconColor.icon}
+                        </span>
+                        <div className="flex-grow-1 min-w-0">
+                          <div className="d-flex align-items-center justify-content-between gap-2">
+                            <span className="fw-semibold text-truncate" style={{ fontSize: "0.8rem", color: "var(--text-primary)" }}>
+                              {n.title}
+                            </span>
+                            <span className="d-inline-flex align-items-center gap-1 flex-shrink-0" style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}>
+                              {n.time}
+                              {n.unread && (
+                                <span className="rounded-circle d-inline-block" style={{ width: 6, height: 6, backgroundColor: "var(--accent)" }} />
+                              )}
+                            </span>
+                          </div>
+                          <div className="text-truncate" style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>
+                            {n.desc}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifOpen(false);
+                    onNavigate("security");
+                  }}
+                  className="w-100 border-0 py-2 px-3 d-flex align-items-center justify-content-center gap-1 fw-semibold"
+                  style={{
+                    background: "var(--bg-surface-muted)",
+                    color: "var(--accent)",
+                    fontSize: "0.78rem",
+                    cursor: "pointer",
+                  }}
+                >
+                  <span>View all notifications</span>
+                  <FaArrowRight size={10} />
+                </button>
+              </div>
+            )}
+          </div>
 
           <div className="position-relative" ref={profileRef}>
             <button

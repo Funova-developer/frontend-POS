@@ -6,10 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "dev:all": "node scripts/dev-all.mjs",
+    "dev:app": "node scripts/dev-all.mjs --no-web"
   },
   "dependencies": {
     "bootstrap": "^5.3.9",
+    "jsqr": "^1.4.0",
     "next": "16.5.1",
     "qrcode-generator": "^2.0.4",
     "react": "19.3.1",

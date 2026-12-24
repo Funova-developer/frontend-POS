@@ -279,6 +279,11 @@ export interface Outlet {
   name: string;
   code?: string;
   property_id?: string | null;
+  property_name?: string;
+  /** Active people who can work here (a role for the whole business, its property or this outlet). */
+  people_count?: number;
+  /** Counters (terminals) here that are not removed. */
+  counter_count?: number;
   timezone?: string;
   currency?: string;
   status?: string;
@@ -291,10 +296,27 @@ export interface Property {
   name: string;
   type?: "restaurant" | "hotel" | "camp" | "other";
   code?: string;
-  address?: string;
-  gstin?: string;
+  address?: string | null;
+  gstin?: string | null;
   is_active?: boolean;
   created_at?: string;
+  outlet_count?: number;
+  active_outlet_count?: number;
+}
+
+export interface OutletCounter {
+  id: string;
+  name: string;
+  kind: string;
+  status: "active" | "suspended";
+  last_seen_at: string | null;
+}
+export interface OutletDetail extends Outlet {
+  property_is_active?: boolean;
+  counters: OutletCounter[];
+}
+export interface PropertyDetail extends Property {
+  outlets: Outlet[];
 }
 
 export interface RolePermissionEntry {
@@ -330,20 +352,96 @@ export interface Permission {
   limit_label?: string;
 }
 
+export type DeviceKindKey = "pos" | "waiter" | "kds" | "kiosk" | "manager" | "hub";
+export type DeviceStatusKey = "active" | "suspended" | "revoked";
+
 export interface PosDevice {
   id: string;
   name: string;
-  kind?: string;
+  kind?: DeviceKindKey | string;
+  station?: string | null;
   device_type?: string;
   outlet_id?: string | null;
   outlet_name?: string | null;
-  status: "active" | "suspended" | "revoked" | "pending";
+  status: DeviceStatusKey | "pending";
   online?: boolean;
+  /** Counted by the server clock: show "x seconds ago" from this, not from the clock of this computer. */
+  seconds_since_seen?: number | null;
+  platform?: string | null;
+  os_version?: string | null;
+  series_no?: number | null;
+  paired_at?: string | null;
+  paired_by_name?: string | null;
   last_seen_at?: string | null;
   last_ip?: string | null;
   ip_address?: string | null;
   app_version?: string | null;
+  wipe_requested?: boolean;
+  wipe_confirmed_at?: string | null;
+  revoked_at?: string | null;
+  revoked_reason?: string | null;
   created_at?: string;
+}
+
+export interface DeviceSessionRow {
+  id: string;
+  user_id: string;
+  user_name: string;
+  auth_method: string | null;
+  signed_in_at: string;
+  last_used_at: string | null;
+}
+
+export interface DevicePage {
+  data: PosDevice[];
+  meta: { page: number; limit: number; total: number; pages: number };
+}
+
+export interface DeviceRule {
+  offline_hours: number;
+  pin_length: number;
+  pin_mode: "pin_only" | "name_pin";
+  idle_lock_minutes: number;
+  max_devices_per_outlet: number;
+}
+export type PartialDeviceRule = { [K in keyof DeviceRule]: DeviceRule[K] | null };
+export interface DevicePolicyView {
+  ceiling: DeviceRule;
+  effective: DeviceRule;
+  by_kind: Record<string, { ceiling: DeviceRule; effective: DeviceRule }>;
+  chosen: { kind: string | null; rule: PartialDeviceRule }[];
+}
+
+export interface SessionRuleValues {
+  max_devices: number;
+  on_limit: "block" | "kick_oldest";
+  idle_timeout_minutes: number;
+  absolute_timeout_days: number;
+}
+export type PartialSessionRule = { [K in keyof SessionRuleValues]: SessionRuleValues[K] | null };
+export interface SessionPolicyEntry {
+  role_id: string | null;
+  role_key: string | null;
+  role_name: string;
+  granted: PartialSessionRule | null;
+  chosen: PartialSessionRule | null;
+  ceiling: SessionRuleValues;
+  effective: SessionRuleValues;
+}
+export interface SessionPolicyFull {
+  unrestricted: boolean;
+  owner_can_edit: boolean;
+  rules: SessionPolicyEntry[];
+}
+
+export interface PairingLookup {
+  request_id: string;
+  platform: string | null;
+  app_version: string | null;
+  install_id_hint: string | null;
+  requested_at: string;
+  expires_at: string;
+  seconds_left: number;
 }
 
 export interface MfaPolicyCoverageItem {
@@ -395,11 +493,14 @@ export interface AuditStatusResponse {
   head_seq?: number | null;
   last_checkpoint?: {
     seq?: number;
+    taken_at?: string;
     created_at?: string;
     [key: string]: unknown;
   } | string | null;
   last_check?: {
     ok?: boolean;
+    at?: string;
+    problems?: number;
     checked_at?: string;
     error?: string | null;
     [key: string]: unknown;
@@ -409,18 +510,23 @@ export interface AuditStatusResponse {
     reason?: string | null;
     since?: string | null;
   } | null;
+  rule?: { mode?: "keep" | "archive" | "purge"; live_days?: number; archive_days?: number } | null;
+  segments?: { archives_available?: number; archives_expired?: number; receipts?: number; entries_sealed?: number } | null;
   [key: string]: unknown;
 }
 
 export interface PairingCode {
   id: string;
-  code: string;
+  /** Only present in the answer to "create": the server keeps just a hash. */
+  code?: string;
   qr_link?: string;
   name?: string;
   kind?: string;
+  station?: string | null;
   outlet_id?: string;
+  outlet_name?: string;
+  created_by_name?: string | null;
   expires_at?: string;
-  used?: boolean;
   created_at?: string;
 }
 
@@ -442,4 +548,100 @@ export interface PersonAccess {
   summary: { added: number; removed: number; limits_changed: number };
   has_exceptions: boolean;
   can_change: boolean;
+}
+
+
+/* ------------------------------ audit log ------------------------------ */
+export interface AuditFilters {
+  q?: string;
+  from?: string;
+  to?: string;
+  category?: string;
+  action?: string;
+  actor_user_id?: string;
+  target_id?: string;
+  target_type?: string;
+  sort?: "newest" | "oldest";
+}
+export interface AuditEntryRow {
+  id: number;
+  seq: number;
+  category: string;
+  action: string;
+  actor_user_id: string | null;
+  actor_name: string | null;
+  actor_email: string | null;
+  target_type: string | null;
+  target_id: string | null;
+  target_name: string | null;
+  data: Record<string, unknown> | null;
+  ip: string | null;
+  created_at: string;
+}
+export interface AuditEntryDetail extends AuditEntryRow {
+  integrity: { prev_hash: string; row_hash: string; key_id: string; legacy: boolean; hash_ok: boolean | null; links_to_previous: boolean | null };
+}
+export interface AuditPage {
+  data: AuditEntryRow[];
+  meta: { page: number; limit: number; total: number; pages: number };
+}
+export interface AuditActionCatalog {
+  categories: { key: string; meaning: string }[];
+  actions: { action: string; category: string; count: number }[];
+}
+export interface AuditVerifyReport {
+  ok: boolean;
+  scope: "full" | "recent";
+  entries_checked: number;
+  checkpoints_checked: number;
+  segments_checked: number;
+  problems: { kind: string; seq: number | null; message: string }[];
+  more_problems: number;
+  verified_at: string;
+}
+export interface AuditRule {
+  mode: "keep" | "archive" | "purge";
+  live_days: number;
+  archive_days: number;
+}
+export interface AuditPolicyView {
+  effective: AuditRule;
+  floor: AuditRule;
+  chosen: { mode: AuditRule["mode"] | null; live_days: number | null; archive_days: number | null };
+  modes: { mode: AuditRule["mode"]; meaning: string }[];
+  ranges: { live_days: { min: number; max: number }; archive_days: { min: number; max: number; forever: 0 } };
+  preview: { live_entries: number; would_seal_entries: number; would_expire_files: number; blocked: "keep" | "hold" | "integrity" | null; cutoff: string };
+  legal_hold: boolean;
+  owner_can_edit: boolean;
+}
+export interface AuditSegment {
+  id: string;
+  from_seq: number;
+  to_seq: number;
+  entries: number;
+  from: string;
+  to: string;
+  mode: "archive" | "purge";
+  state: string;
+  state_meaning: string;
+  bytes: number | null;
+  sealed_at: string;
+  expired_at: string | null;
+  keeps_until: string | null;
+}
+export interface AuditSegmentPage {
+  data: AuditSegment[];
+  meta: { page: number; limit: number; total: number; pages: number };
+}
+export interface AuditSegmentCheck {
+  ok: boolean;
+  entries_checked: number;
+  problems: { kind: string; seq: number | null; message: string }[];
+  note?: string;
+}
+
+export interface DevicePresence {
+  server_time: string;
+  online_seconds: number;
+  data: Array<{ id: string; status: DeviceStatusKey | "pending"; wipe_requested: boolean; last_seen_at: string | null; app_version: string | null; online: boolean; seconds_since_seen: number | null }>;
 }
