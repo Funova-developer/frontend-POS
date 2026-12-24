@@ -140,3 +140,36 @@ export async function coreRequest<T>(
 
   return (data as T) ?? (undefined as T);
 }
+
+/**
+ * Fetches a file (PDF, picture, HTML) from the core API with the person's sign-in and outlet.
+ * Returns the bytes and the file name the server suggests, so the page can show it or save it.
+ */
+export async function coreBlob(
+  path: string,
+  options: { query?: Record<string, unknown>; outletId?: string | null } = {}
+): Promise<{ blob: Blob; filename: string }> {
+  const qs = options.query ? buildQueryString(options.query) : "";
+  const url = `${CORE_API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}${qs}`;
+  const outlet = options.outletId ?? outletStorage.getOutletId();
+  const exec = (token: string | null) => {
+    const headers: Record<string, string> = {};
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    if (outlet) headers["X-Outlet-Id"] = outlet;
+    return fetch(url, { method: "GET", headers });
+  };
+  let res: Response;
+  try { res = await exec(tokenStorage.getAccessToken()); }
+  catch { throw new ApiError("Cannot reach the server. Check the internet and try again.", 0, "NETWORK_ERROR"); }
+  if (res.status === 401) {
+    const fresh = await tryRefreshAccessToken();
+    if (fresh) res = await exec(fresh);
+  }
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as { error?: string; message?: string; code?: string } | null;
+    throw new ApiError(data?.error || data?.message || `Request failed (${res.status})`, res.status, data?.code);
+  }
+  const blob = await res.blob();
+  const match = (res.headers.get("content-disposition") || "").match(/filename="?([^"]+)"?/i);
+  return { blob, filename: match?.[1] || "document" };
+}

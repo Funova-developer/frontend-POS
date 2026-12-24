@@ -7,6 +7,16 @@ export type NavPageId =
   | "roles"
   | "devices"
   | "printing"
+  | "menu"
+  | "tables"
+  | "customers"
+  | "offers"
+  | "qr-ordering"
+  | "kitchen"
+  | "sync"
+  | "invoices"
+  | "stock"
+  | "outlet-settings"
   | "security"
   | "platform-users"
   | "platform-businesses"
@@ -25,6 +35,16 @@ export const PAGE_PATH: Record<NavPageId, string> = {
   roles: "/roles",
   devices: "/devices",
   printing: "/printing",
+  menu: "/menu",
+  tables: "/tables",
+  customers: "/customers",
+  offers: "/offers",
+  "qr-ordering": "/qr-ordering",
+  kitchen: "/kitchen",
+  sync: "/sync",
+  invoices: "/invoices",
+  stock: "/stock",
+  "outlet-settings": "/outlet-settings",
   security: "/security",
   "platform-users": "/platform/team",
   "platform-businesses": "/platform/businesses",
@@ -62,6 +82,16 @@ export const PAGE_PERMS: Partial<Record<NavPageId, string[]>> = {
   roles: ["role.manage", "user.manage", "user.view"],
   devices: ["device.view", "device.manage"],
   printing: ["printer.view", "printer.manage"],
+  menu: ["catalog.view", "catalog.manage"],
+  tables: ["table.manage", "table.operate"],
+  customers: ["customer.view", "customer.manage"],
+  offers: ["marketing.manage"],
+  "qr-ordering": ["guest.operate", "guest.manage"],
+  kitchen: ["kot.view", "kot.operate"],
+  sync: ["sync.view", "sync.manage"],
+  invoices: ["bill.view"],
+  stock: ["inventory.view", "inventory.adjust", "inventory.manage", "inventory.purchase", "inventory.waste", "inventory.recipe"],
+  "outlet-settings": ["outlet.settings.view", "outlet.settings.manage"],
   security: [
     "audit.view",
     "session.view",

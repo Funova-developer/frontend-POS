@@ -103,6 +103,7 @@ export default function SecretDialog({
   };
 
   const formatTimer = (secs: number) => {
+    if (secs >= 3600) return `${Math.floor(secs / 3600)} h ${Math.floor((secs % 3600) / 60)} min`;
     const m = Math.floor(secs / 60);
     const s = secs % 60;
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;

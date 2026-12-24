@@ -7,7 +7,16 @@ import {
   FaCity,
   FaSlidersH,
   FaCashRegister,
+  FaChair,
+  FaGift,
+  FaQrcode,
+  FaSyncAlt,
+  FaBoxes,
+  FaFileInvoiceDollar,
+  FaUserFriends,
   FaCog,
+  FaUtensils,
+  FaStore,
   FaDesktop,
   FaPrint,
   FaShieldAlt,
@@ -96,6 +105,76 @@ export default function Sidebar({
       requiredAnyPerms: PAGE_PERMS.devices,
     },
     {
+      id: "menu",
+      label: "Menu",
+      icon: <FaUtensils size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.menu,
+    },
+    {
+      id: "tables",
+      label: "Tables",
+      icon: <FaChair size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.tables,
+    },
+    {
+      id: "customers",
+      label: "Customers",
+      icon: <FaUserFriends size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.customers,
+    },
+    {
+      id: "offers",
+      label: "Offers",
+      icon: <FaGift size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.offers,
+    },
+    {
+      id: "qr-ordering",
+      label: "QR ordering",
+      icon: <FaQrcode size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS["qr-ordering"],
+    },
+    {
+      id: "kitchen",
+      label: "Kitchen",
+      icon: <FaUtensils size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.kitchen,
+    },
+    {
+      id: "sync",
+      label: "Offline and sync",
+      icon: <FaSyncAlt size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.sync,
+    },
+    {
+      id: "stock",
+      label: "Stock",
+      icon: <FaBoxes size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.stock,
+    },
+    {
+      id: "invoices",
+      label: "GST invoices",
+      icon: <FaFileInvoiceDollar size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.invoices,
+    },
+    {
+      id: "outlet-settings",
+      label: "Outlet settings",
+      icon: <FaStore size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS["outlet-settings"],
+    },
+    {
       id: "printing",
       label: "Printing",
       icon: <FaPrint size={15} />,
@@ -162,7 +241,7 @@ export default function Sidebar({
 
 
   const renderSidebarContent = (isCollapsed: boolean) => (
-    <div className="d-flex flex-column h-100 p-3">
+    <div className="d-flex flex-column p-3" style={{ minHeight: "100%" }}>
       {/* Brand + Collapse Toggle */}
       <div
         className={`d-flex align-items-center ${isCollapsed ? "justify-content-center" : "justify-content-between"
@@ -308,7 +387,7 @@ export default function Sidebar({
         className="pos-sidebar d-none d-lg-block flex-shrink-0"
         style={{ width: collapsed ? 72 : 232, minHeight: "100vh" }}
       >
-        <div className="sticky-top" style={{ height: "100vh" }}>
+        <div className="sticky-top" style={{ height: "100vh", overflowY: "auto", overscrollBehavior: "contain" }}>
           {renderSidebarContent(collapsed)}
         </div>
       </aside>
@@ -325,7 +404,7 @@ export default function Sidebar({
           />
           <aside
             className="pos-sidebar position-relative h-100"
-            style={{ width: 256, zIndex: 1051 }}
+            style={{ width: 256, zIndex: 1051, overflowY: "auto" }}
           >
             {renderSidebarContent(false)}
           </aside>

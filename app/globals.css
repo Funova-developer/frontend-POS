@@ -198,7 +198,7 @@ body {
   color: var(--accent);
 }
 
-/* Sidebar */
+/* Sidebar: the menu scrolls inside the green bar when the window is short, so it never spills onto the page */
 .pos-sidebar {
   background: var(--bg-sidebar);
   color: var(--text-sidebar);
@@ -1126,3 +1126,36 @@ tr[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offs
 .fv-steps li::before { content: counter(s); flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .72rem; font-weight: 700; background: var(--accent-soft); color: var(--accent); }
 .fv-row-click { cursor: pointer; }
 .fv-row-click:hover td, .fv-row-click:focus-visible td { background: var(--surface-muted, rgba(0,0,0,.03)); }
+
+/* Order tools (move, join, split, refund, void) */
+.ot-bubble { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.ot-note { background: var(--bg-surface-muted); border: 1px solid var(--border-color); border-radius: var(--radius-btn); padding: 0.7rem 0.9rem; font-size: 0.86rem; font-weight: 600; max-width: 420px; }
+.ot-summary { display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem; align-items: center; justify-content: space-between; background: var(--bg-surface-muted); border: 1px solid var(--border-color); border-radius: var(--radius-card); padding: 0.85rem 1.1rem; }
+.ot-summary .ot-k { font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); font-weight: 700; }
+.ot-summary .ot-v { font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.ot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.75rem; }
+.ot-tile { display: flex; gap: 0.8rem; align-items: flex-start; text-align: left; width: 100%; padding: 0.95rem 1rem; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-card); color: var(--text-primary); transition: border-color .15s, box-shadow .15s, transform .15s; }
+.ot-tile:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border-color)); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+.ot-tile:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ot-tile .ot-ico { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.ot-tile.ot-danger .ot-ico { background: var(--fv-red-soft); color: var(--fv-red); }
+.ot-tile .ot-t { font-weight: 700; font-size: 0.92rem; line-height: 1.25; }
+.ot-tile .ot-d { font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.15rem; line-height: 1.35; }
+.ot-tile .ot-badge { display: inline-block; margin-top: 0.35rem; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--fv-amber-soft); color: var(--fv-amber); }
+.ot-section { font-size: 0.7rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-secondary); font-weight: 700; margin: 1.1rem 0 0.5rem; }
+.ot-list { border: 1px solid var(--border-color); border-radius: var(--radius-btn); overflow: hidden; }
+.ot-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.85rem; border-bottom: 1px solid var(--border-color); font-size: 0.86rem; background: var(--bg-surface); }
+.ot-row:last-child { border-bottom: 0; }
+.ot-row.ot-pick { cursor: pointer; }
+.ot-row.ot-pick:hover { background: var(--bg-surface-muted); }
+.ot-row.ot-on { background: var(--accent-soft); }
+.ot-amt { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ot-back { display: inline-flex; align-items: center; gap: 0.4rem; border: 0; background: none; color: var(--text-secondary); font-weight: 600; font-size: 0.82rem; padding: 0; margin-bottom: 0.8rem; }
+.ot-back:hover { color: var(--accent); }
+.ot-table-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 0.5rem; }
+.ot-table-btn { padding: 0.6rem 0.4rem; border-radius: var(--radius-btn); border: 1px solid var(--border-color); background: var(--bg-surface); font-weight: 700; font-size: 0.86rem; color: var(--text-primary); }
+.ot-table-btn small { display: block; font-weight: 500; color: var(--text-secondary); font-size: 0.68rem; }
+.ot-table-btn:hover:not(:disabled) { border-color: var(--accent); }
+.ot-table-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
+.ot-table-btn[aria-pressed="true"] small { color: var(--accent-contrast); opacity: 0.85; }
+.ot-table-btn:disabled { opacity: 0.45; cursor: not-allowed; }

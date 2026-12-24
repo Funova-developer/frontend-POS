@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { FaCashRegister, FaCoins, FaTimes } from "react-icons/fa";
 import { useToast } from "../../context/ToastContext";
 import { posCoreApi } from "../../lib/api/posCoreApi";
 import {
   formatPaise,
+  PosCashMovement,
   PosRegister,
   PosShift,
   rupeesToPaise,
@@ -20,6 +21,13 @@ interface PosShiftDialogProps {
   onClose: () => void;
   onUpdated: (shift: PosShift | null) => void;
 }
+
+const MOVEMENT_LABEL: Record<PosCashMovement["kind"], string> = {
+  paid_in: "Cash put in",
+  paid_out: "Cash paid out",
+  drop: "Dropped to the safe",
+  expense: "Petty expense",
+};
 
 export default function PosShiftDialog({
   open,
@@ -39,6 +47,29 @@ export default function PosShiftDialog({
   const [closeResult, setCloseResult] = useState<PosShift | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  const [movements, setMovements] = useState<PosCashMovement[]>([]);
+  const [drawerPaise, setDrawerPaise] = useState<number | null>(null);
+  const shiftId = activeShift?.id;
+  const registerOfShift = activeShift?.register_id;
+  const loadMovements = React.useCallback(async () => {
+    if (!shiftId) return;
+    try {
+      const [list, cur] = await Promise.all([
+        posCoreApi.listCashMovements(shiftId),
+        registerOfShift ? posCoreApi.getCurrentShift(registerOfShift) : Promise.resolve(null),
+      ]);
+      setMovements(list);
+      setDrawerPaise(cur?.expected_cash_paise ?? null);
+    } catch {
+      // The form still works without the list.
+    }
+  }, [shiftId, registerOfShift]);
+  useEffect(() => {
+    if (!open || mode !== "movement") return;
+    const t = setTimeout(() => void loadMovements(), 0);
+    return () => clearTimeout(t);
+  }, [open, mode, loadMovements]);
 
   if (!open) return null;
 
@@ -87,12 +118,18 @@ export default function PosShiftDialog({
         amount_paise: paise,
         reason: reason.trim(),
       });
-      toast.success("Cash movement recorded", `${movementKind}: ${formatPaise(paise)}`);
+      toast.success(MOVEMENT_LABEL[movementKind], `${formatPaise(paise)} noted in the drawer.`);
       setReason("");
       setAmountRupees("0");
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to record movement.");
+      if (err instanceof ApiError && err.code === "NOT_ENOUGH_CASH") {
+        const inDrawer = (err.details as { in_drawer_paise?: number } | undefined)?.in_drawer_paise;
+        setError(`There is only ${formatPaise(inDrawer ?? 0)} cash in the drawer. Take out less, or put cash in first.`);
+        void loadMovements();
+      } else {
+        setError(err instanceof ApiError ? err.message : "Failed to record movement.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -186,16 +223,21 @@ export default function PosShiftDialog({
               </div>
               <hr className="my-1" />
               <div className="d-flex justify-content-between">
-                <span>Short / Over</span>
+                <span>{(closeResult.difference_paise ?? closeResult.short_over_paise ?? 0) < 0 ? "Cash is short by" : (closeResult.difference_paise ?? closeResult.short_over_paise ?? 0) > 0 ? "Cash is over by" : "Cash matches"}</span>
                 <strong
                   className={
-                    (closeResult.short_over_paise || 0) < 0 ? "text-danger" : "text-success"
+                    (closeResult.difference_paise ?? closeResult.short_over_paise ?? 0) === 0 ? "text-success" : "text-danger"
                   }
                 >
-                  {formatPaise(closeResult.short_over_paise)}
+                  {formatPaise(Math.abs(closeResult.difference_paise ?? closeResult.short_over_paise ?? 0))}
                 </strong>
               </div>
             </div>
+            {(closeResult.unpaid_bills ?? 0) > 0 && (
+              <div className="alert alert-warning py-2 px-3 small mb-0" role="alert">
+                {closeResult.unpaid_bills} {closeResult.unpaid_bills === 1 ? "bill is" : "bills are"} still unpaid. Settle them before the day ends.
+              </div>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -232,6 +274,25 @@ export default function PosShiftDialog({
                     </option>
                   ))}
                 </select>
+              </div>
+            )}
+
+            {mode === "movement" && (
+              <div className="pos-surface-muted p-3 rounded-3 small d-flex flex-column gap-2">
+                <div className="d-flex justify-content-between">
+                  <span>Cash in the drawer now</span>
+                  <strong>{drawerPaise === null ? "..." : formatPaise(drawerPaise)}</strong>
+                </div>
+                {movements.length > 0 && (
+                  <div className="d-flex flex-column gap-1 pt-2 border-top" style={{ maxHeight: 130, overflowY: "auto" }}>
+                    {movements.map((m) => (
+                      <div key={m.id} className="d-flex justify-content-between gap-2">
+                        <span className="text-secondary">{MOVEMENT_LABEL[m.kind]} · {m.reason}</span>
+                        <strong className={m.kind === "paid_in" ? "text-success" : undefined}>{m.kind === "paid_in" ? "+" : "-"}{formatPaise(m.amount_paise)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 

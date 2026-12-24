@@ -1,9 +1,12 @@
+import { normalizeOrder, normalizeOrderList } from "./orderModel.ts";
+import { ApiError } from "../apiClient";
 import { CORE_API_BASE_URL, coreRequest } from "../coreApiClient";
 import {
   OfflineQueueCommand,
   OrderChannel,
   PaymentMethod,
   PosApproval,
+  PosCashMovement,
   PosCustomer,
   PosFloor,
   PosKdsTicket,
@@ -21,6 +24,21 @@ function unwrap<T>(res: T[] | { data?: T[]; items?: T[] } | null | undefined): T
   if (!res) return [];
   if (Array.isArray(res)) return res;
   return res.data || res.items || [];
+}
+
+type CoreOpts = Parameters<typeof coreRequest>[1];
+
+/** A call that answers with one order: read it with the names the screens use. */
+async function orderRequest(path: string, opts?: CoreOpts): Promise<PosOrder> {
+  return normalizeOrder(await coreRequest<unknown>(path, opts));
+}
+
+/** Payments and settle answer with the order itself; the change to hand back is on the order. */
+async function paidRequest(path: string, opts?: CoreOpts): Promise<{ order: PosOrder; change_due_paise?: number }> {
+  const raw = await coreRequest<Record<string, unknown>>(path, opts);
+  const order = normalizeOrder(raw);
+  const change = Number(raw.change_due_paise ?? 0);
+  return { order, change_due_paise: change > 0 ? change : undefined };
 }
 
 export interface OrderItemInput {
@@ -109,8 +127,9 @@ export const posCoreApi = {
   },
 
   toggleItem86(itemId: string, available: boolean) {
-    return coreRequest<void>(`/menu/items/${itemId}/availability`, {
-      method: "PATCH",
+    // "86": take an item off the menu of THIS outlet now, or bring it back.
+    return coreRequest<void>(`/menu/outlet/items/${itemId}/availability`, {
+      method: "POST",
       body: { available },
     });
   },
@@ -154,11 +173,8 @@ export const posCoreApi = {
     search?: string;
     mine?: boolean;
   }) {
-    const res = await coreRequest<PosOrder[] | { data?: PosOrder[]; items?: PosOrder[] }>(
-      "/orders/running",
-      { query }
-    );
-    return unwrap(res);
+    const res = await coreRequest<unknown>("/orders/running", { query });
+    return normalizeOrderList(res);
   },
 
   async listOrders(query?: {
@@ -168,15 +184,12 @@ export const posCoreApi = {
     order_type?: string;
     search?: string;
   }) {
-    const res = await coreRequest<PosOrder[] | { data?: PosOrder[]; items?: PosOrder[] }>(
-      "/orders",
-      { query }
-    );
-    return unwrap(res);
+    const res = await coreRequest<unknown>("/orders", { query });
+    return normalizeOrderList(res);
   },
 
   getOrder(id: string) {
-    return coreRequest<PosOrder>(`/orders/${id}`);
+    return orderRequest(`/orders/${id}`);
   },
 
   createRunningOrder(
@@ -192,7 +205,7 @@ export const posCoreApi = {
     },
     idempotencyKey?: string
   ) {
-    return coreRequest<PosOrder>("/orders/running", {
+    return orderRequest("/orders/running", {
       method: "POST",
       body: { source: "pos", ...payload },
       idempotencyKey,
@@ -216,7 +229,7 @@ export const posCoreApi = {
     },
     idempotencyKey?: string
   ) {
-    return coreRequest<PosOrder>("/orders", {
+    return orderRequest("/orders", {
       method: "POST",
       body: { source: "pos", ...payload },
       idempotencyKey,
@@ -232,14 +245,14 @@ export const posCoreApi = {
       expected_version?: number;
     }
   ) {
-    return coreRequest<PosOrder>(`/orders/${orderId}`, {
+    return orderRequest(`/orders/${orderId}`, {
       method: "PATCH",
       body: payload,
     });
   },
 
   cancelOrder(orderId: string, reason: string, idempotencyKey?: string) {
-    return coreRequest<PosOrder>(`/orders/${orderId}/cancel`, {
+    return orderRequest(`/orders/${orderId}/cancel`, {
       method: "POST",
       body: { reason },
       idempotencyKey,
@@ -251,7 +264,7 @@ export const posCoreApi = {
     payload: { expected_version?: number; items: OrderItemInput[] },
     idempotencyKey?: string
   ) {
-    return coreRequest<PosOrder>(`/orders/${orderId}/items`, {
+    return orderRequest(`/orders/${orderId}/items`, {
       method: "POST",
       body: payload,
       idempotencyKey,
@@ -263,7 +276,7 @@ export const posCoreApi = {
     itemLineId: string,
     payload: { quantity?: number; note?: string; course?: number; expected_version?: number }
   ) {
-    return coreRequest<PosOrder>(`/orders/${orderId}/items/${itemLineId}`, {
+    return orderRequest(`/orders/${orderId}/items/${itemLineId}`, {
       method: "PATCH",
       body: payload,
     });
@@ -275,7 +288,7 @@ export const posCoreApi = {
     reason?: string,
     idempotencyKey?: string
   ) {
-    return coreRequest<PosOrder>(`/orders/${orderId}/items/${itemLineId}/cancel`, {
+    return orderRequest(`/orders/${orderId}/items/${itemLineId}/cancel`, {
       method: "POST",
       body: reason ? { reason } : {},
       idempotencyKey,
@@ -287,7 +300,7 @@ export const posCoreApi = {
     payload?: { course?: number; item_ids?: string[] },
     idempotencyKey?: string
   ) {
-    return coreRequest<PosOrder>(`/orders/${orderId}/send`, {
+    return orderRequest(`/orders/${orderId}/send`, {
       method: "POST",
       body: payload || {},
       idempotencyKey,
@@ -295,7 +308,7 @@ export const posCoreApi = {
   },
 
   serveItems(orderId: string, itemIds: string[], idempotencyKey?: string) {
-    return coreRequest<PosOrder>(`/orders/${orderId}/serve`, {
+    return orderRequest(`/orders/${orderId}/serve`, {
       method: "POST",
       body: { item_ids: itemIds },
       idempotencyKey,
@@ -312,20 +325,24 @@ export const posCoreApi = {
       complimentary_reason?: string;
       service_charge?: "auto" | "off";
       tip_paise?: number;
+      customer_id?: string | null;
+      coupon_code?: string;
+      redeem_points?: number;
       include_unsent?: boolean;
     }
   ) {
+    // The server names the amount to pay `payable_paise` (bill plus tip). The screens read `total_paise`.
     return coreRequest<{
       subtotal_paise: number;
       discount_paise: number;
       tax_paise: number;
       service_charge_paise: number;
       tip_paise: number;
-      total_paise: number;
+      payable_paise: number;
     }>(`/orders/${orderId}/bill/preview`, {
       method: "POST",
       body: payload,
-    });
+    }).then((r) => ({ ...r, total_paise: r.payable_paise }));
   },
 
   createBill(
@@ -338,13 +355,15 @@ export const posCoreApi = {
       service_charge?: "auto" | "off";
       tip_paise?: number;
       customer_id?: string | null;
+      coupon_code?: string;
+      redeem_points?: number;
       include_unsent?: boolean;
       approval_id?: string;
       expected_version?: number;
     },
     idempotencyKey?: string
   ) {
-    return coreRequest<PosOrder>(`/orders/${orderId}/bill`, {
+    return orderRequest(`/orders/${orderId}/bill`, {
       method: "POST",
       body: payload,
       idempotencyKey,
@@ -365,14 +384,7 @@ export const posCoreApi = {
     },
     idempotencyKey?: string
   ) {
-    return coreRequest<{ order: PosOrder; change_due_paise?: number }>(
-      `/orders/${orderId}/payments`,
-      {
-        method: "POST",
-        body: payload,
-        idempotencyKey,
-      }
-    );
+    return paidRequest(`/orders/${orderId}/payments`, { method: "POST", body: payload, idempotencyKey });
   },
 
   settleOrder(
@@ -399,18 +411,11 @@ export const posCoreApi = {
     },
     idempotencyKey?: string
   ) {
-    return coreRequest<{ order: PosOrder; change_due_paise?: number }>(
-      `/orders/${orderId}/settle`,
-      {
-        method: "POST",
-        body: payload,
-        idempotencyKey,
-      }
-    );
+    return paidRequest(`/orders/${orderId}/settle`, { method: "POST", body: payload, idempotencyKey });
   },
 
   reopenOrder(orderId: string, reason?: string, idempotencyKey?: string) {
-    return coreRequest<PosOrder>(`/orders/${orderId}/reopen`, {
+    return orderRequest(`/orders/${orderId}/reopen`, {
       method: "POST",
       body: reason ? { reason } : {},
       idempotencyKey,
@@ -418,7 +423,7 @@ export const posCoreApi = {
   },
 
   cancelBill(orderId: string, reason?: string, idempotencyKey?: string) {
-    return coreRequest<PosOrder>(`/orders/${orderId}/cancel-bill`, {
+    return orderRequest(`/orders/${orderId}/cancel-bill`, {
       method: "POST",
       body: reason ? { reason } : {},
       idempotencyKey,
@@ -464,10 +469,16 @@ export const posCoreApi = {
     });
   },
 
-  getCurrentShift(registerId?: string) {
-    return coreRequest<PosShift | null>("/till/shifts/current", {
-      query: registerId ? { register_id: registerId } : undefined,
-    });
+  async getCurrentShift(registerId?: string): Promise<PosShift | null> {
+    try {
+      return await coreRequest<PosShift | null>("/till/shifts/current", {
+        query: registerId ? { register_id: registerId } : undefined,
+      });
+    } catch (err) {
+      // "No open shift for this register" is an ordinary answer, not a failure.
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
+    }
   },
 
   openShift(
@@ -501,6 +512,10 @@ export const posCoreApi = {
     });
   },
 
+  listCashMovements(shiftId: string) {
+    return coreRequest<PosCashMovement[]>(`/till/shifts/${shiftId}/cash-movements`);
+  },
+
   closeShift(
     shiftId: string,
     payload: { closing_cash_paise: number; note?: string },
@@ -518,9 +533,10 @@ export const posCoreApi = {
     return coreRequest<Array<{ action: string; description?: string }>>("/approvals/actions");
   },
 
-  async listApprovals(status: "pending" | "approved" | "rejected" | "all" = "pending") {
+  // `mine`: people who cannot grant approvals (cashier, captain) may only list their own requests.
+  async listApprovals(status: "pending" | "approved" | "rejected" | "all" = "pending", mine = false) {
     const res = await coreRequest<PosApproval[] | { data?: PosApproval[] }>("/approvals", {
-      query: status === "all" ? undefined : { status },
+      query: { ...(status === "all" ? {} : { status }), ...(mine ? { mine: true } : {}) },
     });
     return unwrap(res);
   },
@@ -555,9 +571,21 @@ export const posCoreApi = {
     payload: { decision: "approved" | "rejected"; note?: string },
     idempotencyKey?: string
   ) {
-    return coreRequest<PosApproval>(`/approvals/${approvalId}/decide`, {
+    // The server has two calls: /approve (note optional) and /reject (a reason of 3 or more letters is required).
+    const note = payload.note?.trim();
+    if (payload.decision === "approved") {
+      return coreRequest<PosApproval>(`/approvals/${approvalId}/approve`, {
+        method: "POST",
+        body: note ? { note } : {},
+        idempotencyKey,
+      });
+    }
+    if (!note || note.length < 3) {
+      throw new Error("Please give a short reason (at least 3 letters) when you refuse a request.");
+    }
+    return coreRequest<PosApproval>(`/approvals/${approvalId}/reject`, {
       method: "POST",
-      body: payload,
+      body: { note },
       idempotencyKey,
     });
   },
@@ -596,7 +624,7 @@ export const posCoreApi = {
     return unwrap(res);
   },
   acceptQrOrder(id: string, idempotencyKey?: string) {
-    return coreRequest<PosOrder>(`/qr/orders/${id}/accept`, {
+    return orderRequest(`/qr/orders/${id}/accept`, {
       method: "POST",
       body: {},
       idempotencyKey,
@@ -614,7 +642,8 @@ export const posCoreApi = {
     return unwrap(res);
   },
   resolveQrRequest(id: string, idempotencyKey?: string) {
-    return coreRequest<void>(`/qr/requests/${id}/resolve`, {
+    // "The call is answered". (`/seen` is the earlier "I am coming" step.)
+    return coreRequest<void>(`/qr/requests/${id}/done`, {
       method: "POST",
       body: {},
       idempotencyKey,

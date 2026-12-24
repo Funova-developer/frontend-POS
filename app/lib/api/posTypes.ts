@@ -151,6 +151,21 @@ export interface PosOrder {
   paid_paise?: number;
   due_paise?: number;
   unsent_count?: number;
+  item_count?: number;
+  tables?: Array<{ id: string; name: string; floor_id?: string; floor_name?: string }>;
+  payments?: Array<{ id: string; kind: string; method: string; amount_paise: number; change_paise?: number; reference?: string | null; reason?: string | null; created_at: string; received_by_name?: string | null; refund_of?: string | null }>;
+  refunded_paise?: number;
+  advance_paise?: number;
+  print_count?: number;
+  note?: string | null;
+  cancel_reason?: string | null;
+  void_reason?: string | null;
+  user_name?: string | null;
+  minutes_open?: number | null;
+  /** Set on a split bill: the order it was cut from. */
+  split_from_id?: string | null;
+  /** What the staff called the split bill ("Rohan", "Bill 2"). */
+  split_label?: string | null;
   items: PosOrderItem[];
   created_at: string;
   updated_at?: string;
@@ -167,6 +182,10 @@ export interface PosShift {
   closing_cash_paise?: number;
   counted_cash_paise?: number;
   short_over_paise?: number;
+  /** Counted minus expected, sent when a shift is closed (negative = cash is short). */
+  difference_paise?: number;
+  /** Bills still unpaid when the shift was closed. */
+  unpaid_bills?: number;
   opened_at: string;
   closed_at?: string | null;
 }
@@ -242,6 +261,8 @@ export interface PosCustomer {
   tax_number?: string | null;
   gstin?: string | null;
   notes?: string | null;
+  /** Loyalty points now. Only meaningful when the business has loyalty on. */
+  loyalty_points?: number;
 }
 
 export interface OfflineQueueCommand {
@@ -289,4 +310,13 @@ export function formatOutletTime(iso?: string | null, timeZone = "Asia/Kolkata")
   } catch {
     return new Date(iso).toLocaleString();
   }
+}
+
+export interface PosCashMovement {
+  id: string;
+  kind: "paid_in" | "paid_out" | "drop" | "expense";
+  amount_paise: number;
+  reason: string;
+  created_by_name?: string | null;
+  created_at: string;
 }
