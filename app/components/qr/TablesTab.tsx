@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { FaCopy, FaPrint, FaQrcode, FaSlidersH } from "react-icons/fa";
 import { type PickupQr, type QrState, type QrTable, type QrApi } from "../../lib/api/qrApi";
 import { ApiError } from "../../lib/apiClient";
@@ -27,6 +28,9 @@ export default function TablesTab({ api }: { api: QrApi }) {
   const [showQr, setShowQr] = useState<QrTable | "pickup" | null>(null);
   const [manage, setManage] = useState<QrTable | null>(null);
   const [renewAll, setRenewAll] = useState(false);
+  // Coming from a table card on the Tables page (?table=<id>): open that table's QR straight away.
+  const wanted = useSearchParams().get("table");
+  const [wantedClosed, setWantedClosed] = useState(false);
   const { run, busy } = useAction();
   const toast = useToast();
 
@@ -48,6 +52,7 @@ export default function TablesTab({ api }: { api: QrApi }) {
   if (!data) return <LoadingState label="Loading tables..." />;
   if (data.rows.length === 0) return <EmptyState title="No tables yet" description="Add your floors and tables first (the Tables page). Each table then gets its own QR here." />;
 
+  const shown: QrTable | "pickup" | null = showQr ?? (!wantedClosed && wanted ? data.rows.find((r) => r.table_id === wanted) ?? null : null);
   const printable: PrintItem[] = data.rows.filter((t) => t.url && t.state !== "discontinued").map((t) => ({ title: t.table_name, subtitle: t.floor_name, url: t.url as string }));
   const doPrint = (items: PrintItem[]) => { if (!printSheet(items, "Table QR codes")) toast.warning("Your browser blocked the print window. Allow pop-ups for this site and try again.", "Could not open"); };
 
@@ -102,12 +107,12 @@ export default function TablesTab({ api }: { api: QrApi }) {
         </Section>
       ))}
 
-      {showQr && (
-        <QrModal who={showQr === "pickup" ? { name: "Pickup", url: pickup?.url ?? null, floor: "Takeaway", state: pickup?.enabled ? "on" : "off" } : { name: showQr.table_name, url: showQr.url, floor: showQr.floor_name, state: showQr.state }}
-          onClose={() => setShowQr(null)} onPrint={(i) => doPrint([i])}
+      {shown && (
+        <QrModal who={shown === "pickup" ? { name: "Pickup", url: pickup?.url ?? null, floor: "Takeaway", state: pickup?.enabled ? "on" : "off" } : { name: shown.table_name, url: shown.url, floor: shown.floor_name, state: shown.state }}
+          onClose={() => { setShowQr(null); setWantedClosed(true); }} onPrint={(i) => doPrint([i])}
           onRenew={async () => {
-            const ok = await run(() => (showQr === "pickup" ? api.renewPickup() : api.renewTable(showQr.table_id)), { success: "The old printed QR no longer works.", successTitle: "New QR made" });
-            if (ok) { await load(); setShowQr(null); }
+            const ok = await run(() => (shown === "pickup" ? api.renewPickup() : api.renewTable(shown.table_id)), { success: "The old printed QR no longer works.", successTitle: "New QR made" });
+            if (ok) { await load(); setShowQr(null); setWantedClosed(true); }
           }} busy={busy} />
       )}
       {manage && <ManageModal api={api} table={manage} rangeMeters={rangeMeters} onClose={() => setManage(null)} onSaved={async () => { setManage(null); await load(); }} />}

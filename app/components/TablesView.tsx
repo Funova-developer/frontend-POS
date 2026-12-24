@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FaChair, FaPlus } from "react-icons/fa";
+import { FaChair, FaPlus, FaQrcode } from "react-icons/fa";
+import { useRouter } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
 import { DiningTable, Floor, TableShape, diningApi } from "../lib/api/diningApi";
 import { ApiError } from "../lib/apiClient";
@@ -31,6 +32,8 @@ export default function TablesView() {
   const { run, busy } = useAction();
   const { outlets, outletId, setOutletId, error: outletError, loading: outletsLoading } = useOutletChoice(["table.operate", "table.manage"]);
   const canManage = !!outletId && can("table.manage", outletId);
+  const canQr = !!outletId && can("guest.manage", outletId);
+  const router = useRouter();
   const [floors, setFloors] = useState<Floor[] | null>(null);
   const [tables, setTables] = useState<DiningTable[] | null>(null);
   const [floorId, setFloorId] = useState("");
@@ -101,11 +104,12 @@ export default function TablesView() {
                         </div>
                         {t.seating && <div className="small text-secondary">Order {t.seating.order_no ?? "-"} · {t.seating.item_count} items · {formatRupees(t.seating.total_paise)} · {t.seating.minutes_open} min</div>}
                         {t.is_blocked && t.blocked_reason && <div className="small">{t.blocked_reason}</div>}
-                        {canManage && (
+                        {(canManage || canQr) && (
                           <div className="d-flex flex-wrap gap-1 mt-auto">
-                            <Button size="sm" variant="secondary" onClick={() => setTableModal(t)}>Edit</Button>
-                            {t.is_blocked ? <Button size="sm" variant="secondary" loading={busy} onClick={() => void run(() => diningApi.unblockTable(outletId, t.id), { success: `${t.name} is open again.`, successTitle: "Unblocked", onSuccess: load })}>Unblock</Button>
-                              : t.is_active && t.status === "free" && <Button size="sm" variant="danger-soft" onClick={() => setBlocking(t)}>Block</Button>}
+                            {canQr && t.is_active && <Button size="sm" variant="soft" leftIcon={<FaQrcode size={11} />} onClick={() => router.push(`/qr-ordering?tab=tables&table=${t.id}`)}>QR code</Button>}
+                            {canManage && <Button size="sm" variant="secondary" onClick={() => setTableModal(t)}>Edit</Button>}
+                            {canManage && (t.is_blocked ? <Button size="sm" variant="secondary" loading={busy} onClick={() => void run(() => diningApi.unblockTable(outletId, t.id), { success: `${t.name} is open again.`, successTitle: "Unblocked", onSuccess: load })}>Unblock</Button>
+                              : t.is_active && t.status === "free" && <Button size="sm" variant="danger-soft" onClick={() => setBlocking(t)}>Block</Button>)}
                           </div>
                         )}
                       </div>
