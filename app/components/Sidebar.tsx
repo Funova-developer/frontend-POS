@@ -9,6 +9,7 @@ import {
   FaCashRegister,
   FaChair,
   FaGift,
+  FaQrcode,
   FaUserFriends,
   FaCog,
   FaUtensils,
@@ -127,6 +128,13 @@ export default function Sidebar({
       icon: <FaGift size={15} />,
       group: "main",
       requiredAnyPerms: PAGE_PERMS.offers,
+    },
+    {
+      id: "qr-ordering",
+      label: "QR ordering",
+      icon: <FaQrcode size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS["qr-ordering"],
     },
     {
       id: "outlet-settings",
