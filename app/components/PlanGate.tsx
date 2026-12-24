@@ -15,7 +15,7 @@ export interface GateContext { outletId: string; outletName: string; featureOn: 
  * With `optional` the content is shown even when the feature is off (the screen then tells the person itself).
  */
 export default function PlanGate({ permissions, feature, featureName, optional, children }: {
-  permissions: string[]; feature: string; featureName: string; optional?: boolean; children: (ctx: GateContext) => ReactNode;
+  permissions: string[]; feature?: string; featureName: string; optional?: boolean; children: (ctx: GateContext) => ReactNode;
 }) {
   const { can } = useAuth();
   const { outlets, outletId, setOutletId, error, loading } = useOutletChoice(permissions);
@@ -23,7 +23,7 @@ export default function PlanGate({ permissions, feature, featureName, optional, 
   const [tries, setTries] = useState(0);
 
   useEffect(() => {
-    if (!outletId) return;
+    if (!outletId || !feature) return;
     let live = true;
     const t = setTimeout(() => {
       setPlan("checking");
@@ -37,13 +37,13 @@ export default function PlanGate({ permissions, feature, featureName, optional, 
   const allowed = !!outletId && permissions.some((p) => can(p, outletId));
   const outletName = outlets.find((o) => o.id === outletId)?.name ?? "";
   let body: ReactNode;
-  if (loading || (outletId && plan === "checking")) body = <LoadingState label="Checking your plan..." />;
+  if (loading || (outletId && feature && plan === "checking")) body = <LoadingState label="Checking your plan..." />;
   else if (error) body = <ErrorState message={error} />;
   else if (!outletId) body = <div className="pos-surface p-3 p-md-4"><EmptyState title="No outlet to show" description="You are not set up for any outlet yet. Ask the owner." /></div>;
   else if (!allowed) body = <div className="pos-surface p-3 p-md-4"><EmptyState title="You do not have access" description={`Ask the owner to give you the ${featureName} permission.`} /></div>;
-  else if (plan === "failed") body = <ErrorState message="Could not check your plan." onRetry={() => setTries((n) => n + 1)} />;
-  else if (plan === "off" && !optional) body = <div className="pos-surface p-3 p-md-4"><EmptyState title={`${featureName} is not switched on here`} description="It is not part of the plan for this outlet. Ask Funova to add it." /></div>;
-  else body = <div key={outletId}>{children({ outletId, outletName, featureOn: plan === "on" })}</div>;
+  else if (feature && plan === "failed") body = <ErrorState message="Could not check your plan." onRetry={() => setTries((n) => n + 1)} />;
+  else if (feature && plan === "off" && !optional) body = <div className="pos-surface p-3 p-md-4"><EmptyState title={`${featureName} is not switched on here`} description="It is not part of the plan for this outlet. Ask Funova to add it." /></div>;
+  else body = <div key={outletId}>{children({ outletId, outletName, featureOn: !feature || plan === "on" })}</div>;
 
   return (
     <div className="d-flex flex-column gap-3">
