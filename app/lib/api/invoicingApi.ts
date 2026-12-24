@@ -11,7 +11,7 @@ export interface Bank { account_name: string; account_number: string; ifsc: stri
 export interface Registration {
   id: string; label: string; legal_name: string; trade_name: string | null; gstin: string; pan: string; state_code: string; state: string | null;
   address_line1: string; address_line2: string | null; city: string | null; pincode: string | null; phone: string | null; email: string | null;
-  bank: Bank | null; terms: string | null; is_default: boolean; is_active: boolean; created_at: string; updated_at: string;
+  bank: Bank | null; terms: string | null; is_default: boolean; is_active: boolean; has_logo: boolean; created_at: string; updated_at: string;
 }
 export type RegistrationBody = {
   label: string; legal_name: string; trade_name?: string | null; gstin: string; pan?: string; address_line1: string; address_line2?: string | null;
@@ -61,6 +61,9 @@ export interface HsnEntry { code: string; kind: string; title: string; descripti
 export const makeInvoicingApi = (outletId: string | null) => ({
   registrations: () => coreRequest<{ data: Registration[] } | Registration[]>("/invoicing/registrations", { outletId, query: { limit: 100 } }),
   addRegistration: (b: RegistrationBody) => coreRequest<Registration>("/invoicing/registrations", { outletId, method: "POST", body: b }),
+  setLogo: (id: string, dataBase64: string) => coreRequest<Registration>(`/invoicing/registrations/${id}/logo`, { outletId, method: "PUT", body: { data_base64: dataBase64 } }),
+  removeLogo: (id: string) => coreRequest<Registration>(`/invoicing/registrations/${id}/logo`, { outletId, method: "DELETE" }),
+  logo: (id: string) => coreBlob(`/invoicing/registrations/${id}/logo`, { outletId }),
   editRegistration: (id: string, b: Partial<RegistrationBody> & { is_active?: boolean }) => coreRequest<Registration>(`/invoicing/registrations/${id}`, { outletId, method: "PATCH", body: b }),
   clients: (q: { search?: string; limit?: number } = {}) => coreRequest<{ data: Client[] } | Client[]>("/invoicing/clients", { outletId, query: { limit: 100, ...q } }),
   addClient: (b: ClientBody) => coreRequest<Client>("/invoicing/clients", { outletId, method: "POST", body: b }),

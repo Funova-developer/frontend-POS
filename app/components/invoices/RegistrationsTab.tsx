@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { FaPen, FaPlus } from "react-icons/fa";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FaImage, FaPen, FaPlus, FaTrash } from "react-icons/fa";
 import { listOf, type Bank, type InvoicingApi, type Registration, type RegistrationBody } from "../../lib/api/invoicingApi";
+import { logoFileProblem, prepareLogo } from "../../lib/logoImage";
 import { gstinProblem, ifscProblem, panOfGstin, pinProblem, stateOfGstin } from "../../lib/invoiceText";
 import { useToast } from "../../context/ToastContext";
 import Button from "../ui/Button";
@@ -43,6 +44,7 @@ export default function RegistrationsTab({ api, canEdit }: { api: InvoicingApi; 
                   <div className="d-flex gap-2"><dt className="text-secondary" style={{ minWidth: 70 }}>Address</dt><dd className="mb-1">{[r.address_line1, r.city, r.pincode].filter(Boolean).join(", ")}</dd></div>
                   <div className="d-flex gap-2"><dt className="text-secondary" style={{ minWidth: 70 }}>Bank</dt><dd className="mb-1">{r.bank ? `${r.bank.bank_name} · ${r.bank.account_number}` : "Not added: the invoice will not show bank details."}</dd></div>
                 </dl>
+                <LogoBox api={api} reg={r} canEdit={canEdit} onChanged={() => void load()} />
                 {canEdit && <Button variant="ghost" size="sm" leftIcon={<FaPen />} onClick={() => setForm(r)}>Change</Button>}
               </div>
             </div>
@@ -50,6 +52,50 @@ export default function RegistrationsTab({ api, canEdit }: { api: InvoicingApi; 
         </div>
       )}
       {form && <RegistrationForm api={api} reg={form === "new" ? null : form} first={!rows.length} onClose={() => setForm(null)} onSaved={(r) => { toast.success(`${r.label} is saved.`, "Saved"); setForm(null); void load(); }} />}
+    </div>
+  );
+}
+
+/** The logo printed at the top right of this registration's invoices. */
+function LogoBox({ api, reg, canEdit, onChanged }: { api: InvoicingApi; reg: Registration; canEdit: boolean; onChanged: () => void }) {
+  const toast = useToast();
+  const [src, setSrc] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    let url: string | null = null; let gone = false;
+    if (reg.has_logo) api.logo(reg.id).then((r) => { if (gone) return; url = URL.createObjectURL(r.blob); setSrc(url); }).catch(() => { if (!gone) setSrc(null); });
+    return () => { gone = true; if (url) URL.revokeObjectURL(url); };
+  }, [api, reg.id, reg.has_logo]);
+  const pick = async (f: File | undefined) => {
+    if (!f) return;
+    const bad = logoFileProblem(f); if (bad) { toast.error(bad, "Logo"); return; }
+    setBusy(true);
+    try { const p = await prepareLogo(f); URL.revokeObjectURL(p.preview); await api.setLogo(reg.id, p.base64); toast.success("The logo is saved. It prints on every invoice from now on.", "Logo saved"); onChanged(); }
+    catch (e) { toast.error(errText(e), "Logo not saved"); }
+    finally { setBusy(false); if (file.current) file.current.value = ""; }
+  };
+  const remove = async () => { setBusy(true); try { await api.removeLogo(reg.id); toast.success("The logo is removed.", "Logo removed"); onChanged(); } catch (e) { toast.error(errText(e), "Not removed"); } finally { setBusy(false); } };
+  if (!reg.has_logo && !canEdit) return null;
+  return (
+    <div className="d-flex align-items-center gap-3 mb-2 p-2 rounded-3 bg-white border">
+      <div className="d-flex align-items-center justify-content-center rounded-2 border" style={{ width: 88, height: 56, background: "#fff", overflow: "hidden" }}>
+        {src ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={src} alt="Your logo" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />
+        ) : <FaImage className="text-secondary" />}
+      </div>
+      <div className="flex-grow-1" style={{ fontSize: "0.82rem" }}>
+        <div className="fw-semibold">Logo on invoices</div>
+        <div className="text-secondary">{reg.has_logo ? "Printed at the top right of every invoice." : "No logo yet. PNG or JPEG; big pictures are made smaller for you."}</div>
+      </div>
+      {canEdit && (
+        <div className="d-flex gap-1">
+          <input ref={file} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => void pick(e.target.files?.[0])} />
+          <Button variant="secondary" size="sm" loading={busy} onClick={() => file.current?.click()}>{reg.has_logo ? "Change" : "Upload"}</Button>
+          {reg.has_logo && <Button variant="ghost" size="sm" iconOnly aria-label="Remove the logo" disabled={busy} onClick={() => void remove()}><FaTrash /></Button>}
+        </div>
+      )}
     </div>
   );
 }
