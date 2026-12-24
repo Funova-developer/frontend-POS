@@ -9,7 +9,8 @@
     "lint": "eslint",
     "dev:all": "node scripts/dev-all.mjs",
     "dev:app": "node scripts/dev-all.mjs --no-web",
-    "api:coverage": "node scripts/api-coverage.mjs"
+    "api:coverage": "node scripts/api-coverage.mjs",
+    "test:web": "node --test app/lib/money.test.ts app/lib/setupHelpers.test.ts"
   },
   "dependencies": {
     "bootstrap": "^5.3.9",

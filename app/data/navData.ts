@@ -7,6 +7,9 @@ export type NavPageId =
   | "roles"
   | "devices"
   | "printing"
+  | "menu"
+  | "tables"
+  | "outlet-settings"
   | "security"
   | "platform-users"
   | "platform-businesses"
@@ -25,6 +28,9 @@ export const PAGE_PATH: Record<NavPageId, string> = {
   roles: "/roles",
   devices: "/devices",
   printing: "/printing",
+  menu: "/menu",
+  tables: "/tables",
+  "outlet-settings": "/outlet-settings",
   security: "/security",
   "platform-users": "/platform/team",
   "platform-businesses": "/platform/businesses",
@@ -62,6 +68,9 @@ export const PAGE_PERMS: Partial<Record<NavPageId, string[]>> = {
   roles: ["role.manage", "user.manage", "user.view"],
   devices: ["device.view", "device.manage"],
   printing: ["printer.view", "printer.manage"],
+  menu: ["catalog.view", "catalog.manage"],
+  tables: ["table.manage", "table.operate"],
+  "outlet-settings": ["outlet.settings.view", "outlet.settings.manage"],
   security: [
     "audit.view",
     "session.view",
