@@ -10,9 +10,9 @@ import { useToast } from "../../context/ToastContext";
 import { useAction } from "../../lib/useAction";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
-import { Note, PersonCell } from "./shared";
+import { errText, Note, PersonCell } from "./shared";
 
-const asLogin = (u: IdentityUser): LoginUser => ({ id: u.id, name: u.name, phone: u.phone, status: u.status, realm: u.realm, is_platform_admin: u.is_platform_admin, can_manage: u.can_manage, role: u.role, role_name: u.role_name, assignments: u.assignments });
+const asLogin = (u: IdentityUser): LoginUser => ({ id: u.id, name: u.name, phone: u.phone, status: u.status, realm: u.realm, is_platform_admin: u.is_platform_admin, can_manage: u.can_manage, role: u.role, role_name: u.role_name, assignments: u.assignments, roles: u.roles as LoginUser["roles"] });
 
 /**
  * People who already have a login at this outlet should be in attendance without being typed in twice.
@@ -26,6 +26,7 @@ export default function LoginSync({ api, outletId, onChanged }: { api: Attendanc
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const ran = useRef<string | null>(null);
 
   const send = useCallback(async (people: LoginUser[]) => {
@@ -46,10 +47,11 @@ export default function LoginSync({ api, outletId, onChanged }: { api: Attendanc
   useEffect(() => {
     if (ran.current === outletId) return;
     ran.current = outletId;
-    const t = setTimeout(() => { void check().catch(() => { /* the list below still works */ }); }, 0);
+    const t = setTimeout(() => { void check().then(() => setSyncError(null)).catch((e) => setSyncError(`People with a login could not be added: ${errText(e)}`)); }, 0);
     return () => clearTimeout(t);
   }, [outletId, check]);
 
+  if (syncError) return <div className="alert alert-warning py-2 px-3" role="alert" style={{ fontSize: "0.85rem" }}>{syncError}</div>;
   if (manual.length === 0) return null;
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const add = async () => {

@@ -158,11 +158,13 @@ describe("ATT-3 requests and logins", () => {
     { id: "f", name: "Off", status: "disabled", can_manage: true },
     { id: "g", name: "Platform", status: "active", realm: "platform", can_manage: true },
     { id: "h", name: "Wide", status: "active", can_manage: true, assignments: [{ scope_type: "tenant", role_name: "Anything" }] },
+    { id: "j", name: "FromList", status: "active", can_manage: true, roles: [{ scope_type: "tenant", role_name: "Owner" }] },
+    { id: "k", name: "OutletList", status: "active", can_manage: true, roles: [{ scope_type: "outlet", role_name: "Cashier" }] },
     { id: "i", name: "Local", status: "active", can_manage: true, assignments: [{ scope_type: "outlet", role_name: "Cashier" }] },
   ];
   const r = loginsToAdd(users, ["d"], ["e"]);
-  assert.deepEqual(r.auto.map((u) => u.id), ["a", "i"]);
-  assert.deepEqual(r.manual.map((u) => u.id), ["b", "h"]);
+  assert.deepEqual(r.auto.map((u) => u.id), ["a", "k", "i"]);
+  assert.deepEqual(r.manual.map((u) => u.id), ["b", "h", "j"]);
 });
   it("server words are kept where they say how many days are left", () => {
   assert.equal(attendanceErrorText("LEAVE_BALANCE", "Only 2 days are left in 2026, but 3 are asked for.", undefined), "Only 2 days are left in 2026, but 3 are asked for.");

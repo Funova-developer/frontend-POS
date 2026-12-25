@@ -349,13 +349,15 @@ export const balanceOf = (b: LeaveBalance | null | undefined, kind: LeaveKind) =
 // ---- people who already have a login --------------------------------------------------------------------------------------------------------
 export interface LoginUser {
   id: string; name: string; phone?: string | null; status?: string; realm?: string; is_platform_admin?: boolean; can_manage?: boolean;
-  role?: string; role_name?: string; assignments?: { scope_type?: string; role_name?: string; role_key?: string }[];
+  role?: string; role_name?: string; assignments?: { scope_type?: string; role_name?: string; role_key?: string }[]; roles?: (string | { scope_type?: string; role_name?: string; role_key?: string })[];
 }
 const WIDE = /owner|general manager|\bgm\b|admin|director|founder/i;
 /** A person whose access covers the whole business (the owner, a general manager) is not a staff member who punches in. */
 export function isBusinessWide(u: LoginUser): boolean {
-  if (u.assignments && u.assignments.length) return u.assignments.some((a) => a.scope_type === "tenant" || a.scope_type === "platform");
-  return WIDE.test(`${u.role_name ?? ""} ${u.role ?? ""}`);
+  const held = [...(u.assignments ?? []), ...((u.roles ?? []).filter((r) => typeof r !== "string") as { scope_type?: string }[])];
+  if (held.length) return held.some((a) => a.scope_type === "tenant" || a.scope_type === "platform");
+  const names = (u.roles ?? []).map((r) => (typeof r === "string" ? r : r.role_name ?? r.role_key ?? "")).join(" ");
+  return WIDE.test(`${u.role_name ?? ""} ${u.role ?? ""} ${names}`);
 }
 /**
  * Who of the people with a login should be in attendance but is not. `auto` are added without asking (people the signed-in manager outranks,
