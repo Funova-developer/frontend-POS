@@ -7,10 +7,12 @@ import { useAuth } from "../context/AuthContext";
 import { makeAttendanceApi, type Settings, type Shift } from "../lib/api/attendanceApi";
 import { todayYmd } from "../lib/cashText";
 import { useOutletChoice } from "../lib/useOutletChoice";
+import LoginSync from "./attendance/LoginSync";
 import KioskPanel from "./attendance/KioskPanel";
 import MyPanel from "./attendance/MyPanel";
 import PunchesTab from "./attendance/PunchesTab";
 import RegisterTab from "./attendance/RegisterTab";
+import RequestsTab from "./attendance/RequestsTab";
 import SetupTab from "./attendance/SetupTab";
 import StaffTab from "./attendance/StaffTab";
 import TodayTab from "./attendance/TodayTab";
@@ -19,9 +21,9 @@ import PageHeader from "./PageHeader";
 import Select from "./ui/Select";
 import { EmptyState, ErrorState, LoadingState } from "./ui/StateBoxes";
 
-const TABS = ["today", "register", "staff", "punches", "setup", "counter", "me"] as const;
+const TABS = ["today", "register", "requests", "staff", "punches", "setup", "counter", "me"] as const;
 type Tab = (typeof TABS)[number];
-const LABEL: Record<Tab, string> = { today: "Today", register: "Register", staff: "Staff", punches: "Punches", setup: "Setup", counter: "Counter punch", me: "My day" };
+const LABEL: Record<Tab, string> = { today: "Today", register: "Register", requests: "Requests", staff: "Staff", punches: "Punches", setup: "Setup", counter: "Counter punch", me: "My day" };
 
 /** Who came to work: the board of the day, the monthly register, staff, every punch, and how the outlet takes attendance. */
 export default function AttendanceView() {
@@ -48,7 +50,7 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
     view: can("attendance.view", outletId), mark: can("attendance.mark", outletId), manage: can("attendance.manage", outletId), kiosk: can("attendance.kiosk", outletId),
     erase: can("attendance.employee.erase", outletId), lock: can("attendance.month.lock", outletId), business: can("attendance.manage"),
   };
-  const visible = TABS.filter((t) => (t === "setup" || t === "register" || t === "today" || t === "staff" || t === "punches" ? caps.view : t === "counter" ? caps.kiosk : true));
+  const visible = TABS.filter((t) => (t === "setup" || t === "requests" || t === "register" || t === "today" || t === "staff" || t === "punches" ? caps.view : t === "counter" ? caps.kiosk : true));
   const raw = params.get("tab"); const tab: Tab = (visible as readonly string[]).includes(raw ?? "") ? (raw as Tab) : visible[0] ?? "me";
   const today = todayYmd();
 
@@ -56,12 +58,20 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
   const [settings, setSettings] = useState<Settings | null>(null);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState({ leave: 0, corrections: 0 });
   const changed = useCallback(() => setRefresh((n) => n + 1), []);
 
   useEffect(() => {
     if (!caps.view) return;
     let live = true;
     void Promise.all([api.settings(), api.shifts(true)]).then(([s, sh]) => { if (live) { setSettings(s); setShifts(sh); setProblem(null); } }).catch((e) => { if (live) setProblem(errText(e)); });
+    return () => { live = false; };
+  }, [api, caps.view, refresh]);
+
+  useEffect(() => {
+    if (!caps.view) return;
+    let live = true;
+    void api.pending().then((p) => { if (live) setWaiting({ leave: p.leave, corrections: p.corrections }); }).catch(() => undefined);
     return () => { live = false; };
   }, [api, caps.view, refresh]);
 
@@ -76,15 +86,17 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
   return (
     <div className="pos-surface p-3 p-md-4">
       <div className="d-flex flex-wrap gap-2 mb-3" role="tablist">
-        {visible.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={`pos-pill ${tab === t ? "active" : ""}`} onClick={() => go(t)}>{LABEL[t]}</button>)}
+        {visible.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={`pos-pill ${tab === t ? "active" : ""}`} onClick={() => go(t)}>{LABEL[t]}{t === "requests" && waiting.leave + waiting.corrections > 0 && <strong className="ms-2">{waiting.leave + waiting.corrections}</strong>}</button>)}
       </div>
       {problem && <div className="alert alert-danger py-2 px-3" role="alert" style={{ fontSize: "0.85rem" }}>{problem}</div>}
       {noWay && caps.manage && tab !== "setup" && (
         <div className="alert alert-warning py-2 px-3" role="status" style={{ fontSize: "0.85rem" }}>Every way of punching is switched off, so only managers can mark attendance. <button type="button" className="btn btn-link p-0 align-baseline" onClick={() => go("setup")}>Choose how staff punch</button></div>
       )}
 
+      {caps.manage && <LoginSync api={api} outletId={outletId} onChanged={changed} />}
       {tab === "today" && <TodayTab api={api} refreshKey={refresh} canMark={caps.mark} today={today} onChanged={changed} onGo={go} />}
       {tab === "register" && <RegisterTab api={api} refreshKey={refresh} canMark={caps.mark} canLock={caps.lock} today={today} onChanged={changed} />}
+      {tab === "requests" && <RequestsTab api={api} refreshKey={refresh} canMark={caps.mark} today={today} waiting={waiting} onChanged={changed} />}
       {tab === "staff" && <StaffTab api={api} refreshKey={refresh} outletId={outletId} shifts={shifts} defaultWeeklyOff={settings?.weekly_off ?? [0]} canManage={caps.manage} canErase={caps.erase} onChanged={changed} />}
       {tab === "punches" && <PunchesTab api={api} refreshKey={refresh} canMark={caps.mark} canManage={caps.manage} onChanged={changed} />}
       {tab === "setup" && (settings ? <SetupTab api={api} settings={settings} outletName={outletName} canManage={caps.manage} canBusiness={caps.business} onSettings={setSettings} onChanged={changed} /> : problem ? null : <LoadingState />)}

@@ -1,4 +1,4 @@
-import type { DayState, DayStatus, Direction, ImportRow, SettableStatus, Source, StaffStatus } from "./api/attendanceApi";
+import type { DayState, DayStatus, Direction, ImportRow, LeaveBalance, LeaveKind, RequestStatus, SettableStatus, Source, StaffStatus } from "./api/attendanceApi";
 
 /** Words and small pieces of logic for the attendance screens. Plain English; no codes, no database words. */
 
@@ -241,11 +241,22 @@ const ERROR_TEXT: Record<string, string> = {
   TOO_LONG: "That is too long.",
   USER_ALREADY_LINKED: "This login is already linked to another person.",
   WRONG_OUTLET: "This is for another outlet.",
+  CANNOT_CHANGE_OWN: "You cannot change your own attendance or answer your own request. Ask another manager.",
+  CORRECTION_PENDING: "A correction for this day is already waiting for an answer.",
+  CORRECTION_TOO_OLD: "A correction can be asked for at most 31 days back. Ask your manager.",
+  LEAVE_TOO_LONG: "A leave can be at most 60 days at a time. Ask in two parts.",
+  LEAVE_TOO_OLD: "Leave can be asked for at most 31 days back. Ask your manager.",
+  NO_WORKING_DAYS: "Those days are all week offs or holidays, so no leave is needed.",
+  NOT_LINKED: "You are not in the attendance list of this outlet yet. Ask your manager.",
+  REASON_NEEDED: "Write a short reason. The person will see it.",
+  REQUEST_NOT_FOUND: "This request is not there any more. Reload the list.",
+  REQUEST_NOT_PENDING: "This request was already answered. Reload the list.",
+  REQUEST_NOT_YOURS: "You can take back only your own request that nobody answered yet.",
   TOO_MANY_REQUESTS: "Too many tries. Wait a minute and try again.",
   RATE_LIMITED: "Too many tries. Wait a minute and try again.",
 };
 export function attendanceErrorText(code: string | undefined, fallback: string, details?: unknown): string {
-  if (code === "CODE_OR_PIN_WRONG" && fallback) return fallback; // the server says how many tries are left
+  if ((code === "CODE_OR_PIN_WRONG" || code === "LEAVE_BALANCE" || code === "LEAVE_OVERLAP") && fallback) return fallback; // the server says how many tries or days, and which dates
   if (code === "EMPLOYEE_HAS_HISTORY") {
     const n = (details as { punches?: number; days?: number } | undefined);
     if (n && (n.punches || n.days)) return `He has ${n.days ?? 0} recorded day${n.days === 1 ? "" : "s"} and ${n.punches ?? 0} punch${n.punches === 1 ? "" : "es"}, so he cannot be deleted. Mark him as left instead.`;
@@ -275,3 +286,90 @@ export function registerStats(people: Array<{ totals: { present: number; half_da
 /** Shrinks a camera picture to a small JPEG (text) the server accepts, from a canvas drawn by the screen. */
 export const SELFIE_SIDE = 480;
 export const dataUrlToBase64 = (url: string): string => url.replace(/^data:[^;]+;base64,/, "");
+
+// ---- ATT-3: leave and corrections ----------------------------------------------------------------------------------------------------------
+export const LEAVE_KIND_TEXT: Record<LeaveKind, { title: string; short: string; help: string }> = {
+  leave_paid: { title: "Paid leave", short: "PL", help: "A day off that is paid. Counts against the yearly paid leave." },
+  leave_sick: { title: "Sick leave", short: "SL", help: "A day off because of illness. Paid. Counts against the yearly sick leave." },
+  leave_casual: { title: "Casual leave", short: "CL", help: "A short day off for a personal reason. Paid. Counts against the yearly casual leave." },
+  leave_unpaid: { title: "Unpaid leave", short: "UL", help: "A day off without pay. No limit." },
+};
+export const LEAVE_KINDS: LeaveKind[] = ["leave_paid", "leave_sick", "leave_casual", "leave_unpaid"];
+
+export const REQUEST_STATUS_TEXT: Record<RequestStatus, { title: string; tone: "warning" | "success" | "danger" | "neutral" }> = {
+  pending: { title: "Waiting", tone: "warning" },
+  approved: { title: "Approved", tone: "success" },
+  rejected: { title: "Refused", tone: "danger" },
+  cancelled: { title: "Taken back", tone: "neutral" },
+};
+
+/** "Mon, 4 Jan 2027" or "Mon, 4 Jan to Wed, 6 Jan 2027". */
+const WEEKDAY3 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export function shortDay(ymd: string, withYear = true): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return `${WEEKDAY3[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${d} ${MONTH3[m - 1]}${withYear ? ` ${y}` : ""}`;
+}
+export function rangeText(from: string, to: string): string {
+  if (from === to) return shortDay(from);
+  return from.slice(0, 4) === to.slice(0, 4) ? `${shortDay(from, false)} to ${shortDay(to)}` : `${shortDay(from)} to ${shortDay(to)}`;
+}
+export const daysAgoOk = (date: string, today: string, max: number): boolean => date <= today && (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000 <= max;
+
+/** What is wrong with a leave form, in plain words. An empty list means it can be sent. */
+export function leaveProblems(f: { from_date: string; to_date: string; reason: string }): string[] {
+  const out: string[] = [];
+  if (!f.from_date) out.push("Choose the first day.");
+  if (!f.to_date) out.push("Choose the last day.");
+  if (f.from_date && f.to_date && f.to_date < f.from_date) out.push("The last day cannot be before the first day.");
+  if (f.from_date && f.to_date && (Date.parse(f.to_date) - Date.parse(f.from_date)) / 86_400_000 + 1 > 60) out.push("A leave can be at most 60 days at a time.");
+  if (!reasonOk(f.reason)) out.push("Write a short reason.");
+  return out;
+}
+export function correctionProblems(f: { work_date: string; in_time: string; out_time: string; reason: string }, today: string): string[] {
+  const out: string[] = [];
+  if (!f.work_date) out.push("Choose the day.");
+  else if (f.work_date > today) out.push("That day has not come yet.");
+  else if (!daysAgoOk(f.work_date, today, 31)) out.push("A correction can be asked for at most 31 days back.");
+  if (f.in_time && !timeOk(f.in_time)) out.push("The time he came is not valid.");
+  if (f.out_time && !timeOk(f.out_time)) out.push("The time he left is not valid.");
+  if (f.out_time && !f.in_time) out.push("Give the time he came as well.");
+  if (!reasonOk(f.reason)) out.push("Write a short reason.");
+  return out;
+}
+
+/** "10 of 12 left" / "3 days taken" for unpaid leave. */
+export function balanceLine(b: { allowance: number | null; used: number; pending: number; left: number | null }): string {
+  if (b.allowance === null) return `${b.used} day${b.used === 1 ? "" : "s"} taken`;
+  const base = `${b.left} of ${b.allowance} left`;
+  return b.pending ? `${base} (${b.pending} waiting)` : base;
+}
+export const balanceOf = (b: LeaveBalance | null | undefined, kind: LeaveKind) => b?.kinds.find((k) => k.kind === kind) ?? null;
+
+// ---- people who already have a login --------------------------------------------------------------------------------------------------------
+export interface LoginUser {
+  id: string; name: string; phone?: string | null; status?: string; realm?: string; is_platform_admin?: boolean; can_manage?: boolean;
+  role?: string; role_name?: string; assignments?: { scope_type?: string; role_name?: string; role_key?: string }[];
+}
+const WIDE = /owner|general manager|\bgm\b|admin|director|founder/i;
+/** A person whose access covers the whole business (the owner, a general manager) is not a staff member who punches in. */
+export function isBusinessWide(u: LoginUser): boolean {
+  if (u.assignments && u.assignments.length) return u.assignments.some((a) => a.scope_type === "tenant" || a.scope_type === "platform");
+  return WIDE.test(`${u.role_name ?? ""} ${u.role ?? ""}`);
+}
+/**
+ * Who of the people with a login should be in attendance but is not. `auto` are added without asking (people the signed-in manager outranks,
+ * who work at this outlet); `manual` are shown to choose from (the owner and general managers, who usually do not punch).
+ */
+export function loginsToAdd(users: LoginUser[], linkedIds: string[], leftIds: string[]): { auto: LoginUser[]; manual: LoginUser[] } {
+  const have = new Set(linkedIds); const left = new Set(leftIds);
+  const auto: LoginUser[] = []; const manual: LoginUser[] = [];
+  for (const u of users) {
+    if (have.has(u.id) || left.has(u.id)) continue;
+    if (u.status && u.status !== "active") continue;
+    if (u.realm === "platform" || u.is_platform_admin) continue;
+    if (u.can_manage === false) continue;
+    (isBusinessWide(u) ? manual : auto).push(u);
+  }
+  return { auto, manual };
+}

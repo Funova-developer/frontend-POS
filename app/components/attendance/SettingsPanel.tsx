@@ -38,6 +38,9 @@ export default function SettingsPanel({ api, settings, canManage, onSaved }: { a
   if (s.geo_required && (s.geo_lat === null || s.geo_lng === null)) problems.push("To ask for the location, set where the outlet is.");
   if (s.qr_rotate_seconds !== 0 && s.qr_rotate_seconds < 30) problems.push("A changing QR code must change at least every 30 seconds (or use 0 for a printed one).");
 
+  const leaveBad = [s.leave_paid_days, s.leave_sick_days, s.leave_casual_days].some((n) => !Number.isInteger(n) || n < 0 || n > 366);
+  if (leaveBad) problems.push("Leave days a year must be whole numbers from 0 to 366.");
+
   const save = async () => {
     if (problems.length) return setErr(problems[0]);
     const patch: Record<string, unknown> = {};
@@ -57,6 +60,16 @@ export default function SettingsPanel({ api, settings, canManage, onSaved }: { a
         <Toggle checked={s.allow_self} disabled={!canManage} onChange={(v) => set("allow_self", v)} title={METHOD_TEXT.self.title} help={METHOD_TEXT.self.help} />
         {s.allow_self && <div className="ps-5"><Toggle checked={s.self_needs_qr} disabled={!canManage} onChange={(v) => set("self_needs_qr", v)} title="The app punch also needs the QR code" help="He must scan the outlet's QR code first, so nobody punches from home." /></div>}
         <Toggle checked={s.allow_device} disabled={!canManage} onChange={(v) => set("allow_device", v)} title={METHOD_TEXT.device.title} help={METHOD_TEXT.device.help} />
+      </section>
+
+      <section className="pos-surface-muted rounded-3 p-3" aria-labelledby="att-leave">
+        <h3 id="att-leave" className="h6 fw-bold mb-1">Leave in a year</h3>
+        <p className="text-secondary mb-3" style={{ fontSize: "0.85rem" }}>How many days of each kind a person can take from 1 January to 31 December. Unpaid leave has no limit. A manager can still approve more, on purpose.</p>
+        <div className="row g-3">
+          {([["leave_paid_days", "Paid leave"], ["leave_sick_days", "Sick leave"], ["leave_casual_days", "Casual leave"]] as const).map(([k, label]) => (
+            <div key={k} className="col-md-4"><FormField label={label} hint="Days a year.">{(p) => <input type="number" min={0} max={366} step={1} className="fv-input w-100" disabled={!canManage} value={s[k]} onChange={(e) => set(k, e.target.value === "" ? 0 : Math.trunc(Number(e.target.value)))} {...p} />}</FormField></div>
+          ))}
+        </div>
       </section>
 
       {(s.allow_qr || s.allow_self) && (

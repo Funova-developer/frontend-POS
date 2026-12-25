@@ -4,10 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import { FaFingerprint } from "react-icons/fa";
 import type { AttendanceApi, Me, Recorded } from "../../lib/api/attendanceApi";
 import { dateTimeText, longDay, minutesText, SOURCE_TEXT, STATUS_TEXT, timeText } from "../../lib/attendanceText";
+import { todayYmd } from "../../lib/cashText";
 import { useAction } from "../../lib/useAction";
 import Button from "../ui/Button";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import StatusChip from "../ui/StatusChip";
+import MyRequestsSection from "./MyRequestsSection";
 import PunchExtras, { extrasReady, type Extras } from "./PunchExtras";
 import { errText, Note, PersonCell, StatusPill } from "./shared";
 
@@ -75,6 +77,7 @@ export default function MyPanel({ api, refreshKey, onChanged }: { api: Attendanc
           </ul>
         </section>
       )}
+      <MyRequestsSection api={api} today={todayYmd()} refreshKey={refreshKey} onChanged={onChanged} />
       {t?.status && <div className="text-secondary" style={{ fontSize: "0.8rem" }}>{STATUS_TEXT[t.status].help}</div>}
     </div>
   );

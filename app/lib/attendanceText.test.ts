@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  addDays, addMonths, attendanceErrorText, daysText, expandCode, initials, minutesText, monthLabel, parseImport, pinOk, qrLink, registerStats, shiftMinutes, shiftText, staffProblems, timeOk, weekdayOf, weeklyOffText,
+  addDays, addMonths, attendanceErrorText, balanceLine, correctionProblems, leaveProblems, loginsToAdd, rangeText, daysText, expandCode, initials, minutesText, monthLabel, parseImport, pinOk, qrLink, registerStats, shiftMinutes, shiftText, staffProblems, timeOk, weekdayOf, weeklyOffText,
 } from "./attendanceText.ts";
 
 describe("minutes and days", () => {
@@ -122,4 +122,50 @@ describe("qr link and register totals", () => {
     const t = { present: 20, half_day: 1, absent: 2, unmarked_absent: 1, late_count: 3, overtime_minutes: 60, incomplete: 0 };
     assert.deepEqual(registerStats([{ totals: t }, { totals: t }]), { present: 40, half_day: 2, absent: 4, unmarked: 2, late: 6, overtime: 120, incomplete: 0 });
   });
+});
+
+describe("ATT-3 requests and logins", () => {
+  it("a leave form: dates, order, length and reason", () => {
+  assert.deepEqual(leaveProblems({ from_date: "2027-01-04", to_date: "2027-01-06", reason: "Cousin wedding" }), []);
+  assert.ok(leaveProblems({ from_date: "2027-01-06", to_date: "2027-01-04", reason: "Cousin wedding" }).some((p) => /before the first/.test(p)));
+  assert.ok(leaveProblems({ from_date: "2027-01-01", to_date: "2027-03-30", reason: "Long" }).some((p) => /60 days/.test(p)));
+  assert.ok(leaveProblems({ from_date: "", to_date: "", reason: "" }).length >= 3);
+});
+  it("a correction form: not in the future, at most 31 days back, times in order", () => {
+  const ok = { work_date: "2026-12-23", in_time: "09:05", out_time: "18:00", reason: "Machine was off" };
+  assert.deepEqual(correctionProblems(ok, "2026-12-25"), []);
+  assert.ok(correctionProblems({ ...ok, work_date: "2026-12-26" }, "2026-12-25").some((p) => /not come yet/.test(p)));
+  assert.ok(correctionProblems({ ...ok, work_date: "2026-11-01" }, "2026-12-25").some((p) => /31 days/.test(p)));
+  assert.ok(correctionProblems({ ...ok, in_time: "" }, "2026-12-25").some((p) => /came as well/.test(p)));
+  assert.ok(correctionProblems({ ...ok, out_time: "25:00" }, "2026-12-25").some((p) => /not valid/.test(p)));
+});
+  it("a stretch of days reads as one line", () => {
+  assert.match(rangeText("2027-01-04", "2027-01-04"), /Mon, 4 Jan 2027/);
+  assert.match(rangeText("2027-01-04", "2027-01-06"), /^Mon, 4 Jan to Wed, 6 Jan 2027$/);
+});
+  it("the balance line says what is left", () => {
+  assert.equal(balanceLine({ allowance: 12, used: 2, pending: 0, left: 10 }), "10 of 12 left");
+  assert.equal(balanceLine({ allowance: 12, used: 2, pending: 3, left: 10 }), "10 of 12 left (3 waiting)");
+  assert.equal(balanceLine({ allowance: null, used: 1, pending: 0, left: null }), "1 day taken");
+});
+  it("people with a login: those below me are added, the owner is offered, the rest are left alone", () => {
+  const users = [
+    { id: "a", name: "Asha", status: "active", can_manage: true, role_name: "Captain" },
+    { id: "b", name: "Boss", status: "active", can_manage: true, role_name: "Owner" },
+    { id: "c", name: "Above", status: "active", can_manage: false, role_name: "Outlet manager" },
+    { id: "d", name: "Already", status: "active", can_manage: true },
+    { id: "e", name: "Gone", status: "active", can_manage: true },
+    { id: "f", name: "Off", status: "disabled", can_manage: true },
+    { id: "g", name: "Platform", status: "active", realm: "platform", can_manage: true },
+    { id: "h", name: "Wide", status: "active", can_manage: true, assignments: [{ scope_type: "tenant", role_name: "Anything" }] },
+    { id: "i", name: "Local", status: "active", can_manage: true, assignments: [{ scope_type: "outlet", role_name: "Cashier" }] },
+  ];
+  const r = loginsToAdd(users, ["d"], ["e"]);
+  assert.deepEqual(r.auto.map((u) => u.id), ["a", "i"]);
+  assert.deepEqual(r.manual.map((u) => u.id), ["b", "h"]);
+});
+  it("server words are kept where they say how many days are left", () => {
+  assert.equal(attendanceErrorText("LEAVE_BALANCE", "Only 2 days are left in 2026, but 3 are asked for.", undefined), "Only 2 days are left in 2026, but 3 are asked for.");
+  assert.match(attendanceErrorText("CANNOT_CHANGE_OWN", "x", undefined), /your own/);
+});
 });

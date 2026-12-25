@@ -21,7 +21,7 @@ export interface Settings {
   outlet_id: string; allow_kiosk: boolean; allow_qr: boolean; allow_self: boolean; self_needs_qr: boolean; allow_device: boolean; selfie_mode: SelfieMode;
   geo_required: boolean; geo_lat: number | null; geo_lng: number | null; geo_radius_m: number; qr_rotate_seconds: number; full_day_minutes: number; half_day_minutes: number;
   overtime_after_minutes: number; overtime_on: boolean; grace_late_minutes: number; grace_early_minutes: number; double_punch_minutes: number; edit_window_days: number;
-  weekly_off: number[]; revision: number; updated_at: string | null; updated_by_name: string | null;
+  weekly_off: number[]; leave_paid_days: number; leave_sick_days: number; leave_casual_days: number; revision: number; updated_at: string | null; updated_by_name: string | null;
 }
 export type SettingsPatch = Partial<Omit<Settings, "outlet_id" | "revision" | "updated_at" | "updated_by_name">>;
 
@@ -110,6 +110,27 @@ export interface Me {
 export interface PublicInfo { outlet_name: string; enabled: boolean; selfie: SelfieMode; location_required: boolean }
 export interface ImportRow { employee_code?: string; device_user_id?: string; at: string; direction?: Direction }
 
+// ---- ATT-3: leave, corrections, staff from logins
+export type LeaveKind = "leave_paid" | "leave_sick" | "leave_casual" | "leave_unpaid";
+export type RequestStatus = "pending" | "approved" | "rejected" | "cancelled";
+export interface PersonRef { id: string; code: string; name: string }
+export interface LeaveRequest {
+  id: string; employee: PersonRef; kind: LeaveKind; from_date: string; to_date: string; days: number; reason: string; status: RequestStatus; requested_by_name: string | null; filed_by_manager: boolean;
+  requested_at: string; decided_by_name: string | null; decided_at: string | null; decision_note: string | null; days_already_worked?: number;
+}
+export interface CorrectionRequest {
+  id: string; employee: PersonRef; work_date: string; wanted_status: "present" | "half_day" | "on_duty"; in_time: string | null; out_time: string | null; reason: string; status: RequestStatus;
+  requested_by_name: string | null; requested_at: string; decided_by_name: string | null; decided_at: string | null; decision_note: string | null;
+}
+export interface RequestPage<T> { data: T[]; meta: { page: number; limit: number; total: number; pages: number } }
+export interface LeaveBalanceKind { kind: LeaveKind; allowance: number | null; used: number; pending: number; left: number | null }
+export interface LeaveBalance { year: number; kinds: LeaveBalanceKind[] }
+export interface MyRequests { linked: boolean; balance: LeaveBalance | null; leave: LeaveRequest[]; corrections: CorrectionRequest[] }
+export interface LoginsLinked { linked: { user_id: string; outlet_id: string }[]; left_logins: string[] }
+export interface FromLoginsResult { created: number; already: number; left_before: number; failed: number; results: { user_id: string; result: "created" | "already" | "left_before" | "failed"; employee_id?: string; code?: string; reason?: string }[] }
+export interface LeaveIn { kind: LeaveKind; from_date: string; to_date: string; reason: string }
+export interface CorrectionIn { work_date: string; wanted_status: "present" | "half_day" | "on_duty"; in_time?: string; out_time?: string; reason: string }
+
 export const makeAttendanceApi = (outletId: string | null) => {
   const o = { outletId };
   return {
@@ -158,6 +179,22 @@ export const makeAttendanceApi = (outletId: string | null) => {
 
     kioskPunch: (b: { code: string; pin: string; direction?: Direction }) => coreRequest<WhoPunched>("/attendance/kiosk/punch", { ...o, method: "POST", body: b }),
     me: () => coreRequest<Me>("/attendance/me", o),
+    loginsLinked: () => coreRequest<LoginsLinked>("/attendance/employees/logins", o),
+    fromLogins: (people: { user_id: string; name: string; phone?: string | null; designation?: string | null }[]) => coreRequest<FromLoginsResult>("/attendance/employees/from-logins", { ...o, method: "POST", body: { people } }),
+    pending: () => coreRequest<{ leave: number; corrections: number; total: number }>("/attendance/requests/summary", o),
+    leaveList: (q: { status: RequestStatus | "all"; employee_id?: string; page?: number; limit?: number }) => coreRequest<RequestPage<LeaveRequest>>("/attendance/leave", { ...o, query: q }),
+    fileLeave: (b: LeaveIn & { employee_id: string; approve_now: boolean; allow_over?: boolean }) => coreRequest<LeaveRequest>("/attendance/leave", { ...o, method: "POST", body: b }),
+    decideLeave: (id: string, b: { decision: "approve" | "reject"; note?: string; kind?: LeaveKind; allow_over?: boolean }) => coreRequest<LeaveRequest>(`/attendance/leave/${id}/decision`, { ...o, method: "POST", body: b }),
+    cancelLeave: (id: string, reason: string) => coreRequest<LeaveRequest>(`/attendance/leave/${id}/cancel`, { ...o, method: "POST", body: { reason } }),
+    balance: (employeeId: string, year?: number) => coreRequest<LeaveBalance & { employee: PersonRef }>(`/attendance/employees/${employeeId}/balance`, { ...o, query: { year } }),
+    correctionList: (q: { status: RequestStatus | "all"; employee_id?: string; page?: number; limit?: number }) => coreRequest<RequestPage<CorrectionRequest>>("/attendance/corrections", { ...o, query: q }),
+    decideCorrection: (id: string, b: { decision: "approve" | "reject"; note?: string; status?: "present" | "half_day" | "on_duty"; in_time?: string; out_time?: string }) => coreRequest<CorrectionRequest>(`/attendance/corrections/${id}/decision`, { ...o, method: "POST", body: b }),
+    cancelCorrection: (id: string, reason: string) => coreRequest<CorrectionRequest>(`/attendance/corrections/${id}/cancel`, { ...o, method: "POST", body: { reason } }),
+    myRequests: () => coreRequest<MyRequests>("/attendance/me/requests", o),
+    myLeave: (b: LeaveIn) => coreRequest<LeaveRequest>("/attendance/me/leave", { ...o, method: "POST", body: b }),
+    myLeaveCancel: (id: string, reason: string) => coreRequest<LeaveRequest>(`/attendance/me/leave/${id}/cancel`, { ...o, method: "POST", body: { reason } }),
+    myCorrection: (b: CorrectionIn) => coreRequest<CorrectionRequest>("/attendance/me/corrections", { ...o, method: "POST", body: b }),
+    myCorrectionCancel: (id: string, reason: string) => coreRequest<CorrectionRequest>(`/attendance/me/corrections/${id}/cancel`, { ...o, method: "POST", body: { reason } }),
     myPunch: (b: { direction?: Direction; qr?: string; lat?: number; lng?: number; selfie?: string }) => coreRequest<Recorded>("/attendance/me/punch", { ...o, method: "POST", body: b }),
   };
 };
