@@ -10,7 +10,7 @@
     "dev:all": "node scripts/dev-all.mjs",
     "dev:app": "node scripts/dev-all.mjs --no-web",
     "api:coverage": "node scripts/api-coverage.mjs",
-    "test:web": "node --test app/lib/money.test.ts app/lib/setupHelpers.test.ts app/lib/api/orderModel.test.ts app/lib/splitMath.test.ts app/lib/paymentRows.test.ts app/lib/crmText.test.ts app/lib/qrText.test.ts app/lib/kitchenText.test.ts app/lib/syncText.test.ts app/lib/invoiceText.test.ts app/lib/logoImage.test.ts app/lib/stockText.test.ts"
+    "test:web": "node --test app/lib/cashText.test.ts app/lib/money.test.ts app/lib/setupHelpers.test.ts app/lib/api/orderModel.test.ts app/lib/splitMath.test.ts app/lib/paymentRows.test.ts app/lib/crmText.test.ts app/lib/qrText.test.ts app/lib/kitchenText.test.ts app/lib/syncText.test.ts app/lib/invoiceText.test.ts app/lib/logoImage.test.ts app/lib/stockText.test.ts"
   },
   "dependencies": {
     "bootstrap": "^5.3.9",

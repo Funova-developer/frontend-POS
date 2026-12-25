@@ -484,8 +484,9 @@ export const posCoreApi = {
   openShift(
     payload: {
       register_id: string;
-      opening_cash_paise: number;
-      denominations?: Record<string, number>;
+      /** Leave out when the outlet gives a fixed float or starts from zero. */
+      opening_cash_paise?: number;
+      note?: string;
     },
     idempotencyKey?: string
   ) {
@@ -502,6 +503,8 @@ export const posCoreApi = {
       kind: "paid_in" | "paid_out" | "drop" | "expense";
       amount_paise: number;
       reason: string;
+      account?: "main" | "petty";
+      approval_id?: string;
     },
     idempotencyKey?: string
   ) {
@@ -518,7 +521,14 @@ export const posCoreApi = {
 
   closeShift(
     shiftId: string,
-    payload: { closing_cash_paise: number; note?: string },
+    payload: {
+      closing_cash_paise?: number;
+      denominations?: Record<string, number>;
+      note?: string;
+      reason?: string;
+      deposit_paise?: number;
+      approval_id?: string;
+    },
     idempotencyKey?: string
   ) {
     return coreRequest<PosShift>(`/till/shifts/${shiftId}/close`, {
@@ -526,6 +536,26 @@ export const posCoreApi = {
       body: payload,
       idempotencyKey,
     });
+  },
+
+  /** Count the drawer before closing. A recount needs a reason. The shift stays open. */
+  countShift(
+    shiftId: string,
+    payload: { closing_cash_paise?: number; denominations?: Record<string, number>; reason?: string },
+    idempotencyKey?: string
+  ) {
+    return coreRequest<{
+      attempt: number;
+      counted_paise: number;
+      expected_cash_paise: number;
+      variance_paise: number;
+      within_tolerance: boolean;
+      needs: "nothing" | "note" | "approval";
+    }>(`/till/shifts/${shiftId}/count`, { method: "POST", body: payload, idempotencyKey });
+  },
+
+  getShiftById(shiftId: string) {
+    return coreRequest<PosShift>(`/till/shifts/${shiftId}`);
   },
 
   // Approvals
@@ -544,7 +574,7 @@ export const posCoreApi = {
   requestApproval(
     payload: {
       action: string;
-      subject_type: "order" | "bill" | "payment" | "kot" | "item";
+      subject_type: "order" | "bill" | "payment" | "kot" | "item" | "shift";
       subject_id: string;
       reason: string;
       payload?: Record<string, unknown>;

@@ -188,6 +188,25 @@ export interface PosShift {
   unpaid_bills?: number;
   opened_at: string;
   closed_at?: string | null;
+  /** True while the counter must not see the expected cash (blind count). The amounts are then null. */
+  blind?: boolean;
+  /** Where the opening cash came from: typed in, nothing, a float from the safe, or what the last shift left. */
+  opening_source?: "manual" | "zero" | "float" | "carry";
+  variance_paise?: number | null;
+  deposited_paise?: number | null;
+  retained_paise?: number | null;
+  /** The drawer holds more than the outlet likes: the cashier should move cash to the safe. */
+  drop_suggested?: boolean;
+  by_method?: Array<{ method: string; taken_paise: number | null; refunded_paise: number | null; count: number }>;
+  paid_in_paise?: number;
+  paid_out_paise?: number;
+  drops_paise?: number;
+  expenses_paise?: number;
+  sales_total_paise?: number;
+  order_count?: number;
+  /** Set on the answer to closing a shift. */
+  within_tolerance?: boolean;
+  needs?: "nothing" | "note" | "approval";
 }
 
 export interface PosRegister {
