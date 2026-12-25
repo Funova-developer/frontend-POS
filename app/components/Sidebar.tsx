@@ -14,6 +14,7 @@ import {
   FaBoxes,
   FaMoneyBillWave,
   FaReceipt,
+  FaUserClock,
   FaFileInvoiceDollar,
   FaUserFriends,
   FaCog,
@@ -175,6 +176,13 @@ export default function Sidebar({
       icon: <FaReceipt size={15} />,
       group: "main",
       requiredAnyPerms: PAGE_PERMS.expenses,
+    },
+    {
+      id: "attendance",
+      label: "Attendance",
+      icon: <FaUserClock size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.attendance,
     },
     {
       id: "invoices",

@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  addDays, addMonths, attendanceErrorText, daysText, expandCode, initials, minutesText, monthLabel, parseImport, pinOk, qrLink, registerStats, shiftMinutes, shiftText, staffProblems, timeOk, weekdayOf, weeklyOffText,
+} from "./attendanceText.ts";
+
+describe("minutes and days", () => {
+  it("writes minutes as hours", () => {
+    assert.equal(minutesText(485), "8h 05m");
+    assert.equal(minutesText(480), "8h");
+    assert.equal(minutesText(45), "45m");
+    assert.equal(minutesText(0), "0m");
+    assert.equal(minutesText(null), "0m");
+  });
+  it("writes half days", () => {
+    assert.equal(daysText(22), "22");
+    assert.equal(daysText(21.5), "21.5");
+  });
+});
+
+describe("dates", () => {
+  it("adds days across month and year ends", () => {
+    assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+    assert.equal(addDays("2027-03-01", -1), "2027-02-28");
+    assert.equal(addDays("2028-03-01", -1), "2028-02-29");
+  });
+  it("moves between months", () => {
+    assert.equal(addMonths("2026-12", 1), "2027-01");
+    assert.equal(addMonths("2027-01", -1), "2026-12");
+    assert.equal(monthLabel("2026-12"), "December 2026");
+  });
+  it("knows the weekday", () => {
+    assert.equal(weekdayOf("2026-12-25"), 5); // a Friday
+    assert.equal(weekdayOf("2026-12-27"), 0);
+  });
+  it("lists the week off", () => {
+    assert.equal(weeklyOffText([0]), "Sun");
+    assert.equal(weeklyOffText([6, 0, 0]), "Sun, Sat");
+    assert.equal(weeklyOffText([]), "No fixed day off");
+  });
+});
+
+describe("shifts", () => {
+  it("counts a day shift and a night shift", () => {
+    assert.equal(shiftMinutes("09:00", "18:00"), 540);
+    assert.equal(shiftMinutes("09:00", "18:00", 60), 480);
+    assert.equal(shiftMinutes("22:00", "06:00"), 480);
+    assert.equal(shiftMinutes("bad", "06:00"), 0);
+  });
+  it("says when a shift ends the next morning", () => {
+    assert.equal(shiftText("09:00", "18:00"), "09:00 to 18:00");
+    assert.equal(shiftText("22:00", "06:00"), "22:00 to 06:00 (next morning)");
+  });
+});
+
+describe("small checks", () => {
+  it("checks a PIN and a time", () => {
+    assert.ok(pinOk("4821") && pinOk("123456"));
+    assert.ok(!pinOk("123") && !pinOk("12a4") && !pinOk("1234567"));
+    assert.ok(timeOk("09:30") && timeOk("23:59"));
+    assert.ok(!timeOk("24:00") && !timeOk("9:30"));
+  });
+  it("expands a short code typed at the counter", () => {
+    assert.equal(expandCode("7"), "EMP-0007");
+    assert.equal(expandCode(" 0042 "), "EMP-0042");
+    assert.equal(expandCode("emp-0009"), "EMP-0009");
+    assert.equal(expandCode("COOK1"), "COOK1");
+    assert.equal(expandCode("12345"), "12345");
+  });
+  it("makes initials", () => {
+    assert.equal(initials("Asha Rawat"), "AR");
+    assert.equal(initials("Ravi"), "RA");
+    assert.equal(initials("  "), "?");
+    assert.equal(initials("Mohan Lal Verma"), "MV");
+  });
+  it("finds what is wrong with the staff form", () => {
+    const f = { name: "A", phone: "12", designation: "", department: "", joining_date: "2027-01-01", pin: "12", device_user_id: "", weekly_off: [0] };
+    const p = staffProblems(f, { today: "2026-12-25", creating: true });
+    assert.equal(p.length, 4);
+    assert.deepEqual(staffProblems({ ...f, name: "Asha", phone: "9876500001", joining_date: "2026-12-01", pin: "4821" }, { today: "2026-12-25", creating: true }), []);
+    assert.equal(staffProblems({ ...f, name: "Asha", phone: "", joining_date: "", pin: "1" }, { today: "2026-12-25", creating: false }).length, 0);
+  });
+});
+
+describe("import file", () => {
+  it("reads codes, machine numbers, two kinds of time and in/out", () => {
+    const r = parseImport("code,time,direction\nEMP-0007, 2026-12-25 09:02, in\n17;2026-12-25;9:30\n\"EMP-0008\",2026-12-25T18:00:00+05:30");
+    assert.deepEqual(r.problems, []);
+    assert.deepEqual(r.rows, [
+      { employee_code: "EMP-0007", at: "2026-12-25 09:02", direction: "in" },
+      { device_user_id: "17", at: "2026-12-25 09:30" },
+      { employee_code: "EMP-0008", at: "2026-12-25T18:00:00+05:30" },
+    ]);
+  });
+  it("tells which line is wrong", () => {
+    const r = parseImport("EMP-0007,2026-12-25 09:02\nEMP-0008,tomorrow");
+    assert.equal(r.rows.length, 1);
+    assert.equal(r.problems.length, 1);
+    assert.match(r.problems[0], /Line 2/);
+  });
+  it("accepts an empty file", () => {
+    assert.deepEqual(parseImport(""), { rows: [], problems: [] });
+  });
+});
+
+describe("error words", () => {
+  it("uses plain words and keeps the server's count of tries left", () => {
+    assert.match(attendanceErrorText("MONTH_LOCKED", ""), /locked/);
+    assert.equal(attendanceErrorText("CODE_OR_PIN_WRONG", "Wrong code or PIN. 3 tries left."), "Wrong code or PIN. 3 tries left.");
+    assert.match(attendanceErrorText("EMPLOYEE_HAS_HISTORY", "", { days: 3, punches: 1 }), /3 recorded days and 1 punch,/);
+    assert.equal(attendanceErrorText("NEW_CODE", "Server words"), "Server words");
+    assert.match(attendanceErrorText(undefined, ""), /Could not do that/);
+  });
+});
+
+describe("qr link and register totals", () => {
+  it("builds the link from the server's address, or from this site", () => {
+    assert.equal(qrLink("t.o.1.2.sig", "https://app.funova.in/a/", "http://x"), "https://app.funova.in/a/t.o.1.2.sig");
+    assert.equal(qrLink("tok", null, "https://console.funova.in"), "https://console.funova.in/a/tok");
+  });
+  it("adds up the register", () => {
+    const t = { present: 20, half_day: 1, absent: 2, unmarked_absent: 1, late_count: 3, overtime_minutes: 60, incomplete: 0 };
+    assert.deepEqual(registerStats([{ totals: t }, { totals: t }]), { present: 40, half_day: 2, absent: 4, unmarked: 2, late: 6, overtime: 120, incomplete: 0 });
+  });
+});

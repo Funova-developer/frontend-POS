@@ -1,0 +1,181 @@
+import { ApiError } from "../apiClient";
+import { CORE_API_BASE_URL, coreBlob, coreRequest } from "../coreApiClient";
+
+/**
+ * Attendance of the staff of one outlet: who came, who did not, and how the punches are taken.
+ * Times travel as ISO text; the outlet's own clock is used for "in" and "out" typed by a manager (HH:MM).
+ */
+
+export type DayStatus =
+  | "present" | "half_day" | "absent" | "incomplete" | "week_off" | "holiday" | "on_duty"
+  | "leave_paid" | "leave_sick" | "leave_casual" | "leave_unpaid";
+/** The statuses a manager may set by hand ("incomplete" only ever comes from the punches). */
+export type SettableStatus = Exclude<DayStatus, "incomplete">;
+export type DayState = "recorded" | "pending" | "not_in_yet" | "working" | "derived" | "upcoming" | "not_applicable";
+export type Direction = "in" | "out";
+export type Source = "manual" | "kiosk" | "qr" | "self" | "device" | "import";
+export type StaffStatus = "active" | "disabled" | "left";
+export type SelfieMode = "off" | "optional" | "required";
+
+export interface Settings {
+  outlet_id: string; allow_kiosk: boolean; allow_qr: boolean; allow_self: boolean; self_needs_qr: boolean; allow_device: boolean; selfie_mode: SelfieMode;
+  geo_required: boolean; geo_lat: number | null; geo_lng: number | null; geo_radius_m: number; qr_rotate_seconds: number; full_day_minutes: number; half_day_minutes: number;
+  overtime_after_minutes: number; overtime_on: boolean; grace_late_minutes: number; grace_early_minutes: number; double_punch_minutes: number; edit_window_days: number;
+  weekly_off: number[]; revision: number; updated_at: string | null; updated_by_name: string | null;
+}
+export type SettingsPatch = Partial<Omit<Settings, "outlet_id" | "revision" | "updated_at" | "updated_by_name">>;
+
+export interface Shift {
+  id: string; name: string; start_time: string; end_time: string; crosses_midnight: boolean; break_minutes: number; grace_late_minutes: number | null; grace_early_minutes: number | null;
+  full_day_minutes: number | null; half_day_minutes: number | null; overtime_after_minutes: number | null; is_active: boolean; staff_count: number;
+}
+export interface ShiftIn { name: string; start_time: string; end_time: string; break_minutes: number }
+export interface Holiday { id: string; holiday_date: string; name: string; scope: "outlet" | "business"; created_by_name: string | null }
+export interface Qr { token: string; url: string | null; rotates_every_seconds: number | null; enabled: boolean }
+export interface Device {
+  id: string; name: string; key_prefix: string; is_active: boolean; last_seen_at: string | null; clock_skew_seconds: number | null; revoked_at: string | null; created_at: string; created_by_name: string | null;
+}
+export interface DeviceCreated extends Device { key: string; note: string }
+
+export interface Staff {
+  id: string; code: string; name: string; phone: string | null; designation: string | null; department: string | null; outlet_id: string; joining_date: string; outlet_since: string;
+  leaving_date: string | null; status: StaffStatus; left_reason: string | null; weekly_off: number[]; shift_id: string | null; device_user_id: string | null; user_id: string | null;
+  has_pin: boolean; pin_locked_until: string | null; note: string | null; erased: boolean; created_at: string; created_by_name: string | null; shift_name: string | null;
+}
+export interface StaffHistoryRow { action: string; reason: string | null; changes: Record<string, unknown>; by_name: string | null; at: string | null }
+export interface StaffDetail extends Staff { can_delete: boolean; history: StaffHistoryRow[] }
+export interface StaffPage { data: Staff[]; meta: { page: number; limit: number; total: number; pages: number; counts: Record<string, number> } }
+export interface StaffIn {
+  name: string; phone?: string | null; designation?: string | null; department?: string | null; joining_date?: string; weekly_off?: number[]; shift_id?: string | null;
+  device_user_id?: string | null; user_id?: string | null; note?: string | null; pin?: string;
+}
+export type StaffPatch = Partial<Omit<StaffIn, "pin">> & { code?: string };
+
+export interface Punch {
+  id: string; employee_id: string | null; device_user_id: string | null; at: string; received_at: string; direction: Direction | null; source: Source; work_date: string | null; geo_ok: boolean | null;
+  has_selfie: boolean; note: string | null; created_by_name: string | null; ignored: boolean; ignored_reason: string | null; ignored_by_name: string | null;
+}
+export interface PunchRow extends Punch { employee_name: string | null; employee_code: string | null }
+export interface PunchPage { data: PunchRow[]; meta: { page: number; limit: number; total: number; pages: number } }
+export interface DayBrief { status: DayStatus; in_at: string | null; out_at: string | null; worked_minutes: number; late_minutes: number }
+export interface Recorded { punch: Punch; duplicate: boolean; direction: Direction; day_locked: boolean; day: DayBrief | null }
+export interface WhoPunched extends Recorded { employee: { id: string; code: string; name: string } }
+export interface RowResult { index: number; result: "accepted" | "duplicate" | "unmatched" | "rejected"; reason?: string; code?: string; punch_id?: string; employee_code?: string }
+export interface BatchResult { accepted: number; duplicate: number; unmatched: number; rejected: number; results: RowResult[] }
+
+export interface DayRow {
+  status: DayStatus; in_at: string | null; out_at: string | null; worked_minutes: number; late_minutes: number; early_out_minutes: number; overtime_minutes: number; flags: string[]; is_manual: boolean;
+  note: string | null; shift_id: string | null; punch_count: number; revision: number; updated_by_name: string | null; updated_at: string | null;
+}
+export interface DayHistoryRow { action: string; reason: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; by_name: string | null; at: string | null }
+export interface DayDetail {
+  employee: { id: string; code: string; name: string; status: string }; date: string; status: DayStatus | null; status_text: string | null; state: DayState; unmarked: boolean; holiday_name: string | null;
+  day: DayRow | null; punches: Punch[]; locked: boolean; can_edit: boolean; history: DayHistoryRow[];
+}
+export interface BoardPerson {
+  employee_id: string; code: string; name: string; designation: string | null; employee_status: string; shift_name: string | null; shift_time: string | null; status: DayStatus | null; status_text: string; state: DayState;
+  unmarked: boolean; in_at: string | null; out_at: string | null; worked_minutes: number; late_minutes: number; flags: string[]; is_manual: boolean; note: string | null; punch_count: number; inside_now: boolean;
+}
+export interface Board {
+  date: string; is_today: boolean; locked: boolean; can_edit: boolean; holiday_name: string | null; unmatched_punches: number;
+  counts: { total: number; present: number; half_day: number; absent: number; not_in_yet: number; week_off: number; on_leave: number; incomplete: number; late: number; inside_now: number };
+  people: BoardPerson[];
+}
+export interface BulkResult { done: number; skipped: number; failed: number; results: Array<{ employee_id: string; result: "done" | "skipped" | "failed"; reason?: string }> }
+export interface MarkIn { status: SettableStatus; in_time?: string; out_time?: string; note?: string; reason: string }
+
+export interface Totals {
+  present: number; half_day: number; absent: number; week_off: number; holiday: number; on_duty: number; leave_paid: number; leave_sick: number; leave_casual: number; leave_unpaid: number;
+  incomplete: number; unmarked_absent: number; late_count: number; late_minutes: number; overtime_minutes: number; worked_minutes: number; payable_days: number; days_counted: number;
+}
+export interface Cell { status: DayStatus | null; state: DayState; unmarked: boolean; flags: string[]; worked: number; in_at: string | null; out_at: string | null; manual: boolean }
+export interface PersonTotals {
+  employee_id: string; code: string; name: string; designation: string | null; employee_status: string; joining_date: string; leaving_date: string | null; at_this_outlet: boolean; totals: Totals;
+}
+export interface Register {
+  month: string; from: string; to: string; days: string[]; today: string; holidays: Array<{ date: string; name: string }>; people: Array<PersonTotals & { cells: Cell[] }>;
+  locked: boolean; locked_at: string | null; locked_by_name: string | null;
+}
+export interface Summary { from: string; to: string; people: PersonTotals[] }
+export interface Months {
+  locked: Array<{ month: string; locked_at: string | null; locked_by_name: string | null }>;
+  history: Array<{ month: string; action: "lock" | "reopen"; reason: string | null; by_name: string | null; at: string | null }>;
+}
+export interface Me {
+  linked: boolean; methods: { self: boolean; needs_qr: boolean; selfie: string; location_required: boolean };
+  employee: { id: string; code: string; name: string; status: string } | null;
+  today: { date: string; status: DayStatus | null; status_text: string; in_at: string | null; out_at: string | null; worked_minutes: number; late_minutes: number } | null;
+  punches: Punch[]; joined?: string;
+}
+export interface PublicInfo { outlet_name: string; enabled: boolean; selfie: SelfieMode; location_required: boolean }
+export interface ImportRow { employee_code?: string; device_user_id?: string; at: string; direction?: Direction }
+
+export const makeAttendanceApi = (outletId: string | null) => {
+  const o = { outletId };
+  return {
+    settings: () => coreRequest<Settings>("/attendance/settings", o),
+    saveSettings: (b: SettingsPatch) => coreRequest<Settings>("/attendance/settings", { ...o, method: "PUT", body: b }),
+    shifts: (all = false) => coreRequest<{ data: Shift[] }>("/attendance/shifts", { ...o, query: { all: all ? "true" : undefined } }).then((r) => r.data),
+    addShift: (b: ShiftIn) => coreRequest<Shift>("/attendance/shifts", { ...o, method: "POST", body: b }),
+    editShift: (id: string, b: Partial<ShiftIn> & { is_active?: boolean }) => coreRequest<Shift>(`/attendance/shifts/${id}`, { ...o, method: "PATCH", body: b }),
+    holidays: (year?: number) => coreRequest<{ data: Holiday[] }>("/attendance/holidays", { ...o, query: { year } }).then((r) => r.data),
+    addHoliday: (b: { holiday_date: string; name: string; scope: "outlet" | "business" }) => coreRequest<Holiday>("/attendance/holidays", { ...o, method: "POST", body: b }),
+    removeHoliday: (id: string) => coreRequest<{ removed: boolean }>(`/attendance/holidays/${id}`, { ...o, method: "DELETE" }),
+    qr: () => coreRequest<Qr>("/attendance/qr", o),
+    rotateQr: () => coreRequest<Qr>("/attendance/qr/rotate", { ...o, method: "POST", body: {} }),
+    devices: () => coreRequest<{ data: Device[] }>("/attendance/devices", o).then((r) => r.data),
+    addDevice: (name: string) => coreRequest<DeviceCreated>("/attendance/devices", { ...o, method: "POST", body: { name } }),
+    renameDevice: (id: string, name: string) => coreRequest<Device>(`/attendance/devices/${id}`, { ...o, method: "PATCH", body: { name } }),
+    revokeDevice: (id: string) => coreRequest<Device>(`/attendance/devices/${id}/revoke`, { ...o, method: "POST", body: {} }),
+
+    staff: (q: { status?: StaffStatus | "all"; q?: string; shift_id?: string; page?: number; limit?: number } = {}) => coreRequest<StaffPage>("/attendance/employees", { ...o, query: { limit: 100, ...q } }),
+    staffOne: (id: string) => coreRequest<StaffDetail>(`/attendance/employees/${id}`, o),
+    addStaff: (b: StaffIn) => coreRequest<StaffDetail>("/attendance/employees", { ...o, method: "POST", body: b }),
+    editStaff: (id: string, b: StaffPatch) => coreRequest<StaffDetail>(`/attendance/employees/${id}`, { ...o, method: "PATCH", body: b }),
+    setStatus: (id: string, b: { action: "disable" | "enable" | "leave" | "rejoin"; reason: string; date?: string }) => coreRequest<StaffDetail>(`/attendance/employees/${id}/status`, { ...o, method: "POST", body: b }),
+    transfer: (id: string, b: { to_outlet_id: string; reason: string; date?: string; shift_id?: string | null }) => coreRequest<StaffDetail>(`/attendance/employees/${id}/transfer`, { ...o, method: "POST", body: b }),
+    setPin: (id: string, pin: string) => coreRequest<{ done: boolean }>(`/attendance/employees/${id}/pin`, { ...o, method: "POST", body: { pin } }),
+    erase: (id: string, reason: string) => coreRequest<StaffDetail>(`/attendance/employees/${id}/erase`, { ...o, method: "POST", body: { reason } }),
+    removeStaff: (id: string, reason?: string) => coreRequest<{ deleted: boolean }>(`/attendance/employees/${id}`, { ...o, method: "DELETE", body: reason ? { reason } : undefined }),
+
+    punches: (q: { employee_id?: string; date?: string; unmatched?: boolean; page?: number; limit?: number } = {}) => coreRequest<PunchPage>("/attendance/punches", { ...o, query: { limit: 50, ...q, unmatched: q.unmatched ? "true" : undefined } }),
+    addPunch: (b: { employee_id: string; at: string; direction?: Direction; reason: string }) => coreRequest<Recorded>("/attendance/punches", { ...o, method: "POST", body: b }),
+    importPunches: (rows: ImportRow[]) => coreRequest<BatchResult>("/attendance/punches/import", { ...o, method: "POST", body: { rows } }),
+    ignorePunch: (id: string, reason: string) => coreRequest<Punch>(`/attendance/punches/${id}/ignore`, { ...o, method: "POST", body: { reason } }),
+    selfie: (id: string) => coreBlob(`/attendance/punches/${id}/selfie`, o),
+
+    board: (date?: string) => coreRequest<Board>("/attendance/board", { ...o, query: { date } }),
+    day: (employeeId: string, date: string) => coreRequest<DayDetail>(`/attendance/days/${employeeId}/${date}`, o),
+    mark: (employeeId: string, date: string, b: MarkIn) => coreRequest<DayDetail>(`/attendance/days/${employeeId}/${date}`, { ...o, method: "PUT", body: b }),
+    backToAuto: (employeeId: string, date: string, reason: string) => coreRequest<DayDetail>(`/attendance/days/${employeeId}/${date}/auto`, { ...o, method: "POST", body: { reason } }),
+    bulk: (b: { date: string; employee_ids: string[]; status: SettableStatus; note?: string; reason: string; skip_marked: boolean }) => coreRequest<BulkResult>("/attendance/days/bulk", { ...o, method: "POST", body: b }),
+    register: (month: string, status: "active" | "all" = "all") => coreRequest<Register>("/attendance/register", { ...o, query: { month, status } }),
+    summary: (from: string, to: string) => coreRequest<Summary>("/attendance/summary", { ...o, query: { from, to } }),
+    exportCsv: (month: string) => coreBlob("/attendance/export", { ...o, query: { month } }),
+    months: () => coreRequest<Months>("/attendance/months", o),
+    lockMonth: (month: string, reason?: string) => coreRequest<{ month: string; locked: boolean; unmarked_days_written: number }>(`/attendance/months/${month}/lock`, { ...o, method: "POST", body: reason ? { reason } : {} }),
+    reopenMonth: (month: string, reason: string) => coreRequest<{ month: string; locked: boolean }>(`/attendance/months/${month}/reopen`, { ...o, method: "POST", body: { reason } }),
+
+    kioskPunch: (b: { code: string; pin: string; direction?: Direction }) => coreRequest<WhoPunched>("/attendance/kiosk/punch", { ...o, method: "POST", body: b }),
+    me: () => coreRequest<Me>("/attendance/me", o),
+    myPunch: (b: { direction?: Direction; qr?: string; lat?: number; lng?: number; selfie?: string }) => coreRequest<Recorded>("/attendance/me/punch", { ...o, method: "POST", body: b }),
+  };
+};
+export type AttendanceApi = ReturnType<typeof makeAttendanceApi>;
+
+/** The page a staff member opens by scanning the outlet's QR code. It needs no sign-in, so it talks to the server on its own. */
+async function open<T>(path: string, body: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${CORE_API_BASE_URL}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    throw new ApiError("Cannot reach the server. Check the internet and try again.", 0, "NETWORK_ERROR");
+  }
+  const data = (await res.json().catch(() => null)) as (Record<string, unknown> & { error?: string; message?: string; code?: string }) | null;
+  if (!res.ok) throw new ApiError(data?.error || data?.message || `Request failed (${res.status})`, res.status, data?.code, data?.details ?? data);
+  return data as T;
+}
+export const publicAttendanceApi = {
+  info: (qr: string) => open<PublicInfo>("/attendance-public/info", { qr }),
+  punch: (b: { qr: string; code: string; pin: string; direction?: Direction; lat?: number; lng?: number; selfie?: string }) => open<WhoPunched>("/attendance-public/punch", b),
+};

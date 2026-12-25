@@ -59,6 +59,13 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: "expense.create", label: "Write down expenses", help: "Record what was spent, add the bill photo, and correct or cancel an expense of today. Every change is kept." },
       { key: "expense.category.manage", label: "Make expense categories", help: "Make and switch off categories. Someone with this at one outlet makes categories for that outlet only." },
       { key: "expense.past.edit", label: "Change an expense of an earlier day", help: "Owner only. The correction goes into today's cash book, and a reason is required." },
+      { key: "attendance.view", label: "See attendance", help: "Who came, who was late, the monthly register, punches and staff. Read only." },
+      { key: "attendance.mark", label: "Mark attendance", help: "Mark a day, add a missed punch or dismiss a wrong one, with a reason. A manager can go back only a few days; older days need the owner." },
+      { key: "attendance.manage", label: "Manage staff and how attendance is taken", help: "Add, switch off, move and mark staff as left; set shifts, holidays, the QR code, machines and the rules." },
+      { key: "attendance.kiosk", label: "Run the counter punch screen", help: "Let staff punch in and out with their code and PIN on the counter terminal." },
+      { key: "attendance.edit_past", label: "Change an old day of attendance", help: "Owner only. Days older than the manager's limit. A reason is required." },
+      { key: "attendance.month.lock", label: "Lock and open a month of attendance", help: "Owner only. A locked month cannot be changed, so salary stays fixed." },
+      { key: "attendance.employee.erase", label: "Erase the personal details of staff who left", help: "Owner only. The days and punches stay for the books." },
     ],
   },
   {
