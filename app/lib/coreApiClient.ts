@@ -173,3 +173,33 @@ export async function coreBlob(
   const match = (res.headers.get("content-disposition") || "").match(/filename="?([^"]+)"?/i);
   return { blob, filename: match?.[1] || "document" };
 }
+
+/**
+ * Sends one file (a bill photo or PDF) as the request body, the way the server expects it: the bytes themselves, not JSON.
+ * The file name travels in a header and is made safe first (letters, digits and . _ - only).
+ */
+export async function coreUpload<T>(
+  path: string,
+  file: Blob,
+  options: { name: string; outletId?: string | null }
+): Promise<T> {
+  const url = `${CORE_API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+  const outlet = options.outletId ?? outletStorage.getOutletId();
+  const safeName = options.name.replace(/[^A-Za-z0-9._-]+/g, "-").slice(-80) || "bill";
+  const exec = (token: string | null) => {
+    const headers: Record<string, string> = { "Content-Type": file.type, "X-File-Name": safeName };
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    if (outlet) headers["X-Outlet-Id"] = outlet;
+    return fetch(url, { method: "POST", headers, body: file });
+  };
+  let res: Response;
+  try { res = await exec(tokenStorage.getAccessToken()); }
+  catch { throw new ApiError("Cannot reach the server. Check the internet and try again.", 0, "NETWORK_ERROR"); }
+  if (res.status === 401) {
+    const fresh = await tryRefreshAccessToken();
+    if (fresh) res = await exec(fresh);
+  }
+  const data = (await res.json().catch(() => null)) as (Record<string, unknown> & { error?: string; message?: string; code?: string }) | null;
+  if (!res.ok) throw new ApiError(data?.error || data?.message || `Request failed (${res.status})`, res.status, data?.code, data?.details ?? data);
+  return data as T;
+}
