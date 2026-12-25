@@ -55,6 +55,10 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: "cash.settings", label: "Change the cash rules", help: "Opening cash, blind count, what happens on a difference and limits." },
       { key: "cash.adjust", label: "Correct the safe by hand", help: "Owner only. Used when the count and the book disagree. A reason is required." },
       { key: "cash.day.reopen", label: "Open a closed day again", help: "Owner only. A reason is required." },
+      { key: "expense.view", label: "See expenses", help: "What the outlet spent, with its bills and history. Read only." },
+      { key: "expense.create", label: "Write down expenses", help: "Record what was spent, add the bill photo, and correct or cancel an expense of today. Every change is kept." },
+      { key: "expense.category.manage", label: "Make expense categories", help: "Make and switch off categories. Someone with this at one outlet makes categories for that outlet only." },
+      { key: "expense.past.edit", label: "Change an expense of an earlier day", help: "Owner only. The correction goes into today's cash book, and a reason is required." },
     ],
   },
   {

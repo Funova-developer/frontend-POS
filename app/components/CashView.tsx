@@ -82,7 +82,7 @@ function Inner({ outletId }: { outletId: string }) {
         {visible.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={`pos-pill ${tab === t ? "active" : ""}`} onClick={() => go({ tab: t })}>{LABEL[t]}</button>)}
       </div>
       {tab === "overview" && <OverviewTab api={api} refreshKey={refresh} onChanged={changed} go={(t, id) => go({ tab: t, ...(id ? { shift: id } : {}) })} />}
-      {tab === "history" && <HistoryTab api={api} refreshKey={refresh} pettyOn={pettyOn} canMove={caps.move} onChanged={changed} />}
+      {tab === "history" && <HistoryTab api={api} refreshKey={refresh} pettyOn={pettyOn} canMove={caps.move} canSeeExpenses={can("expense.view", outletId)} onChanged={changed} />}
       {tab === "shifts" && <ShiftsTab api={api} refreshKey={refresh} openId={shiftId} onOpen={(id) => go({ shift: id })} canReopen={caps.reopenShift} onChanged={changed} tolerance={tolerance} />}
       {tab === "handovers" && <HandoversTab api={api} outletId={outletId} refreshKey={refresh} onChanged={changed} safePaise={safe} closed={closed} />}
       {tab === "day" && <DayTab api={api} refreshKey={refresh} onChanged={changed} canClose={caps.closeDay} canReopen={caps.reopenDay} pettyOn={pettyOn} businessDate={businessDate} />}

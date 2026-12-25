@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { FaShieldAlt } from "react-icons/fa";
 import type { CashApi, Entry, EntryKind, VerifyRow } from "../../lib/api/cashApi";
@@ -17,7 +18,7 @@ const REVERSIBLE: EntryKind[] = ["cash_in", "cash_out", "bank_deposit", "bank_wi
 const KINDS = [{ value: "", label: "Everything" }, ...(Object.keys(ENTRY_TEXT) as EntryKind[]).map((k) => ({ value: k, label: ENTRY_TEXT[k] }))];
 
 /** Every rupee that moved in the safe and the petty box, newest first, with the reason and where it came from. Nothing here can be edited or deleted. */
-export default function HistoryTab({ api, refreshKey, pettyOn, canMove, shiftFilter, onChanged }: { api: CashApi; refreshKey: number; pettyOn: boolean; canMove: boolean; shiftFilter?: string | null; onChanged: () => void }) {
+export default function HistoryTab({ api, refreshKey, pettyOn, canMove, canSeeExpenses = false, shiftFilter, onChanged }: { api: CashApi; refreshKey: number; pettyOn: boolean; canMove: boolean; canSeeExpenses?: boolean; shiftFilter?: string | null; onChanged: () => void }) {
   const { busy, run } = useAction();
   const [rows, setRows] = useState<Entry[] | null>(null);
   const [meta, setMeta] = useState({ pages: 1, total: 0, limit: 30 });
@@ -82,6 +83,7 @@ export default function HistoryTab({ api, refreshKey, pettyOn, canMove, shiftFil
                       {taken && <StatusChip tone="neutral">Taken back</StatusChip>}
                       <div className="text-secondary" style={{ fontSize: "0.8rem" }}>
                         {r.reason}{r.other_outlet_name ? ` · ${r.other_outlet_name}` : ""}{r.reference ? ` · Slip ${r.reference}` : ""}
+                        {r.source_type === "expense" && r.source_id && canSeeExpenses && <> · <Link href={`/expenses?open=${r.source_id}`}>Open the expense</Link></>}
                       </div>
                     </td>
                     <td className="text-end fw-semibold text-nowrap"><Money paise={Math.abs(r.amount_paise)} tone={r.amount_paise > 0 ? "good" : "bad"} /> <span className="text-secondary fw-normal">{r.amount_paise > 0 ? "in" : "out"}</span></td>

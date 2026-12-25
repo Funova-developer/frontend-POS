@@ -17,6 +17,7 @@ export type NavPageId =
   | "invoices"
   | "stock"
   | "cash"
+  | "expenses"
   | "outlet-settings"
   | "security"
   | "platform-users"
@@ -46,6 +47,7 @@ export const PAGE_PATH: Record<NavPageId, string> = {
   invoices: "/invoices",
   stock: "/stock",
   cash: "/cash",
+  expenses: "/expenses",
   "outlet-settings": "/outlet-settings",
   security: "/security",
   "platform-users": "/platform/team",
@@ -94,6 +96,7 @@ export const PAGE_PERMS: Partial<Record<NavPageId, string[]>> = {
   invoices: ["bill.view"],
   stock: ["inventory.view", "inventory.adjust", "inventory.manage", "inventory.purchase", "inventory.waste", "inventory.recipe"],
   cash: ["cash.view", "cash.move", "cash.handover", "cash.settings", "cash.approve"],
+  expenses: ["expense.view", "expense.create", "expense.category.manage"],
   "outlet-settings": ["outlet.settings.view", "outlet.settings.manage"],
   security: [
     "audit.view",

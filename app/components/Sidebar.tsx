@@ -13,6 +13,7 @@ import {
   FaSyncAlt,
   FaBoxes,
   FaMoneyBillWave,
+  FaReceipt,
   FaFileInvoiceDollar,
   FaUserFriends,
   FaCog,
@@ -167,6 +168,13 @@ export default function Sidebar({
       icon: <FaMoneyBillWave size={15} />,
       group: "main",
       requiredAnyPerms: PAGE_PERMS.cash,
+    },
+    {
+      id: "expenses",
+      label: "Expenses",
+      icon: <FaReceipt size={15} />,
+      group: "main",
+      requiredAnyPerms: PAGE_PERMS.expenses,
     },
     {
       id: "invoices",
