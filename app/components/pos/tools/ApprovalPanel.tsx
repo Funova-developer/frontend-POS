@@ -14,6 +14,8 @@ export interface ApprovalGate {
   reason: string;
   /** What the person wants to do, in words: "Refund Rs 200". */
   summary: string;
+  /** Facts the manager's yes must cover (for a discount: `{ percent }`). */
+  payload?: Record<string, unknown>;
 }
 
 const ACTION_WORDS: Record<string, string> = {
@@ -21,6 +23,8 @@ const ACTION_WORDS: Record<string, string> = {
   "bill.cancel": "cancelling the bill",
   "order.reopen": "re-opening the bill",
   "order.void": "cancelling items that the kitchen already has",
+  "order.discount.over_limit": "a bigger discount",
+  "bill.complimentary": "a free bill",
 };
 
 interface Props {
@@ -72,7 +76,7 @@ export default function ApprovalPanel({ gate, onApproved, onBack }: Props) {
     setPhase("sending");
     setMessage(null);
     try {
-      const a = await approvalsApi.ask({ action: gate.action, subject_id: gate.subjectId, reason: gate.reason });
+      const a = await approvalsApi.ask({ action: gate.action, subject_id: gate.subjectId, reason: gate.reason, ...(gate.payload ? { payload: gate.payload } : {}) });
       if (!alive.current) return;
       setApprovalId(a.id);
       setPhase("waiting");
