@@ -35,7 +35,7 @@ export function ShapeTiles({ value, seats, onChange }: { value: string; seats: n
     <div className="tb-shapes tb-tone-free" role="group" aria-label="Shape">
       {SHAPE_OPTIONS.map((o) => (
         <button type="button" key={o.value} className="tb-shape" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
-          <SeatDrawing shape={o.value} seats={n} scale={0.55} />{o.label}
+          <SeatDrawing shape={o.value} seats={n} scale={0.55} occupied />{o.label}
         </button>
       ))}
     </div>
@@ -49,7 +49,7 @@ export function LivePreview({ name, shape, seats }: { name: string; shape: strin
     <div className="tb-preview tb-tone-free">
       <div className="small text-secondary fw-bold align-self-start">What the captain sees</div>
       <div className="fw-bold align-self-start" style={{ fontSize: "1.1rem" }}>{name || "T?"}</div>
-      <SeatDrawing shape={shape} seats={n} />
+      <SeatDrawing shape={shape} seats={n} occupied />
       <div className="small text-secondary">{n} {n === 1 ? "seat" : "seats"}, {shape}</div>
     </div>
   );

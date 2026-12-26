@@ -124,3 +124,17 @@ export function updatedText(lastAt: number | null, now: number): string {
   const m = Math.round(s / 60);
   return `Updated ${m} ${m === 1 ? "minute" : "minutes"} ago`;
 }
+
+/** Guests sitting at a running table (the order's guest count), or null when nobody entered it. */
+export const groupTaken = (g: TableGroup): number | null => {
+  const c = g.status === "occupied" || g.status === "billed" ? g.tables[0]?.seating?.covers : null;
+  return typeof c === "number" && c > 0 ? c : null;
+};
+
+/** "5 of 6 seats taken, 42 min" for the card; says so when the guest count was never entered. */
+export function takenLine(g: TableGroup, openMin: number): string {
+  const n = groupTaken(g);
+  const lead = g.joined ? "Joined. " : "";
+  if (n === null) return `${lead}${openMin} min, guests not entered`;
+  return `${lead}${n} of ${g.seats} seats taken, ${openMin} min`;
+}

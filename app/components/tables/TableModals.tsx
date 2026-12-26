@@ -37,7 +37,7 @@ export function FloorModal({ outletId, floor, onClose, onSaved }: { outletId: st
   );
 }
 
-export function TableModal({ outletId, table, floors, floorId, onClose, onSaved }: { outletId: string; table: DiningTable | null; floors: Floor[]; floorId: string; onClose: () => void; onSaved: () => void | Promise<void> }) {
+export function TableModal({ outletId, table, floors, floorId, onClose, onSaved, onDelete }: { outletId: string; table: DiningTable | null; floors: Floor[]; floorId: string; onClose: () => void; onSaved: () => void | Promise<void>; onDelete?: (t: DiningTable) => void }) {
   const { run, busy } = useAction();
   const [name, setName] = useState(table?.name ?? "");
   const [seats, setSeats] = useState(String(table?.seats ?? 4));
@@ -60,7 +60,7 @@ export function TableModal({ outletId, table, floors, floorId, onClose, onSaved 
   return (
     <Modal open onClose={onClose} title={table ? `Edit ${table.name}` : "Add a table"} size="lg" dismissible={!busy} dirty={dirty}
       description={floors.find((f) => f.id === floor)?.name}
-      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void save()} loading={busy}>{table ? "Save table" : "Add table"}</Button></>}>
+      footer={<>{table && onDelete && table.status !== "occupied" && table.status !== "billed" && <Button variant="danger-soft" className="me-auto" onClick={() => onDelete(table)} disabled={busy}>Delete table</Button>}<Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void save()} loading={busy}>{table ? "Save table" : "Add table"}</Button></>}>
       <div className="tb-form2">
         <div className="d-flex flex-column gap-3">
           <div className="row g-3">
@@ -117,7 +117,7 @@ export function BulkModal({ outletId, floors, floorId, existing, onClose, onSave
           {clash && <div className="fv-notice fv-notice-warn" role="alert">{first} is already on this floor. Change “Start from” so the names are new.</div>}
           {total > 0 && <div className="small text-secondary">{countN} tables, {total} seats in all.</div>}
         </div>
-        <div className="tb-preview tb-tone-free"><div className="small text-secondary fw-bold align-self-start">One of them</div><SeatDrawing shape={shape} seats={Number.isInteger(seatsN) && seatsN > 0 ? seatsN : 4} /></div>
+        <div className="tb-preview tb-tone-free"><div className="small text-secondary fw-bold align-self-start">One of them</div><SeatDrawing shape={shape} seats={Number.isInteger(seatsN) && seatsN > 0 ? seatsN : 4} occupied /></div>
       </div>
     </Modal>
   );

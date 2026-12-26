@@ -3,7 +3,7 @@
 import { FaArrowsAltH, FaLayerGroup, FaMinusCircle, FaPlusCircle, FaQrcode } from "react-icons/fa";
 import { DiningTable } from "../../lib/api/diningApi";
 import { formatRupees } from "../../lib/money";
-import { TableGroup, groupAttention, groupGuests, groupItems, groupTotal, minutesSince, seatText } from "../../lib/tableText";
+import { TableGroup, groupAttention, groupItems, groupTaken, groupTotal, minutesSince, seatText } from "../../lib/tableText";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
 import SeatDrawing from "./SeatDrawing";
@@ -32,7 +32,7 @@ export default function TableDrawer({ group, now, canTransfer, canManage, canQr,
       <div className="tb-drawer">
         <div className="d-flex flex-column gap-2">
           <div className={`tb-drawer-pic tb-tone-${group.status}`}>
-            <SeatDrawing shape={first.shape} seats={group.seats} joined={group.joined} />
+            <SeatDrawing shape={first.shape} seats={group.seats} joined={group.joined} scale={1.15} occupied guests={groupTaken(group)} />
             <div className="fw-bold">{group.name}, {seatText(group.seats)}</div>
             <span className="tb-pill">{billed ? "Bill printed" : group.joined ? "Joined, one bill" : "In use"}</span>
           </div>
@@ -43,7 +43,7 @@ export default function TableDrawer({ group, now, canTransfer, canManage, canQr,
         </div>
         <div className="d-flex flex-column gap-3">
           <div className="tb-kpis">
-            <div className="tb-kpi"><span>Guests</span><b>{groupGuests(group) || "-"}</b></div>
+            <div className="tb-kpi"><span>Guests</span><b>{groupTaken(group) !== null ? `${groupTaken(group)} of ${group.seats}` : "Not entered"}</b></div>
             <div className="tb-kpi"><span>Items</span><b>{groupItems(group)}</b></div>
             <div className="tb-kpi"><span>Bill so far</span><b>{formatRupees(groupTotal(group))}</b></div>
             <div className="tb-kpi"><span>Open for</span><b>{open} min</b></div>

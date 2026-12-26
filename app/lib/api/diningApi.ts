@@ -46,6 +46,9 @@ export const diningApi = {
     coreRequest<DiningTable[]>("/dining/tables/bulk", { method: "POST", outletId, body }),
   updateTable: (outletId: string, id: string, body: { name?: string; seats?: number; shape?: TableShape; floor_id?: string; is_active?: boolean }) =>
     coreRequest<DiningTable>(`/dining/tables/${id}`, { method: "PATCH", outletId, body }),
+  /** Removes unused tables for good; a table with history is switched off instead. */
+  deleteTables: (outletId: string, ids: string[]) =>
+    coreRequest<{ deleted: { id: string; name: string }[]; switched_off: { id: string; name: string }[] }>("/dining/tables/delete", { method: "POST", outletId, body: { ids } }),
   blockTable: (outletId: string, id: string, reason: string) => coreRequest<DiningTable>(`/dining/tables/${id}/block`, { method: "POST", outletId, body: { reason } }),
   unblockTable: (outletId: string, id: string) => coreRequest<DiningTable>(`/dining/tables/${id}/unblock`, { method: "POST", outletId, body: {} }),
 

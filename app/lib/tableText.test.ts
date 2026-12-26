@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { DiningTable, TableSeating } from "./api/diningApi.ts";
-import { seatLayout } from "./tableLayout.ts";
-import { attentionText, drawnNote, floorFigures, planDrop, seatsProblem, seatText, tableGroups, updatedText } from "./tableText.ts";
+import { filledChairs, seatFillOrder, seatLayout } from "./tableLayout.ts";
+import { attentionText, drawnNote, floorFigures, planDrop, groupTaken, seatsProblem, seatText, takenLine, tableGroups, updatedText } from "./tableText.ts";
 
 const NOW = Date.parse("2026-12-26T12:00:00Z");
 const ago = (min: number) => new Date(NOW - min * 60000).toISOString();
@@ -85,3 +85,29 @@ describe("attention and small words", () => {
     assert.equal(updatedText(NOW - 8000, NOW), "Updated 8 seconds ago"); assert.equal(updatedText(NOW - 120000, NOW), "Updated 2 minutes ago");
   });
 });
+
+describe("seats taken", () => {
+  it("fills as many chairs as there are guests, and all when the count is unknown", () => {
+    assert.equal(filledChairs(6, 5, 6), 5);
+    assert.equal(filledChairs(6, 0, 6), 0);
+    assert.equal(filledChairs(6, 9, 6), 6);
+    assert.equal(filledChairs(6, null, 6), 6);
+    assert.equal(filledChairs(20, 10, 12), 6);
+    assert.equal(filledChairs(20, 1, 12), 1);
+  });
+  it("fills clockwise and every chair exactly once", () => {
+    for (const shape of ["rectangle", "square", "round"]) {
+      const order = seatFillOrder(seatLayout(shape, 6));
+      assert.deepEqual([...order].sort((a, b) => a - b), [0, 1, 2, 3, 4, 5]);
+    }
+  });
+  it("reads the guest count only from a running table", () => {
+    const mk = (status: string, covers: number): DiningTable => ({ id: "a", name: "T1", floor_id: "f", floor_name: "F", seats: 6, shape: "rectangle", sort_order: 1, is_active: true, is_blocked: false, blocked_reason: null, status, seating: { order_id: "o", order_no: "1", covers, total_paise: 0, item_count: 0, unsent_count: 0, minutes_open: 10, captain_name: null, opened_at: null, seated_at: null, last_activity_at: null, shared_with: [] } }) as unknown as DiningTable;
+    const [g] = tableGroups([mk("occupied", 5)]);
+    assert.equal(groupTaken(g), 5);
+    assert.match(takenLine(g, 42), /5 of 6 seats taken, 42 min/);
+    assert.equal(groupTaken(tableGroups([mk("occupied", 0)])[0]), null);
+    assert.equal(groupTaken(tableGroups([mk("free", 5)])[0]), null);
+  });
+});
+
