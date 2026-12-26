@@ -52,33 +52,43 @@ export default function GroupModal({ group, outletId, onClose, onSaved }: { grou
     if (ok) { await onSaved(); onClose(); }
   };
 
+  const rule = !limitErr ? (minN > 0 ? (maxN === minN ? `Guest must pick ${minN}` : `Guest must pick at least ${minN}${maxN ? `, up to ${maxN}` : ""}`) : maxN ? `Optional, up to ${maxN}` : "Optional, any number") : null;
+
   return (
     <Modal open onClose={onClose} title={group ? "Edit add-on group" : "Add an add-on group"} size="lg" dismissible={!busy} dirty
       description="A set of choices that items can offer, such as spice level or extra toppings. Attach the group to items from the item's page."
-      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void save()} loading={busy}>{group ? "Save" : "Add group"}</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void save()} loading={busy}>{group ? "Save group" : "Add group"}</Button></>}>
       <div className="d-flex flex-column gap-3">
-        <div className="row g-3">
-          <div className="col-12 col-md-6"><FormField label="Group name" required error={touched ? nameErr : null}>{(p) => <input className="fv-input" {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />}</FormField></div>
-          <div className="col-12 col-md-6"><FormField label="Name in Hindi" optional>{(p) => <input className="fv-input" {...p} value={local} onChange={(e) => setLocal(e.target.value)} maxLength={100} />}</FormField></div>
-          <div className="col-6"><FormField label="Guest must choose at least" error={touched ? limitErr : null} hint="0 means the choice is optional.">{(p) => <input className="fv-input" {...p} inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value)} />}</FormField></div>
-          <div className="col-6"><FormField label="At most" optional hint="Empty means no limit.">{(p) => <input className="fv-input" {...p} inputMode="numeric" value={max} onChange={(e) => setMax(e.target.value)} />}</FormField></div>
+        <div className="mx-g2">
+          <FormField label="Group name" required error={touched ? nameErr : null}>{(p) => <input className="fv-input" {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="Spice level" />}</FormField>
+          <FormField label="Name in Hindi" optional>{(p) => <input className="fv-input" {...p} value={local} onChange={(e) => setLocal(e.target.value)} maxLength={100} />}</FormField>
         </div>
-        <div>
-          <div className="fv-label mb-2">Choices{touched && rowsErr && <span className="fv-error d-block">{rowsErr}</span>}</div>
-          <div className="d-flex flex-column gap-2">
+        <section className="mx-sec">
+          <h3>How many can a guest pick?</h3>
+          <div className="mx-g2">
+            <FormField label="At least" error={touched ? limitErr : null} hint="0 means the choice is optional.">{(p) => <input className="fv-input" {...p} inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value)} />}</FormField>
+            <FormField label="At most" optional hint="Empty means no limit.">{(p) => <input className="fv-input" {...p} inputMode="numeric" value={max} onChange={(e) => setMax(e.target.value)} />}</FormField>
+          </div>
+          {rule && <div className="mx-rule" aria-live="polite">The guest will see: {rule}</div>}
+        </section>
+        <section className="mx-sec">
+          <div className="mx-row"><h3>Choices</h3><span className="fv-hint">Extra price is added to the item price</span></div>
+          {touched && rowsErr && <div className="fv-error">{rowsErr}</div>}
+          <div className="mx-table">
+            <div className="mx-tr head mx-choices"><span>Name</span><span>Extra price</span><span>Veg mark</span><span>Chosen already</span><span /></div>
             {rows.map((r) => (
-              <div key={r.key} className="d-flex flex-wrap align-items-center gap-2">
-                <input className="fv-input" style={{ flex: "2 1 160px" }} aria-label="Choice name" placeholder="Choice, e.g. Extra cheese" value={r.name} onChange={(e) => setRow(r.key, { name: e.target.value })} maxLength={100} />
-                <input className="fv-input" style={{ flex: "1 1 90px", maxWidth: 120 }} aria-label="Extra price in rupees" placeholder="Extra ₹" inputMode="decimal" value={r.price} onChange={(e) => setRow(r.key, { price: e.target.value })} />
-                <div style={{ flex: "1 1 110px", maxWidth: 140 }}><Select size="sm" aria-label="Veg mark" value={r.diet} onValueChange={(v) => setRow(r.key, { diet: v })} options={DIETS} /></div>
-                <label className="d-flex align-items-center gap-1 small"><input type="checkbox" checked={r.is_default} onChange={(e) => setRow(r.key, { is_default: e.target.checked })} /> Chosen already</label>
+              <div key={r.key} className="mx-tr mx-choices">
+                <input className="fv-input" aria-label="Choice name" placeholder="Choice, e.g. Extra cheese" value={r.name} onChange={(e) => setRow(r.key, { name: e.target.value })} maxLength={100} />
+                <input className="fv-input" aria-label="Extra price in rupees" placeholder="Free" inputMode="decimal" value={r.price} onChange={(e) => setRow(r.key, { price: e.target.value })} />
+                <div className="mx-grow"><Select aria-label="Veg mark" value={r.diet} onValueChange={(v) => setRow(r.key, { diet: v })} options={DIETS} /></div>
+                <label className="mx-grow d-flex align-items-center gap-2 small"><input type="checkbox" checked={r.is_default} onChange={(e) => setRow(r.key, { is_default: e.target.checked })} /> Chosen already</label>
                 <Button size="sm" variant="ghost" iconOnly aria-label="Remove this choice" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} disabled={rows.length <= 1}><FaTrash size={11} /></Button>
               </div>
             ))}
           </div>
-          <Button size="sm" variant="soft" className="mt-2" leftIcon={<FaPlus size={10} />} onClick={() => { setCounter((c) => c + 1); setRows((rs) => [...rs, { key: counter, name: "", price: "", diet: "", is_default: false }]); }}>Add a choice</Button>
-        </div>
-        <Switch checked={active} onChange={setActive} label="Offer this group" hint="Off hides the whole group from sales screens." />
+          <div><Button size="sm" variant="soft" leftIcon={<FaPlus size={10} />} onClick={() => { setCounter((c) => c + 1); setRows((rs) => [...rs, { key: counter, name: "", price: "", diet: "", is_default: false }]); }}>Add a choice</Button></div>
+        </section>
+        <div className="mx-toggle"><Switch checked={active} onChange={setActive} label="Offer this group" hint="Off hides the whole group from sales screens." /></div>
       </div>
     </Modal>
   );

@@ -4,19 +4,22 @@ import { useEffect, useMemo, useState } from "react";
 import { FaPlus, FaTrash } from "react-icons/fa";
 import { Category, Diet, ItemDetail, ItemType, MenuProduct, ModifierGroup, TaxRate, VariantInput, menuApi } from "../../lib/api/menuApi";
 import { ApiError } from "../../lib/apiClient";
-import { paiseToInput, rupeesToPaise } from "../../lib/money";
+import { formatBp, formatRupees, paiseToInput, rupeesToPaise } from "../../lib/money";
 import { suggestSku } from "../../lib/setupHelpers";
 import { useAction } from "../../lib/useAction";
 import Button from "../ui/Button";
+import { DietMark } from "./MenuBits";
 import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
 import Select from "../ui/Select";
 import { LoadingState } from "../ui/StateBoxes";
 import Switch from "../setup/Switch";
+import PhotoField from "./PhotoField";
 
 interface SizeRow { key: number; id?: string; name: string; price: string; is_default: boolean }
 
 const DIETS = [{ value: "", label: "No mark" }, { value: "veg", label: "Veg (green)" }, { value: "non_veg", label: "Non-veg (red)" }, { value: "egg", label: "Egg" }, { value: "vegan", label: "Vegan" }];
+const DIET_COLOR: Record<string, string> = { veg: "#2e9d57", non_veg: "#c0392b", egg: "#d4a017", vegan: "#1f8a70" };
 const TYPES = [{ value: "food", label: "Food" }, { value: "beverage", label: "Drink" }, { value: "retail", label: "Packed item (retail)" }];
 
 /**
@@ -26,9 +29,9 @@ const TYPES = [{ value: "food", label: "Food" }, { value: "beverage", label: "Dr
  * `outletId` is the outlet chosen on the page: it decides the price shown and what "this outlet" below means.
  */
 export default function ItemModal({
-  product, categories, taxRates, groups, outletId, canEdit, canEditHere, onClose, onSaved,
+  product, imageRev = null, categories, taxRates, groups, outletId, canEdit, canEditHere, onClose, onSaved,
 }: {
-  product: MenuProduct | null; categories: Category[]; taxRates: TaxRate[]; groups: ModifierGroup[]; outletId?: string;
+  product: MenuProduct | null; imageRev?: string | null; categories: Category[]; taxRates: TaxRate[]; groups: ModifierGroup[]; outletId?: string;
   canEdit: boolean; canEditHere: boolean; onClose: () => void; onSaved: () => void | Promise<void>;
 }) {
   const { busy, run } = useAction();
@@ -60,6 +63,8 @@ export default function ItemModal({
   const [outletPrice, setOutletPrice] = useState("");
   const [listedHere, setListedHere] = useState(true);
   const [touched, setTouched] = useState(false);
+  const [rev, setRev] = useState<string | null>(imageRev);
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
   const [keyCounter, setKeyCounter] = useState(1);
 
   // Sizes, add-on groups and the outlet's own settings come with the single-item call.
@@ -140,6 +145,9 @@ export default function ItemModal({
         try { await menuApi.setOutletItem(outletId, id, { price_paise: outletPrice.trim() ? rupeesToPaise(outletPrice) : null, is_listed: listedHere }); } catch (e) { failures.push(`This outlet: ${e instanceof ApiError ? e.message : "could not be saved."}`); }
       }
     }
+    if (!product && pendingPhoto) {
+      try { await menuApi.setImage(id, pendingPhoto, outletId); } catch (e) { failures.push(`Photo: ${e instanceof ApiError ? e.message : "could not be saved."}`); }
+    }
     await onSaved();
     if (failures.length) { setStep(`The item was saved, but a part did not save. ${failures.join(" ")}`); return; }
     onClose();
@@ -148,94 +156,147 @@ export default function ItemModal({
   const togglePick = (gid: string) => setPicked((p) => (p.includes(gid) ? p.filter((x) => x !== gid) : [...p, gid]));
   const setSize = (key: number, patch: Partial<SizeRow>) => setSizes((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const view = !canEdit;
+  const tax = taxRates.find((t) => t.id === taxId) ?? null;
+  const shownGroups = groups.filter((g) => g.is_active || picked.includes(g.id));
+  const errCount = Object.keys(errs).length;
+  const catLabel = categories.find((c) => c.id === categoryId)?.name ?? "No category";
+  const taxHint = !tax ? "No GST is charged on this item." : pricePaise === null ? "Type a price to see the bill." : tax.is_inclusive
+    ? `A ${formatRupees(pricePaise)} item stays ${formatRupees(pricePaise)} on the bill, ${tax.name} is part of it.`
+    : `A ${formatRupees(pricePaise)} item shows ${formatRupees(Math.round(pricePaise * (1 + tax.rate_bp / 10000)))} on the bill, ${tax.name} added on top.`;
+  const stationChips = ["kitchen", "tandoor", "bar"];
 
   return (
     <Modal open onClose={onClose} title={product ? (view ? product.name : "Edit item") : "Add a menu item"} size="xl" dismissible={!busy} dirty={!view}
-      description={view ? "You can look at this item but not change it." : "The main price below is the business price. An outlet can set its own price further down."}
-      footer={view ? <Button variant="secondary" onClick={onClose}>Close</Button> : <><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void save()} loading={busy}>{product ? "Save item" : "Add item"}</Button></>}>
+      description={view ? "You can look at this item but not change it." : "The main price is the business price. An outlet can set its own price at the bottom."}
+      footer={view ? <Button variant="secondary" onClick={onClose}>Close</Button> : <>
+        {touched && errCount > 0 && <span className="mx-errbox me-auto" role="alert">{errCount === 1 ? "1 thing needs fixing" : `${errCount} things need fixing`} before you can save.</span>}
+        <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void save()} loading={busy}>{product ? "Save changes" : "Add item"}</Button></>}>
       {product && !detail && !loadError ? <LoadingState label="Loading the item..." /> : (
-        <fieldset disabled={view} className="border-0 p-0 m-0 d-flex flex-column gap-4">
+        <fieldset disabled={view} className="border-0 p-0 m-0 d-flex flex-column gap-3">
           {step && <div className="fv-notice fv-notice-warn" role="alert">{step}</div>}
           {loadError && <div className="fv-notice fv-notice-warn" role="alert">{loadError} The main details can still be changed.</div>}
 
-          <section className="d-flex flex-column gap-3">
-            <div className="fv-section-title">The item</div>
-            <div className="row g-3">
-              <div className="col-12 col-md-6"><FormField label="Name" required error={touched ? errs.name : null}>{(p) => <input className="fv-input" {...p} value={name} maxLength={200} onChange={(e) => { setName(e.target.value); if (!skuEdited) setSku(suggestSku(e.target.value)); }} />}</FormField></div>
-              <div className="col-12 col-md-6"><FormField label="Name in Hindi" optional>{(p) => <input className="fv-input" {...p} value={local} maxLength={200} onChange={(e) => setLocal(e.target.value)} />}</FormField></div>
-              <div className="col-6 col-md-3"><FormField label="Price (₹)" required error={touched ? errs.price : null}>{(p) => <input className="fv-input" {...p} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="280" />}</FormField></div>
-              <div className="col-6 col-md-3"><FormField label="Item code" required error={touched ? errs.sku : null} hint="Your own code. Must be different for every item.">{(p) => <input className="fv-input" {...p} value={sku} maxLength={64} onChange={(e) => { setSku(e.target.value.toUpperCase()); setSkuEdited(true); }} />}</FormField></div>
-              <div className="col-12 col-md-3"><FormField label="Category" optional>{(p) => <Select id={p.id} value={categoryId} onValueChange={setCategoryId} options={[{ value: "", label: "No category" }, ...categories.filter((c) => c.is_active).map((c) => ({ value: c.id, label: c.name }))]} />}</FormField></div>
-              <div className="col-12 col-md-3"><FormField label="Tax" optional>{(p) => <Select id={p.id} value={taxId} onValueChange={setTaxId} options={[{ value: "", label: "No tax" }, ...taxRates.filter((t) => t.is_active).map((t) => ({ value: t.id, label: t.name }))]} />}</FormField></div>
-              <div className="col-6 col-md-3"><FormField label="Veg mark" optional>{(p) => <Select id={p.id} value={diet} onValueChange={setDiet} options={DIETS} />}</FormField></div>
-              <div className="col-6 col-md-3"><FormField label="Kind">{(p) => comboNote ? <input className="fv-input" {...p} value="Combo" disabled /> : <Select id={p.id} value={itemType} onValueChange={setItemType} options={TYPES} />}</FormField></div>
-              <div className="col-6 col-md-3"><FormField label="Kitchen station" optional error={touched ? errs.station : null} hint="Where it is made.">{(p) => <input className="fv-input" {...p} value={station} onChange={(e) => setStation(e.target.value)} placeholder="kitchen" />}</FormField></div>
-              <div className="col-6 col-md-3"><FormField label="Time to make (min)" optional error={touched ? errs.prep : null}>{(p) => <input className="fv-input" {...p} inputMode="numeric" value={prep} onChange={(e) => setPrep(e.target.value)} />}</FormField></div>
-              <div className="col-6 col-md-3"><FormField label="Quick code" optional error={touched ? errs.shortCode : null} hint="Typed fast at the counter.">{(p) => <input className="fv-input" {...p} value={shortCode} onChange={(e) => setShortCode(e.target.value.toUpperCase())} />}</FormField></div>
-              <div className="col-6 col-md-3"><FormField label="HSN / SAC" optional error={touched ? errs.hsn : null} hint="Printed on GST invoices.">{(p) => <input className="fv-input" {...p} inputMode="numeric" value={hsn} onChange={(e) => setHsn(e.target.value)} />}</FormField></div>
-              <div className="col-6 col-md-3"><FormField label="Sold in" optional>{(p) => <input className="fv-input" {...p} value={unit} maxLength={20} onChange={(e) => setUnit(e.target.value)} placeholder="plate" />}</FormField></div>
-              <div className="col-12"><FormField label="Description" optional>{(p) => <textarea className="fv-input" {...p} rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />}</FormField></div>
-            </div>
-            <div className="d-flex flex-wrap gap-4">
-              <Switch checked={active} onChange={setActive} label="Show on sales screens" hint="Off hides it at every counter but keeps it here." />
-              <Switch checked={track} onChange={setTrack} label="Count stock for this item" hint="Stock goes down with every sale." />
-              {track && <div style={{ width: 160 }}><FormField label="Low stock at" error={touched ? errs.reorder : null}>{(p) => <input className="fv-input" {...p} inputMode="numeric" value={reorder} onChange={(e) => setReorder(e.target.value)} />}</FormField></div>}
-            </div>
-          </section>
-
-          {!comboNote ? (
-            <section className="d-flex flex-column gap-2">
-              <div className="fv-section-title">Sizes</div>
-              {!sizesOpen ? (
-                <div><Button size="sm" variant="soft" leftIcon={<FaPlus size={10} />} onClick={() => { setSizesOpen(true); setSizes([{ key: 0, name: "Half", price: "", is_default: false }, { key: 1, name: "Full", price: price, is_default: true }]); }}>This item has sizes (Half / Full)</Button></div>
-              ) : (
-                <>
-                  <div className="fv-hint">Each size has its own price. The guest picks one when ordering.{touched && errs.sizes && <span className="fv-error d-block">{errs.sizes}</span>}</div>
-                  {sizes.map((s) => (
-                    <div key={s.key} className="d-flex flex-wrap align-items-center gap-2">
-                      <input className="fv-input" style={{ flex: "2 1 150px" }} aria-label="Size name" placeholder="Size, e.g. Half" value={s.name} maxLength={60} onChange={(e) => setSize(s.key, { name: e.target.value })} />
-                      <input className="fv-input" style={{ flex: "1 1 100px", maxWidth: 140 }} aria-label="Size price in rupees" placeholder="Price ₹" inputMode="decimal" value={s.price} onChange={(e) => setSize(s.key, { price: e.target.value })} />
-                      <label className="d-flex align-items-center gap-1 small"><input type="radio" name="default-size" checked={s.is_default} onChange={() => setSizes((rs) => rs.map((r) => ({ ...r, is_default: r.key === s.key })))} /> Shown first</label>
-                      <Button size="sm" variant="ghost" iconOnly aria-label="Remove this size" onClick={() => setSizes((rs) => rs.filter((r) => r.key !== s.key))}><FaTrash size={11} /></Button>
-                    </div>
-                  ))}
-                  <div className="d-flex gap-2">
-                    <Button size="sm" variant="soft" leftIcon={<FaPlus size={10} />} onClick={() => { setKeyCounter((k) => k + 1); setSizes((rs) => [...rs, { key: 1000 + keyCounter, name: "", price: "", is_default: rs.length === 0 }]); }}>Add a size</Button>
-                    {sizes.length === 0 && <Button size="sm" variant="ghost" onClick={() => setSizesOpen(false)}>No sizes</Button>}
-                  </div>
-                </>
-              )}
-            </section>
-          ) : <div className="fv-notice">This is a combo. Its choices are not set up on this page yet.</div>}
-
-          {!comboNote && (
-            <section className="d-flex flex-column gap-2">
-              <div className="fv-section-title">Add-ons this item offers</div>
-              {groups.filter((g) => g.is_active || picked.includes(g.id)).length === 0 ? (
-                <div className="fv-hint">No add-on group yet. Make one in the Add-ons tab, then come back and tick it here.</div>
-              ) : (
-                <div className="d-flex flex-column gap-1">
-                  {groups.filter((g) => g.is_active || picked.includes(g.id)).map((g) => (
-                    <label key={g.id} className="d-flex align-items-center gap-2" style={{ fontSize: "0.88rem" }}>
-                      <input type="checkbox" checked={picked.includes(g.id)} onChange={() => togglePick(g.id)} />
-                      <span className="fw-semibold">{g.name}</span>
-                      <span className="text-secondary small">{g.modifiers.map((m) => m.name).slice(0, 5).join(", ")}{g.modifiers.length > 5 ? "…" : ""}</span>
-                    </label>
-                  ))}
+          <div className="mx-split">
+            <aside className="mx-side">
+              <div className="mx-prev">
+                <div className="mx-prev-pic">
+                  <PhotoField itemId={product?.id ?? null} name={name} rev={rev} outletId={outletId} canEdit={canEdit} pending={pendingPhoto} onPending={setPendingPhoto} onChanged={(r) => { setRev(r); void onSaved(); }} />
                 </div>
-              )}
-            </section>
-          )}
-
-          {product && outletId && canEditHere && (
-            <section className="d-flex flex-column gap-2">
-              <div className="fv-section-title">Only for the outlet chosen on the page</div>
-              <div className="row g-3 align-items-end">
-                <div className="col-12 col-md-4"><FormField label="Price at this outlet (₹)" optional error={touched ? errs.outletPrice : null} hint="Empty means the main price.">{(p) => <input className="fv-input" {...p} inputMode="decimal" value={outletPrice} onChange={(e) => setOutletPrice(e.target.value)} />}</FormField></div>
-                <div className="col-12 col-md-8"><Switch checked={listedHere} onChange={setListedHere} label="Sold at this outlet" hint="Off removes it from this outlet's menu only." /></div>
+                <div className="mx-prev-body">
+                  <div className="mx-prev-cap">How it looks at the counter</div>
+                  <div className="mx-prev-name"><DietMark diet={diet || null} /><span>{name.trim() || "Item name"}</span></div>
+                  <div className="mx-prev-sub">{catLabel}{shortCode.trim() ? ` · ${shortCode.trim()}` : ""}</div>
+                  <div className="mx-prev-price"><span>{pricePaise === null ? formatRupees(0) : formatRupees(pricePaise)}</span><span className={`mt-taxchip ${tax ? "" : "warn"}`}>{tax ? `GST ${formatBp(tax.rate_bp)}${tax.is_inclusive ? " incl." : ""}` : "No tax set"}</span></div>
+                </div>
               </div>
-            </section>
-          )}
+              <div className="mx-sec">
+                <Switch checked={active} onChange={setActive} label="Show on sales screens" hint="Off hides it at every counter but keeps it here." />
+                {product && outletId && canEditHere && <Switch checked={listedHere} onChange={setListedHere} label="Sold at this outlet" hint="Off removes it from this outlet's menu only." />}
+              </div>
+            </aside>
+
+            <div className="mx-main">
+              <section className="mx-sec">
+                <h3>Basics</h3>
+                <div className="mx-g2">
+                  <FormField label="Name" required error={touched ? errs.name : null}>{(p) => <input className="fv-input" {...p} value={name} maxLength={200} placeholder="Paneer Tikka" onChange={(e) => { setName(e.target.value); if (!skuEdited) setSku(suggestSku(e.target.value)); }} />}</FormField>
+                  <FormField label="Name in Hindi" optional>{(p) => <input className="fv-input" {...p} value={local} maxLength={200} onChange={(e) => setLocal(e.target.value)} />}</FormField>
+                  <FormField label="Category" optional>{(p) => <Select id={p.id} value={categoryId} onValueChange={setCategoryId} options={[{ value: "", label: "No category" }, ...categories.filter((c) => c.is_active).map((c) => ({ value: c.id, label: c.name }))]} />}</FormField>
+                  <FormField label="Kind">{(p) => comboNote ? <input className="fv-input" {...p} value="Combo" disabled /> : <Select id={p.id} value={itemType} onValueChange={setItemType} options={TYPES} />}</FormField>
+                </div>
+                <div>
+                  <div className="fv-label mb-1">Veg mark</div>
+                  <div className="mx-chips" role="group" aria-label="Veg mark">
+                    {DIETS.map((d) => <button key={d.value} type="button" className={`mx-chip ${diet === d.value ? "on" : ""}`} aria-pressed={diet === d.value} onClick={() => setDiet(d.value)}>{d.value && <i className="dot" style={{ background: DIET_COLOR[d.value] }} />}{d.label.replace(/ \(.*\)/, "")}</button>)}
+                  </div>
+                </div>
+                <FormField label="Description" optional>{(p) => <textarea className="fv-input" {...p} rows={2} value={description} placeholder="Shown on the guest menu" onChange={(e) => setDescription(e.target.value)} />}</FormField>
+              </section>
+
+              <section className="mx-sec">
+                <h3>Price and tax</h3>
+                <div className="mx-g2">
+                  <FormField label="Price" required error={touched ? errs.price : null}>{(p) => <div className="mx-money"><span>₹</span><input className="fv-input" {...p} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="280" /></div>}</FormField>
+                  <FormField label="HSN / SAC" optional error={touched ? errs.hsn : null} hint="Printed on GST invoices.">{(p) => <input className="fv-input" {...p} inputMode="numeric" value={hsn} onChange={(e) => setHsn(e.target.value)} />}</FormField>
+                </div>
+                <div>
+                  <div className="fv-label mb-1">Tax</div>
+                  <div className="mx-chips" role="group" aria-label="Tax">
+                    {taxRates.filter((t) => t.is_active || t.id === taxId).map((t) => <button key={t.id} type="button" className={`mx-chip rate ${taxId === t.id ? "on" : ""}`} aria-pressed={taxId === t.id} onClick={() => setTaxId(t.id)}><b>{formatBp(t.rate_bp)}</b><span>{t.name}{t.is_inclusive ? " (incl.)" : ""}</span></button>)}
+                    <button type="button" className={`mx-chip rate ${taxId === "" ? "on" : ""}`} aria-pressed={taxId === ""} onClick={() => setTaxId("")}><b>No tax</b><span>Not taxed</span></button>
+                  </div>
+                  <div className="fv-hint mt-2">{taxHint}</div>
+                </div>
+              </section>
+
+              {!comboNote ? (
+                <section className="mx-sec">
+                  <div className="mx-row"><h3>Sizes <small>Half / Full, Small / Large</small></h3>
+                    <Switch checked={sizesOpen} onChange={(v) => { setSizesOpen(v); if (v && sizes.length === 0) setSizes([{ key: 0, name: "Half", price: "", is_default: false }, { key: 1, name: "Full", price, is_default: true }]); }} label={<span className="visually-hidden">This item has sizes</span>} />
+                  </div>
+                  {sizesOpen && <>
+                    {touched && errs.sizes && <div className="fv-error">{errs.sizes}</div>}
+                    <div className="mx-table">
+                      <div className="mx-tr head mx-sizes"><span>Size name</span><span>Price</span><span>Shown first</span><span /></div>
+                      {sizes.map((s) => (
+                        <div key={s.key} className="mx-tr mx-sizes">
+                          <input className="fv-input" aria-label="Size name" placeholder="Half" value={s.name} maxLength={60} onChange={(e) => setSize(s.key, { name: e.target.value })} />
+                          <input className="fv-input" aria-label="Size price in rupees" placeholder="Price ₹" inputMode="decimal" value={s.price} onChange={(e) => setSize(s.key, { price: e.target.value })} />
+                          <label className="mx-grow d-flex align-items-center gap-2 small"><input type="radio" name="default-size" checked={s.is_default} onChange={() => setSizes((rs) => rs.map((r) => ({ ...r, is_default: r.key === s.key })))} /> Shown first</label>
+                          <Button size="sm" variant="ghost" iconOnly aria-label="Remove this size" onClick={() => setSizes((rs) => rs.filter((r) => r.key !== s.key))}><FaTrash size={11} /></Button>
+                        </div>
+                      ))}
+                    </div>
+                    <div><Button size="sm" variant="soft" leftIcon={<FaPlus size={10} />} onClick={() => { setKeyCounter((k) => k + 1); setSizes((rs) => [...rs, { key: 1000 + keyCounter, name: "", price: "", is_default: rs.length === 0 }]); }}>Add a size</Button></div>
+                  </>}
+                </section>
+              ) : <div className="fv-notice">This is a combo. Its choices are not set up on this page yet.</div>}
+
+              {!comboNote && (
+                <section className="mx-sec">
+                  <h3>Add-ons this item offers <small>Tick the groups a guest can choose from</small></h3>
+                  {shownGroups.length === 0 ? (
+                    <div className="fv-hint">No add-on group yet. Make one in the Add-ons tab, then come back and tick it here.</div>
+                  ) : (
+                    <div className="mx-cards">
+                      {shownGroups.map((g) => { const on = picked.includes(g.id); return (
+                        <button key={g.id} type="button" className={`mx-card ${on ? "on" : ""}`} aria-pressed={on} onClick={() => togglePick(g.id)}>
+                          <b>{g.name}<span className="mx-tick" aria-hidden>{on ? "✓" : ""}</span></b>
+                          <small>{g.modifiers.map((m) => m.name).slice(0, 4).join(", ")}{g.modifiers.length > 4 ? "…" : ""}</small>
+                        </button>); })}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              <section className="mx-sec">
+                <h3>Kitchen and codes</h3>
+                <div className="mx-g3">
+                  <FormField label="Item code" required error={touched ? errs.sku : null} hint="Your own code, different for every item.">{(p) => <input className="fv-input" {...p} value={sku} maxLength={64} onChange={(e) => { setSku(e.target.value.toUpperCase()); setSkuEdited(true); }} />}</FormField>
+                  <FormField label="Quick code" optional error={touched ? errs.shortCode : null} hint="Typed fast at the counter.">{(p) => <input className="fv-input" {...p} value={shortCode} onChange={(e) => setShortCode(e.target.value.toUpperCase())} />}</FormField>
+                  <FormField label="Sold in" optional>{(p) => <input className="fv-input" {...p} value={unit} maxLength={20} onChange={(e) => setUnit(e.target.value)} placeholder="plate" />}</FormField>
+                </div>
+                <div className="mx-g2">
+                  <FormField label="Kitchen station" optional error={touched ? errs.station : null} hint="Kitchen slips are split by station.">{(p) => <>
+                    <div className="mx-chips mb-2">{stationChips.map((c) => <button key={c} type="button" className={`mx-chip ${station === c ? "on" : ""}`} aria-pressed={station === c} onClick={() => setStation(station === c ? "" : c)}>{c}</button>)}</div>
+                    <input className="fv-input" {...p} value={station} onChange={(e) => setStation(e.target.value)} placeholder="or type your own" />
+                  </>}</FormField>
+                  <FormField label="Time to make (minutes)" optional error={touched ? errs.prep : null}>{(p) => <input className="fv-input" {...p} inputMode="numeric" value={prep} onChange={(e) => setPrep(e.target.value)} style={{ maxWidth: 160 }} />}</FormField>
+                </div>
+                <div className="mx-toggle">
+                  <Switch checked={track} onChange={setTrack} label="Count stock for this item" hint="Stock goes down with every sale and warns you when it is low." />
+                  {track && <div style={{ width: 150 }}><FormField label="Low stock at" error={touched ? errs.reorder : null}>{(p) => <input className="fv-input" {...p} inputMode="numeric" value={reorder} onChange={(e) => setReorder(e.target.value)} />}</FormField></div>}
+                </div>
+              </section>
+
+              {product && outletId && canEditHere && (
+                <section className="mx-sec">
+                  <h3>Price at this outlet <small>only the outlet chosen on the page</small></h3>
+                  <div style={{ maxWidth: 300 }}><FormField label="Outlet price" optional error={touched ? errs.outletPrice : null} hint="Empty means the main price.">{(p) => <div className="mx-money"><span>₹</span><input className="fv-input" {...p} inputMode="decimal" value={outletPrice} placeholder="Same as main price" onChange={(e) => setOutletPrice(e.target.value)} /></div>}</FormField></div>
+                </section>
+              )}
+            </div>
+          </div>
         </fieldset>
       )}
     </Modal>

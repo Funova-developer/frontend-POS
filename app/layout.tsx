@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { DM_Sans, Inter, Manrope, Noto_Sans_Devanagari, Nunito_Sans, Plus_Jakarta_Sans, Poppins } from "next/font/google";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./globals.css";
+import "./menu.css";
+import "./counter.css";
 import BootstrapClient from "./components/BootstrapClient";
 import { AuthProvider } from "./context/AuthContext";
 import { PreferencesProvider } from "./context/PreferencesContext";

@@ -6,10 +6,16 @@ export type TableShape = "square" | "rectangle" | "round";
 export type TableStatus = "free" | "occupied" | "billed" | "blocked" | "inactive";
 
 export interface Floor { id: string; name: string; sort_order: number; canvas_width: number; canvas_height: number; is_active: boolean; table_count: number }
+export interface TableSeating {
+  order_id: string; order_no: number | null; covers: number | null; total_paise: number; item_count: number; unsent_count: number; minutes_open: number;
+  captain_name: string | null; opened_at: string | null; seated_at: string | null; last_activity_at: string | null;
+  /** The other tables of the same order (a party sitting at more than one table). */
+  shared_with: { table_id: string; name: string }[];
+}
 export interface DiningTable {
   id: string; floor_id: string; floor_name: string; name: string; seats: number; shape: TableShape; sort_order: number;
   is_active: boolean; is_blocked: boolean; blocked_reason: string | null; status: TableStatus;
-  seating: { order_no: number | null; total_paise: number; item_count: number; minutes_open: number; captain_name: string | null } | null;
+  seating: TableSeating | null;
 }
 
 export interface OutletSettings {
@@ -40,6 +46,9 @@ export const diningApi = {
     coreRequest<DiningTable[]>("/dining/tables/bulk", { method: "POST", outletId, body }),
   updateTable: (outletId: string, id: string, body: { name?: string; seats?: number; shape?: TableShape; floor_id?: string; is_active?: boolean }) =>
     coreRequest<DiningTable>(`/dining/tables/${id}`, { method: "PATCH", outletId, body }),
+  /** Removes unused tables for good; a table with history is switched off instead. */
+  deleteTables: (outletId: string, ids: string[]) =>
+    coreRequest<{ deleted: { id: string; name: string }[]; switched_off: { id: string; name: string }[] }>("/dining/tables/delete", { method: "POST", outletId, body: { ids } }),
   blockTable: (outletId: string, id: string, reason: string) => coreRequest<DiningTable>(`/dining/tables/${id}/block`, { method: "POST", outletId, body: { reason } }),
   unblockTable: (outletId: string, id: string) => coreRequest<DiningTable>(`/dining/tables/${id}/unblock`, { method: "POST", outletId, body: {} }),
 

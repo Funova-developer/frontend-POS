@@ -126,6 +126,11 @@ function Shell({ children }: { children: React.ReactNode }) {
     if (!mustChangePin) router.push(PAGE_PATH[page]);
   };
 
+  // The counter takes the whole screen: no sidebar and no header, so the bill and the menu have room. It has its own menu.
+  if (pathname === PAGE_PATH.pos && !mustChangePin) {
+    return <Suspense fallback={null}><div key={activeId || "none"}>{children}</div></Suspense>;
+  }
+
   return (
     <div className="d-flex min-vh-100 w-100">
       <Sidebar
