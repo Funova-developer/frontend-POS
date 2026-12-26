@@ -114,13 +114,49 @@ export const PAGE_PERMS: Partial<Record<NavPageId, string[]>> = {
     "audit.policy.manage",
   ],
   appearance: ["theme.business.manage", "theme.outlet.manage", "theme.personal"],
-  settings: [
-    "mfa.policy.manage",
-    "session.policy.manage",
-    "device.policy.manage",
-    "audit.policy.manage",
-    "org.manage",
-    "user.manage",
-    "device.manage",
-  ],
+  // Settings has no entry: "My preferences" is for everyone. The admin parts inside decide for themselves.
 };
+
+/** The name of each page, shown in the header and the sidebar. */
+export const PAGE_TITLE: Record<NavPageId, string> = {
+  dashboard: "Dashboard",
+  pos: "Counter POS",
+  users: "Staff",
+  invites: "Staff invitations",
+  organization: "Organization",
+  roles: "Roles & access",
+  devices: "POS devices",
+  printing: "Printing",
+  menu: "Menu",
+  tables: "Tables",
+  customers: "Customers",
+  offers: "Offers",
+  "qr-ordering": "QR ordering",
+  kitchen: "Kitchen",
+  sync: "Offline and sync",
+  invoices: "GST invoices",
+  stock: "Stock",
+  cash: "Cash",
+  expenses: "Expenses",
+  attendance: "Attendance",
+  "outlet-settings": "Outlet settings",
+  security: "Security & audit",
+  "platform-users": "Platform admins",
+  "platform-businesses": "Businesses",
+  "platform-audit": "Platform audit",
+  "platform-rules": "Platform rules",
+  "platform-themes": "Platform themes",
+  appearance: "Appearance",
+  profile: "Profile",
+  settings: "Settings",
+};
+
+/** The groups of the sidebar, in order, and the pages in each. A page the person may not open is left out; an empty group is not shown. */
+export const NAV_SECTIONS: { title: string; items: NavPageId[]; platformOnly?: boolean }[] = [
+  { title: "Daily work", items: ["dashboard", "pos", "kitchen", "tables", "menu", "customers", "offers", "qr-ordering"] },
+  { title: "Money and stock", items: ["cash", "expenses", "invoices", "stock"] },
+  { title: "People", items: ["users", "roles", "attendance", "organization"] },
+  { title: "Set up", items: ["outlet-settings", "printing", "devices", "sync"] },
+  { title: "Platform", items: ["platform-businesses", "platform-users", "platform-rules", "platform-themes", "platform-audit"], platformOnly: true },
+  { title: "Account", items: ["security", "appearance", "profile", "settings"] },
+];
