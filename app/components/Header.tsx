@@ -193,7 +193,7 @@ export default function Header({
                   width: 34,
                   height: 34,
                   fontSize: "0.78rem",
-                  background: "linear-gradient(135deg, #0a3326 0%, #16795a 100%)",
+                  background: "var(--hero-fill)",
                   color: "#ffffff",
                 }}
               >

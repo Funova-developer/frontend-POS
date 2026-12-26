@@ -13,6 +13,7 @@ import {
   FaSyncAlt,
   FaBoxes,
   FaMoneyBillWave,
+  FaPalette,
   FaReceipt,
   FaUserClock,
   FaFileInvoiceDollar,
@@ -239,6 +240,20 @@ export default function Sidebar({
       icon: <FaSlidersH size={15} />,
       group: "manage",
       platformOnly: true,
+    },
+    {
+      id: "platform-themes",
+      label: "Platform Themes",
+      icon: <FaPalette size={15} />,
+      group: "manage",
+      platformOnly: true,
+    },
+    {
+      id: "appearance",
+      label: "Appearance",
+      icon: <FaPalette size={15} />,
+      group: "manage",
+      requiredAnyPerms: PAGE_PERMS.appearance,
     },
     {
       id: "profile",

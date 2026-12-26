@@ -171,8 +171,8 @@ function DonutProgress({ percent }: { percent: number }) {
       <svg width="104" height="104" viewBox="0 0 104 104">
         <defs>
           <linearGradient id="mfaDonutGrad" x1="0" y1="0" x2="104" y2="104" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#16795a" />
-            <stop offset="1" stopColor="#104e3b" />
+            <stop style={{ stopColor: "var(--hero-from)" }} />
+            <stop offset="1" style={{ stopColor: "var(--hero-to)" }} />
           </linearGradient>
         </defs>
         <circle
@@ -427,8 +427,9 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
       <div
         className="rounded-4 p-4 p-md-4 position-relative overflow-hidden text-white"
         style={{
-          background: "linear-gradient(125deg, #0b3a2c 0%, #16795a 55%, #104e3b 100%)",
-          boxShadow: "0 12px 30px rgba(79, 70, 229, 0.25)",
+          background: "var(--hero-fill)",
+          color: "var(--hero-text)",
+          boxShadow: "0 12px 30px color-mix(in srgb, var(--hero-to) 35%, transparent)",
         }}
       >
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -464,7 +465,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                   className="btn btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 border-0"
                   style={{
                     backgroundColor: "#ffffff",
-                    color: "#0b3a2c",
+                    color: "var(--hero-to)",
                     borderRadius: 10,
                   }}
                 >
@@ -479,7 +480,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                   className="btn btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 border-0"
                   style={{
                     backgroundColor: "#ffffff",
-                    color: "#0b3a2c",
+                    color: "var(--hero-to)",
                     borderRadius: 10,
                   }}
                 >
@@ -540,8 +541,8 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                       style={{
                         width: 46,
                         height: 46,
-                        backgroundColor: "rgba(16, 78, 59, 0.12)",
-                        color: "#16795a",
+                        backgroundColor: "var(--brand-soft)",
+                        color: "var(--brand-ink)",
                       }}
                     >
                       <FaUsers size={19} />
@@ -888,7 +889,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                 style={{
                   background: auditCheckFailed
                     ? "linear-gradient(155deg, #450a0a 0%, #7f1d1d 100%)"
-                    : "linear-gradient(155deg, #082e23 0%, #0d4533 60%, #0b3a2c 100%)",
+                    : "var(--hero-fill)",
                   boxShadow: "var(--shadow-md)",
                 }}
               >
@@ -937,8 +938,8 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                   onClick={() => onNavigate("security")}
                   className="btn w-100 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-2 border-0 mt-2"
                   style={{
-                    background: "linear-gradient(90deg, #16795a 0%, #104e3b 100%)",
-                    color: "#ffffff",
+                    background: "var(--btn-primary-fill)",
+                    color: "var(--btn-primary-text)",
                     borderRadius: 10,
                     fontSize: "0.84rem",
                   }}

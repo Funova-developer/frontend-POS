@@ -1,17 +1,21 @@
 import type { Metadata } from "next";
-import { DM_Sans } from "next/font/google";
+import { Inter, Manrope, Noto_Sans_Devanagari, Plus_Jakarta_Sans } from "next/font/google";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./globals.css";
 import BootstrapClient from "./components/BootstrapClient";
 import { AuthProvider } from "./context/AuthContext";
 import { PreferencesProvider } from "./context/PreferencesContext";
+import { ThemeProvider } from "./context/ThemeContext";
 import { ToastProvider } from "./context/ToastContext";
+import { THEME_BOOT_SCRIPT } from "./lib/theme/storage";
 import StepUpModal from "./components/ui/StepUpModal";
 
-const dmSans = DM_Sans({
-  variable: "--font-dm-sans",
-  subsets: ["latin"],
-});
+// Only the font the platform chose is downloaded: the browser fetches a font file when something uses it.
+// Inter is preloaded because it is the default; the others load on demand. Hindi has a fallback in every case.
+const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
+const jakarta = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin"], display: "swap", preload: false });
+const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], display: "swap", preload: false });
+const deva = Noto_Sans_Devanagari({ variable: "--font-deva", subsets: ["devanagari"], display: "swap", preload: false });
 
 export const metadata: Metadata = {
   title: "Funova · Restaurant Console",
@@ -24,15 +28,21 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       data-bs-theme="light"
-      className={`${dmSans.variable} h-full antialiased`}
+      className={`${inter.variable} ${jakarta.variable} ${manrope.variable} ${deva.variable} h-full antialiased`}
       suppressHydrationWarning
     >
+      <head>
+        {/* Paints the saved theme before the first frame, so there is no flash of the old colours. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body className="min-h-full d-flex flex-column">
         <PreferencesProvider>
           <ToastProvider>
             <AuthProvider>
-              {children}
-              <StepUpModal />
+              <ThemeProvider>
+                {children}
+                <StepUpModal />
+              </ThemeProvider>
             </AuthProvider>
           </ToastProvider>
         </PreferencesProvider>

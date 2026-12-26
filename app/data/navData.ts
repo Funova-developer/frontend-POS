@@ -25,6 +25,8 @@ export type NavPageId =
   | "platform-businesses"
   | "platform-audit"
   | "platform-rules"
+  | "platform-themes"
+  | "appearance"
   | "profile"
   | "settings";
 
@@ -56,6 +58,8 @@ export const PAGE_PATH: Record<NavPageId, string> = {
   "platform-businesses": "/platform/businesses",
   "platform-audit": "/platform/audit",
   "platform-rules": "/platform/rules",
+  "platform-themes": "/platform/themes",
+  appearance: "/appearance",
   profile: "/profile",
   settings: "/settings",
 };
@@ -109,6 +113,7 @@ export const PAGE_PERMS: Partial<Record<NavPageId, string[]>> = {
     "device.policy.manage",
     "audit.policy.manage",
   ],
+  appearance: ["theme.business.manage", "theme.outlet.manage", "theme.personal"],
   settings: [
     "mfa.policy.manage",
     "session.policy.manage",

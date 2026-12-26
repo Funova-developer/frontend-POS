@@ -10,21 +10,16 @@ import {
   FaSlidersH,
   FaSun,
 } from "react-icons/fa";
-import {
-  AccentStyle,
-  DensityMode,
-  RadiusStyle,
-  usePreferences,
-} from "../context/PreferencesContext";
+import { DensityMode, usePreferences } from "../context/PreferencesContext";
 import { useToast } from "../context/ToastContext";
-import { LANDING_OPTIONS, NavPageId } from "../data/navData";
+import { LANDING_OPTIONS, NavPageId, PAGE_PATH } from "../data/navData";
 import { API_BASE_URL } from "../lib/apiClient";
 import Link from "next/link";
 import { useAuth } from "../context/AuthContext";
 import PageHeader from "./PageHeader";
 
 export default function SettingsView() {
-  const { hasPerm } = useAuth();
+  const { hasPerm, canAnywhere } = useAuth();
   const { prefs, updatePrefs, resetPrefs } = usePreferences();
   const toast = useToast();
 
@@ -161,61 +156,21 @@ export default function SettingsView() {
                 </div>
               </div>
 
-              {/* Primary Button Highlight */}
+              {/* Colours and look now live on their own screen */}
               <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div>
                   <div className="fw-semibold" style={{ fontSize: "0.88rem" }}>
-                    Primary Button Highlight
+                    Colours and look
                   </div>
                   <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
-                    Choose Amber Gold (default) or Emerald Green for primary actions
+                    Theme, brand colour and finish are chosen on the Appearance page
                   </div>
                 </div>
-                <div className="df-seg-group">
-                  {(
-                    [
-                      { id: "amber", label: "Amber Gold" },
-                      { id: "emerald", label: "Emerald" },
-                    ] as { id: AccentStyle; label: string }[]
-                  ).map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      onClick={() => updatePrefs({ accentStyle: a.id })}
-                      className={`df-seg-btn ${
-                        prefs.accentStyle === a.id ? "active" : ""
-                      }`}
-                    >
-                      {a.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Corner Radius */}
-              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <div>
-                  <div className="fw-semibold" style={{ fontSize: "0.88rem" }}>
-                    Surface Corner Style
-                  </div>
-                  <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
-                    Crisp (12px) or Soft Rounded (18px) cards and modals
-                  </div>
-                </div>
-                <div className="df-seg-group">
-                  {(["crisp", "rounded"] as RadiusStyle[]).map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => updatePrefs({ radiusStyle: r })}
-                      className={`df-seg-btn text-capitalize ${
-                        prefs.radiusStyle === r ? "active" : ""
-                      }`}
-                    >
-                      {r}
-                    </button>
-                  ))}
-                </div>
+                {canAnywhere("theme.personal") || canAnywhere("theme.outlet.manage") || canAnywhere("theme.business.manage") ? (
+                  <Link href={PAGE_PATH.appearance} className="btn btn-sm pos-btn-primary px-3">Open Appearance</Link>
+                ) : (
+                  <span style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>Your manager chooses the look</span>
+                )}
               </div>
             </div>
           </div>

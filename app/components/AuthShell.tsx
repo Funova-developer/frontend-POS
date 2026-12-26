@@ -26,7 +26,7 @@ export default function AuthShell({ children, width = 420 }: { children: ReactNo
           flex: "0 0 44%",
           maxWidth: 720,
           padding: "48px 56px",
-          background: "linear-gradient(150deg, #06241b 0%, #0b3a2c 48%, #16795a 100%)",
+          background: "var(--hero-fill)",
         }}
       >
         <div
