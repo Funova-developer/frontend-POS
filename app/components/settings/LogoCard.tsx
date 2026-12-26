@@ -40,10 +40,10 @@ export default function LogoCard({ outletId, branchName, status, onStatus, showL
   const printed = useLogoPicture(outletId, "effective", style, 360, effectiveItem?.sha256 ?? "");
 
   return (
-    <section className="pos-surface p-3 p-md-4" aria-labelledby="logo-h">
+    <section id="bill-logo" className="pos-surface df-card" aria-labelledby="logo-h">
       <div className="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
         <div style={{ flex: "1 1 300px" }}>
-          <h3 id="logo-h" className="h6 fw-bold mb-1">Logo</h3>
+          <h3 id="logo-h" className="df-card-h">Logo</h3>
           <div className="small text-secondary">Printed at the top of the bill. The owner&apos;s logo is used by every branch, unless a branch has its own.</div>
         </div>
         {canDesign && (

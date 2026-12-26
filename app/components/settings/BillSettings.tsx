@@ -5,13 +5,15 @@ import { FaSave, FaUndo } from "react-icons/fa";
 import { useAuth } from "../../context/AuthContext";
 import { useBranch } from "../../context/BranchContext";
 import { ApiError } from "../../lib/apiClient";
-import { billApi, type BillConfig, type BillDesign, type LogoStatus } from "../../lib/api/billApi";
+import { billApi, type BillConfig, type BillDesign, type LogoStatus, type PrinterCatalog } from "../../lib/api/billApi";
 import { billErrorText, entryProblem, onlySwitchesChanged, sameConfig, switchesToSend } from "../../lib/billText";
 import { useAction } from "../../lib/useAction";
 import Button from "../ui/Button";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import BillPreview from "./BillPreview";
-import { ContentCard, LookCard, PaperCard } from "./LookCards";
+import { ContentCard, LookCard } from "./LookCards";
+import PrinterCard from "./PrinterCard";
+import StyleCard from "./StyleCard";
 import LogoCard from "./LogoCard";
 import QrManager from "./QrManager";
 
@@ -23,6 +25,7 @@ export default function BillSettings() {
   const [design, setDesign] = useState<BillDesign | null>(null);
   const [draft, setDraft] = useState<BillConfig | null>(null);
   const [logo, setLogo] = useState<LogoStatus | null>(null);
+  const [catalog, setCatalog] = useState<PrinterCatalog | null>(null);
   const [loadError, setLoadError] = useState("");
   const [switching, setSwitching] = useState<number | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -43,6 +46,7 @@ export default function BillSettings() {
   useEffect(() => {
     if (!activeId) return;
     let live = true;
+    billApi.catalog(activeId).then((c) => { if (live) setCatalog(c); }).catch(() => {});
     Promise.all([billApi.getDesign(activeId), billApi.logoStatus(activeId)])
       .then(([d, l]) => { if (live) { setDesign(d); setDraft(d.config); setLogo(l); } })
       .catch((e) => { if (live) setLoadError(e instanceof Error ? e.message : "The bill settings could not be loaded."); });
@@ -116,6 +120,11 @@ export default function BillSettings() {
           {readOnly && !canSwitch && " You can look at the bill, but only the owner or manager can change it."}
           <button type="button" className="btn btn-link btn-sm p-0 ms-2 d-xl-none align-baseline" onClick={() => document.getElementById("bill-preview")?.scrollIntoView({ behavior: "smooth", block: "start" })}>See the preview</button>
         </div>
+        <nav className="df-jump" aria-label="Jump to a section">
+          {([["bill-logo", "Logo"], ...(readOnly ? [] : [["bill-header", "Top and total"]]), ["bill-qr", "QR codes"], ...(readOnly ? [] : [["bill-look", "Print look"], ["bill-printer", "Printer"], ["bill-content", "Lines"]])] as [string, string][]).map(([id, name]) => (
+            <button key={id} type="button" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{name}</button>
+          ))}
+        </nav>
         {conflict && (
           <div className="df-banner" role="alert">
             Someone else changed this bill while you were editing. We loaded their version.
@@ -135,6 +144,8 @@ export default function BillSettings() {
         )}
         {readOnly && <LogoCard outletId={activeId} branchName={active?.name ?? "This branch"} status={logo} onStatus={setLogo} showLogo={draft.show_logo} onShowLogo={() => {}} size={draft.logo_size} onSize={() => {}} style={draft.logo_style} onStyle={() => {}} canDesign={false} editable={false} />}
 
+        {!readOnly && <StyleCard config={draft} patch={patch} />}
+
         <QrManager
           entries={draft.qr}
           onChange={(qr) => patch({ qr })}
@@ -147,7 +158,7 @@ export default function BillSettings() {
         {!readOnly && (
           <>
             <LookCard config={draft} patch={patch} />
-            <PaperCard config={draft} patch={patch} />
+            <PrinterCard config={draft} patch={patch} catalog={catalog} editable />
             <ContentCard config={draft} patch={patch} />
           </>
         )}

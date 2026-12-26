@@ -320,3 +320,36 @@ export function billErrorText(code: string | undefined, fallback: string): strin
     default: return fallback;
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------- header and total lettering
+export const NAME_SIZE_OPTIONS = [
+  { id: "medium", name: "Medium" }, { id: "large", name: "Large" }, { id: "huge", name: "Huge" },
+] as const;
+export const TOTAL_SIZE_OPTIONS = [
+  { id: "normal", name: "Normal" }, { id: "large", name: "Large" }, { id: "huge", name: "Huge" },
+] as const;
+export const DETAILS_SIZE_OPTIONS = [
+  { id: "small", name: "Small" }, { id: "normal", name: "Normal" },
+] as const;
+export const ALIGN_OPTIONS = [
+  { id: "center", name: "Centre" }, { id: "left", name: "Left" },
+] as const;
+export const IDS_LAYOUT_OPTIONS = [
+  { id: "together", name: "One line", hint: "GSTIN and FSSAI side by side" },
+  { id: "separate", name: "Separate lines", hint: "GSTIN on one line, FSSAI on the next" },
+] as const;
+
+/** The standard width a printer prints on this paper, from the catalog (null when unknown). */
+export function standardWidth(papers: { id: string; printable_mm: number }[], paperId: string): number | null {
+  return papers.find((p) => p.id === paperId)?.printable_mm ?? null;
+}
+
+/** A typed printable width: empty means "use the standard". Returns the number to send, or an error. */
+export function widthProblem(text: string): { value: number | null; error: string | null } {
+  const t = text.trim();
+  if (!t) return { value: null, error: null };
+  const n = Number(t);
+  if (!Number.isFinite(n)) return { value: null, error: "Type the width in millimetres, like 72." };
+  if (n < 30 || n > 200) return { value: null, error: "The width must be between 30 and 200 mm." };
+  return { value: Math.round(n * 10) / 10, error: null };
+}

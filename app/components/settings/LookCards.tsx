@@ -2,9 +2,8 @@
 
 import { FaMinus, FaPlus } from "react-icons/fa";
 import Button from "../ui/Button";
-import Select from "../ui/Select";
 import type { BillConfig } from "../../lib/api/billApi";
-import { DARKNESS_LABEL, DIVIDER_OPTIONS, PAPER_OPTIONS, SHOW_OPTIONS, SPACING_OPTIONS } from "../../lib/billText";
+import { DARKNESS_LABEL, DIVIDER_OPTIONS, SHOW_OPTIONS, SPACING_OPTIONS } from "../../lib/billText";
 import Seg from "./Seg";
 
 type Patch = (p: Partial<BillConfig>) => void;
@@ -13,9 +12,9 @@ type Patch = (p: Partial<BillConfig>) => void;
 export function LookCard({ config, patch }: { config: BillConfig; patch: Patch }) {
   const d = DARKNESS_LABEL[config.darkness] ?? DARKNESS_LABEL[3];
   return (
-    <section className="pos-surface p-3 p-md-4" aria-labelledby="look-h">
-      <h3 id="look-h" className="h6 fw-bold mb-1">Print look</h3>
-      <div className="small text-secondary mb-3">Make the slip match your printer and your taste. The preview on the right changes as you choose.</div>
+    <section id="bill-look" className="pos-surface df-card" aria-labelledby="look-h">
+      <h3 id="look-h" className="df-card-h">Print look</h3>
+      <div className="df-card-sub">Make the slip match your printer and your taste. The preview on the right changes as you choose.</div>
 
       <div className="mb-4">
         <div className="d-flex justify-content-between align-items-baseline mb-1">
@@ -75,40 +74,20 @@ export function ContentCard({ config, patch }: { config: BillConfig; patch: Patc
     );
   };
   return (
-    <section className="pos-surface p-3 p-md-4" aria-labelledby="content-h">
-      <h3 id="content-h" className="h6 fw-bold mb-3">What the bill says</h3>
+    <section id="bill-content" className="pos-surface df-card" aria-labelledby="content-h">
+      <h3 id="content-h" className="df-card-h">Lines and details on the bill</h3>
       <div className="row g-4">
         <div className="col-12 col-lg-6">{lines("header_lines", "Under the shop name", "For example your tagline or an address line.", "e.g. Pure veg since 1998")}</div>
         <div className="col-12 col-lg-6">{lines("footer_lines", "At the bottom", "A thank-you, terms, or when to visit again.", "e.g. Thank you, visit again")}</div>
       </div>
       <div className="small fw-semibold mt-4 mb-2">Show on the bill</div>
       <div className="df-show-grid">
-        {SHOW_OPTIONS.map((o) => (
+        {SHOW_OPTIONS.filter((o) => o.key !== "gstin" && o.key !== "fssai").map((o) => (
           <label key={o.key} className="form-check d-flex align-items-start gap-2 mb-0" title={o.hint}>
             <input type="checkbox" className="form-check-input mt-1" checked={Boolean(config.show[o.key])} onChange={(e) => patch({ show: { ...config.show, [o.key]: e.target.checked } })} />
             <span style={{ fontSize: "0.85rem" }}>{o.name}</span>
           </label>
         ))}
-      </div>
-    </section>
-  );
-}
-
-/** Paper size and copies. (The printer itself is set up on the counter computer.) */
-export function PaperCard({ config, patch }: { config: BillConfig; patch: Patch }) {
-  return (
-    <section className="pos-surface p-3 p-md-4" aria-labelledby="paper-h">
-      <h3 id="paper-h" className="h6 fw-bold mb-1">Paper</h3>
-      <div className="small text-secondary mb-3">Choose the paper your bill printer uses. Calibrating the printer is done on the counter computer, under Settings → Printer on this computer.</div>
-      <div className="row g-3">
-        <div className="col-12 col-md-6">
-          <label className="small fw-semibold mb-1 d-block" htmlFor="paper-size">Paper size</label>
-          <Select id="paper-size" value={config.paper} onValueChange={(v) => patch({ paper: v })} options={PAPER_OPTIONS.map((p) => ({ value: p.id, label: p.name }))} />
-        </div>
-        <div className="col-12 col-md-6">
-          <div className="small fw-semibold mb-1">Copies printed for each bill</div>
-          <Seg value={String(config.copies)} onChange={(v) => patch({ copies: Number(v) })} label="Copies" options={[{ id: "1", name: "1" }, { id: "2", name: "2" }, { id: "3", name: "3" }]} />
-        </div>
       </div>
     </section>
   );

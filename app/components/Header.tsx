@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FaBars, FaBell, FaCog, FaMoon, FaSearch, FaSignOutAlt, FaSun, FaUser } from "react-icons/fa";
+import { FaBell, FaCog, FaMoon, FaSearch, FaSignOutAlt, FaSun, FaUser } from "react-icons/fa";
 import { usePreferences } from "../context/PreferencesContext";
 import { NavPageId } from "../data/navData";
 import BranchSwitcher from "./BranchSwitcher";
@@ -9,6 +9,8 @@ import BranchSwitcher from "./BranchSwitcher";
 interface HeaderProps {
   /** The name of the page that is open. */
   title: string;
+  /** The open page can be searched. */
+  searchEnabled: boolean;
   searchQuery: string;
   onSearchChange: (val: string) => void;
   /** Platform admins work across businesses: no search, no branch. */
@@ -21,7 +23,7 @@ interface HeaderProps {
   onSignOut: () => void;
 }
 
-export default function Header({ title, searchQuery, onSearchChange, platform = false, onOpenMobileMenu, userName, userEmail, userRole, onNavigate, onSignOut }: HeaderProps) {
+export default function Header({ title, searchEnabled, searchQuery, onSearchChange, platform = false, onOpenMobileMenu, userName, userEmail, userRole, onNavigate, onSignOut }: HeaderProps) {
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
   const { prefs, toggleMode, toggleSidebar } = usePreferences();
@@ -48,17 +50,17 @@ export default function Header({ title, searchQuery, onSearchChange, platform = 
     <header className="pos-header sticky-top px-3 px-md-4" style={{ zIndex: 1030 }}>
       <div className="d-flex align-items-center gap-2 gap-md-3" style={{ minHeight: 60 }}>
         <button type="button" className="df-iconbtn d-none d-lg-grid" onClick={toggleSidebar} aria-label={prefs.sidebarCollapsed ? "Open sidebar" : "Close sidebar"} title={prefs.sidebarCollapsed ? "Open sidebar" : "Close sidebar"}>
-          <FaBars size={15} />
+          <span className="df-burger" data-open={!prefs.sidebarCollapsed} aria-hidden="true"><i /><i /><i /></span>
         </button>
         <button type="button" className="df-iconbtn d-lg-none" onClick={onOpenMobileMenu} aria-label="Open navigation menu">
-          <FaBars size={15} />
+          <span className="df-burger" aria-hidden="true"><i /><i /><i /></span>
         </button>
 
         <div className="min-w-0 me-auto">
           <h1 className="df-head-title mb-0 text-truncate">{title}</h1>
         </div>
 
-        {!platform && (
+        {!platform && searchEnabled && (
           <div className="position-relative d-none d-md-block" style={{ width: "min(280px, 22vw)" }}>
             <FaSearch size={12} className="position-absolute top-50 translate-middle-y" style={{ left: 13, color: "var(--header-muted)" }} aria-hidden="true" />
             <input
@@ -106,7 +108,7 @@ export default function Header({ title, searchQuery, onSearchChange, platform = 
         </div>
       </div>
 
-      {!platform && (
+      {!platform && searchEnabled && (
         <div className="position-relative d-md-none pb-2">
           <FaSearch size={12} className="position-absolute top-50 translate-middle-y" style={{ left: 13, marginTop: -4, color: "var(--header-muted)" }} aria-hidden="true" />
           <input

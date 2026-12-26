@@ -35,10 +35,10 @@ export default function QrManager({ entries, onChange, canEdit, canSwitch, switc
   };
 
   return (
-    <section className="pos-surface p-3 p-md-4" aria-labelledby="qr-h">
+    <section id="bill-qr" className="pos-surface df-card" aria-labelledby="qr-h">
       <div className="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
         <div style={{ flex: "1 1 300px" }}>
-          <h3 id="qr-h" className="h6 fw-bold mb-1">QR codes on the bill</h3>
+          <h3 id="qr-h" className="df-card-h">QR codes on the bill</h3>
           <div className="small text-secondary">
             Guests scan these from the printed bill: your Google review, Instagram, Facebook, feedback form, website, Wi-Fi or any link.
             {!canEdit && canSwitch && " You can switch a code on or off. The owner adds and changes them."}

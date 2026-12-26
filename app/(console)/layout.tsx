@@ -11,7 +11,7 @@ import Header from "../components/Header";
 import Sidebar from "../components/Sidebar";
 import { useAuth } from "../context/AuthContext";
 import { BranchProvider, useBranch } from "../context/BranchContext";
-import { SearchProvider, useSearch } from "../context/SearchContext";
+import { SearchProvider, useSearchState } from "../context/SearchContext";
 import { PAGE_PATH, PAGE_TITLE, NavPageId, pageFromPath } from "../data/navData";
 import { getUserRoleLabel } from "../lib/api/types";
 import { deviceAuthApi } from "../lib/api/deviceAuthApi";
@@ -38,7 +38,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, isAuthenticated, isLoading, logout } = useAuth();
-  const { query, setQuery } = useSearch();
+  const { query, setQuery, available: searchAvailable } = useSearchState();
   const { activeId } = useBranch();
   const [terminalLocked, setTerminalLocked] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -140,6 +140,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <Header
           title={active ? PAGE_TITLE[found as NavPageId] ?? PAGE_TITLE[active] : "Funova"}
           platform={user?.realm === "platform" || Boolean(user?.is_platform_admin)}
+          searchEnabled={searchAvailable}
           searchQuery={query}
           onSearchChange={setQuery}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}

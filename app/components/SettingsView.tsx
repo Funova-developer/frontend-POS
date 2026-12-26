@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { FaBell, FaCheck, FaExternalLinkAlt, FaRedo, FaServer, FaSlidersH } from "react-icons/fa";
+import { FaBell, FaCheck, FaRedo, FaSlidersH } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import { useBranch } from "../context/BranchContext";
 import { DensityMode, TOAST_POSITIONS, ToastPosition, usePreferences } from "../context/PreferencesContext";
 import { useToast } from "../context/ToastContext";
 import { LANDING_OPTIONS, NavPageId, PAGE_PATH } from "../data/navData";
-import { API_BASE_URL } from "../lib/apiClient";
 import { useTabParam } from "../lib/useTabParam";
 import PageHeader from "./PageHeader";
 import BillSettings from "./settings/BillSettings";
@@ -22,7 +21,7 @@ const POSITION_NAME: Record<ToastPosition, string> = {
   "bottom-left": "Bottom left", "bottom-center": "Bottom middle", "bottom-right": "Bottom right",
 };
 
-const ADMIN_PERMS = ["mfa.policy.manage", "session.policy.manage", "device.policy.manage", "audit.policy.manage", "org.manage", "user.manage", "device.manage", "device.view"];
+const ADMIN_PERMS = ["session.policy.manage", "device.policy.manage", "device.view"];
 
 export default function SettingsView() {
   const { canAnywhere } = useAuth();
@@ -91,7 +90,7 @@ function MyPreferences() {
   return (
     <div className="row g-4">
       <div className="col-12 col-lg-7 d-flex flex-column gap-4">
-        <section className="pos-surface p-3 p-md-4">
+        <section className="pos-surface df-card">
           <h3 className="h6 fw-bold mb-3">Screen and layout</h3>
           <div className="d-flex flex-column gap-4">
             <Row title="Side menu" hint="Show full names, or only icons to leave more room.">
@@ -106,7 +105,7 @@ function MyPreferences() {
           </div>
         </section>
 
-        <section className="pos-surface p-3 p-md-4">
+        <section className="pos-surface df-card">
           <h3 className="h6 fw-bold mb-3 d-flex align-items-center gap-2"><FaCheck size={13} style={{ color: "var(--accent)" }} /><span>When you sign in</span></h3>
           <div className="row g-3">
             <div className="col-12 col-md-6">
@@ -123,7 +122,7 @@ function MyPreferences() {
       </div>
 
       <div className="col-12 col-lg-5">
-        <section className="pos-surface p-3 p-md-4">
+        <section className="pos-surface df-card">
           <h3 className="h6 fw-bold mb-1 d-flex align-items-center gap-2"><FaBell size={13} style={{ color: "var(--accent)" }} /><span>Where messages appear</span></h3>
           <div className="small text-secondary mb-3">Choose a corner. A test message shows there as soon as you pick. On a phone, messages always sit at the bottom.</div>
           <div className="df-toastpos" role="radiogroup" aria-label="Message position">
@@ -147,9 +146,9 @@ function Workspace() {
   return (
     <div className="row g-4">
       {sign && (
-        <div className="col-12 col-lg-6">
-          <section className="pos-surface p-3 p-md-4 h-100">
-            <h3 className="h6 fw-bold mb-1">Counters and sign-in</h3>
+        <div className="col-12 col-lg-8">
+          <section className="pos-surface df-card h-100">
+            <h3 className="df-card-h">Counters and sign-in</h3>
             <div className="small text-secondary mb-3">The rules every counter, handheld and website sign-in follows: PIN length, screen lock, how long a counter works offline.</div>
             <div className="d-flex flex-wrap gap-2">
               <Link href="/security?tab=policies" className="btn btn-sm btn-outline-secondary">Counter and sign-in rules</Link>
@@ -159,16 +158,6 @@ function Workspace() {
           </section>
         </div>
       )}
-      <div className="col-12 col-lg-6">
-        <section className="pos-surface p-3 p-md-4 h-100">
-          <h3 className="h6 fw-bold mb-1 d-flex align-items-center gap-2"><FaServer size={14} style={{ color: "var(--accent)" }} /><span>For your technical person</span></h3>
-          <div className="small text-secondary mb-3">The server this website talks to, and its full list of functions for developers.</div>
-          <div className="pos-surface-muted p-3 mb-3" style={{ fontSize: "0.82rem" }}><code className="d-block text-break">{API_BASE_URL}</code></div>
-          <a href="http://localhost:4000/docs" target="_blank" rel="noopener noreferrer" className="pos-btn-primary d-inline-flex align-items-center gap-2 px-3 py-2 text-decoration-none" style={{ fontSize: "0.8rem" }}>
-            <span>Open developer documentation</span><FaExternalLinkAlt size={11} />
-          </a>
-        </section>
-      </div>
     </div>
   );
 }

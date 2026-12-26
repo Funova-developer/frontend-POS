@@ -8,6 +8,20 @@ import type { QrEntry } from "../billText";
 
 export interface BillShow { [key: string]: boolean }
 
+export interface BillStyle {
+  name_size: "medium" | "large" | "huge";
+  name_banner: boolean;
+  header_align: "center" | "left";
+  details_size: "small" | "normal";
+  ids_layout: "together" | "separate";
+  ids_bold: boolean;
+  total_size: "normal" | "large" | "huge";
+}
+
+export interface PaperInfo { id: string; label: string; roll_mm: number | null; printable_mm: number; kind: "thermal" | "sheet" }
+export interface PrinterModelInfo { id: string; make: string; model: string; paper: string; dpi: number; interface: string[]; note?: string }
+export interface PrinterCatalog { papers: PaperInfo[]; printers: PrinterModelInfo[]; note?: string }
+
 export interface BillConfig {
   paper: string;
   printer_model: string | null;
@@ -19,6 +33,7 @@ export interface BillConfig {
   darkness: number;
   line_spacing: "tight" | "normal" | "relaxed";
   divider: "dashed" | "solid" | "dotted" | "double";
+  style: BillStyle;
   header_lines: string[];
   footer_lines: string[];
   show: BillShow;
@@ -61,6 +76,9 @@ export type LogoScope = "business" | "outlet";
 export type PreviewLanguage = "en" | "hi" | "bilingual";
 
 export const billApi = {
+  catalog(outletId: string) {
+    return coreRequest<PrinterCatalog>("/documents/catalog/printers", { outletId });
+  },
   getDesign(outletId: string) {
     return coreRequest<BillDesign>("/documents/designs/bill", { outletId });
   },

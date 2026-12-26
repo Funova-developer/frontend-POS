@@ -1349,3 +1349,39 @@ tr[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offs
 .df-toastpos-dot::after { content: ""; position: absolute; width: 20px; height: 8px; border-radius: 3px; background: var(--accent); }
 .df-toastpos-top-left::after { top: 4px; left: 4px; } .df-toastpos-top-center::after { top: 4px; left: 15px; } .df-toastpos-top-right::after { top: 4px; right: 4px; }
 .df-toastpos-bottom-left::after { bottom: 4px; left: 4px; } .df-toastpos-bottom-center::after { bottom: 4px; left: 15px; } .df-toastpos-bottom-right::after { bottom: 4px; right: 4px; }
+
+/* animated menu button: three bars; when the side menu is open the bars fold into an arrow pointing to it */
+.df-burger { position: relative; width: 18px; height: 14px; display: block; }
+.df-burger i { position: absolute; left: 0; width: 100%; height: 2px; border-radius: 2px; background: currentColor; transition: transform .28s cubic-bezier(.4,0,.2,1), width .28s cubic-bezier(.4,0,.2,1), top .28s cubic-bezier(.4,0,.2,1), opacity .2s; }
+.df-burger i:nth-child(1) { top: 0; }
+.df-burger i:nth-child(2) { top: 6px; }
+.df-burger i:nth-child(3) { top: 12px; }
+.df-iconbtn:hover .df-burger i:nth-child(2) { width: 70%; }
+.df-burger[data-open="true"] i:nth-child(1) { top: 3px; width: 60%; transform: translateY(3px) rotate(-40deg); transform-origin: left center; }
+.df-burger[data-open="true"] i:nth-child(3) { top: 9px; width: 60%; transform: translateY(-3px) rotate(40deg); transform-origin: left center; }
+.df-burger[data-open="true"] i:nth-child(2) { width: 100%; }
+@media (prefers-reduced-motion: reduce) { .df-burger i { transition: none; } }
+
+/* ───────────── one spacing system for the settings cards ───────────── */
+.df-card { padding: 1.35rem 1.5rem; }
+@media (max-width: 575.98px) { .df-card { padding: 1rem; } }
+.df-card-h { font-size: 1rem; font-weight: 700; margin: 0 0 .25rem; }
+.df-card-sub { font-size: .82rem; color: var(--text-secondary); margin-bottom: 1.1rem; max-width: 62ch; }
+.df-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1.1rem 1.5rem; align-items: start; }
+.df-field-t { display: block; font-size: .82rem; font-weight: 600; margin-bottom: .4rem; }
+.df-field-h { font-size: .76rem; color: var(--text-secondary); margin-bottom: .45rem; }
+.df-sep { height: 1px; background: var(--border-color); margin: 1.3rem 0 1.1rem; }
+.df-switchrow { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .55rem .75rem; border: 1px solid var(--border-color); border-radius: 10px; cursor: pointer; margin: 0; }
+.df-switchrow:hover { border-color: var(--accent); }
+.df-switchrow-t { display: block; font-size: .85rem; font-weight: 600; }
+.df-switchrow-h { display: block; font-size: .74rem; color: var(--text-secondary); font-weight: 400; }
+.df-note { display: flex; gap: .75rem; margin-top: 1.25rem; padding: .85rem 1rem; border-radius: 10px; background: var(--bg-surface-muted); font-size: .8rem; color: var(--text-secondary); line-height: 1.5; }
+.df-note strong { color: inherit; font-weight: 700; }
+.df-note a { color: var(--accent); }
+.df-jump { display: flex; flex-wrap: wrap; gap: .4rem; position: sticky; top: 64px; z-index: 4; padding: .5rem 0; background: var(--bg-body, var(--bg-surface-muted)); }
+.df-jump button { border: 1px solid var(--border-color); background: var(--bg-surface); color: inherit; border-radius: 999px; padding: .3rem .8rem; font-size: .78rem; font-weight: 600; }
+.df-jump button:hover { border-color: var(--accent); color: var(--accent); }
+.df-bill-layout > div { gap: 1.25rem !important; }
+
+/* jump chips stay on top; keep the card title visible after a jump */
+[id^="bill-"] { scroll-margin-top: 8rem; }

@@ -124,3 +124,16 @@ describe("logo picture rules", () => {
     assert.equal(billErrorText("OTHER", "fallback"), "fallback");
   });
 });
+
+import { widthProblem, standardWidth } from "./billText.ts";
+describe("printer width", () => { it("empty means standard, numbers are checked", () => {
+  assert.deepEqual(widthProblem(""), { value: null, error: null });
+  assert.deepEqual(widthProblem(" 72 "), { value: 72, error: null });
+  assert.equal(widthProblem("72.46").value, 72.5);
+  assert.ok(widthProblem("abc").error);
+  assert.ok(widthProblem("20").error);
+  assert.ok(widthProblem("500").error);
+  assert.equal(standardWidth([{ id: "80mm", printable_mm: 70 }], "80mm"), 70);
+  assert.equal(standardWidth([], "80mm"), null);
+});
+});
