@@ -1,6 +1,49 @@
 @import "tailwindcss";
 
 :root {
+  /* Funova default theme (Marine). The real theme comes from the server and is set on <html> by ThemeProvider. */
+  --bg-app: #EFF3F9;
+  --bg-surface: #FFFFFF;
+  --bg-surface-muted: #E7ECF5;
+  --bg-table-head: #E7ECF5;
+  --bg-header: #FFFFFF;
+  --header-text: #14181F;
+  --header-muted: #556070;
+  --header-input-bg: #E7ECF5;
+  --input-bg: #FFFFFF;
+  --text-primary: #14181F;
+  --text-secondary: #556070;
+  --border-color: #E2E6EC;
+  --bg-sidebar: #0F1B2D;
+  --sidebar-fill: #0F1B2D;
+  --text-sidebar: #FFFFFF;
+  --text-sidebar-muted: #A9B4C6;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --nav-hover-bg: rgba(255, 255, 255, 0.08);
+  --nav-active-bg: rgba(255, 255, 255, 0.14);
+  --nav-active-text: #FFFFFF;
+  --nav-bar: #5B8DEF;
+  --accent: #1D5BD8;
+  --accent-hover: #184CB5;
+  --accent-soft: rgba(29, 91, 216, 0.1);
+  --accent-contrast: #FFFFFF;
+  --accent-amber: #1D5BD8;
+  --accent-amber-hover: #184CB5;
+  --btn-primary-bg: #1D5BD8;
+  --btn-primary-hover: #184CB5;
+  --btn-primary-text: #FFFFFF;
+  --btn-primary-fill: #1D5BD8;
+  --focus-ring: 0 0 0 3px rgba(29, 91, 216, 0.35);
+  --hero-fill: linear-gradient(135deg, #2A66E0, #0F1B2D);
+  --hero-from: #2A66E0;
+  --hero-to: #0F1B2D;
+  --hero-text: #FFFFFF;
+  --radius-btn: 10px;
+  --radius-card: 14px;
+  --shadow-sm: 0 1px 2px rgba(16,24,40,0.06), 0 1px 3px rgba(16,24,40,0.07);
+  --shadow-md: 0 12px 28px rgba(16,24,40,0.12);
+  --font-active: var(--font-inter), var(--font-deva), system-ui, sans-serif;
+  --font-numbers: var(--font-inter), system-ui, sans-serif;
   /* Funova design tokens: forest green + warm cream (light) */
   --fv-green-950: #082e23;
   --fv-green-900: #0b3a2c;
@@ -17,37 +60,6 @@
   --fv-blue: #1d4ed8;
   --fv-blue-soft: #dbeafe;
 
-  --bg-app: #f6f4ee;
-  --bg-surface: #ffffff;
-  --bg-surface-muted: #f1efe7;
-  --bg-table-head: #f3f1e9;
-  --bg-sidebar: #0f4d3a;
-  --bg-header: #ffffff;
-  --header-text: #14231d;
-  --header-muted: #5b6b63;
-  --header-input-bg: #f3f1e9;
-  --text-primary: #14231d;
-  --text-secondary: #5b6b63;
-  --text-sidebar: #f4faf7;
-  --text-sidebar-muted: #a8d5c2;
-  --border-color: #e3e0d4;
-  --sidebar-border: #1d6a52;
-  --accent: #104e3b;
-  --accent-hover: #0b3a2c;
-  --accent-soft: rgba(16, 78, 59, 0.1);
-  --accent-contrast: #ffffff;
-  --accent-amber: #104e3b;
-  --accent-amber-hover: #0b3a2c;
-  --btn-primary-bg: #104e3b;
-  --btn-primary-hover: #0b3a2c;
-  --btn-primary-text: #ffffff;
-  --input-bg: #ffffff;
-  --focus-ring: 0 0 0 3px rgba(22, 121, 90, 0.35);
-  --radius-card: 14px;
-  --radius-btn: 10px;
-  --shadow-sm: 0 1px 3px rgba(20, 35, 29, 0.06), 0 1px 2px rgba(20, 35, 29, 0.04);
-  --shadow-md: 0 12px 28px rgba(20, 35, 29, 0.1);
-  --font-active: var(--font-dm-sans), system-ui, -apple-system, sans-serif;
 
   /* Bootstrap integration */
   --bs-body-bg: var(--bg-app);
@@ -57,43 +69,49 @@
 }
 
 :root[data-mode="dark"] {
-  --bg-app: #0c1511;
-  --bg-surface: #131f1a;
-  --bg-surface-muted: #1a2a23;
-  --bg-table-head: #172620;
-  --bg-sidebar: #08201a;
-  --bg-header: #131f1a;
-  --header-text: #eef6f2;
-  --header-muted: #93a89e;
-  --header-input-bg: #1a2a23;
-  --text-primary: #eef6f2;
-  --text-secondary: #93a89e;
-  --text-sidebar: #eef6f2;
-  --text-sidebar-muted: #8fb5a4;
-  --border-color: #22362d;
-  --sidebar-border: #17332a;
-  --accent: #4cc79a;
-  --accent-hover: #6fd9b0;
-  --accent-soft: rgba(76, 199, 154, 0.16);
-  --accent-contrast: #06251b;
-  --btn-primary-bg: #2e9c76;
-  --btn-primary-hover: #38b189;
-  --btn-primary-text: #04170f;
-  --input-bg: #0f1a15;
-  --focus-ring: 0 0 0 3px rgba(76, 199, 154, 0.4);
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 14px 30px rgba(0, 0, 0, 0.5);
-}
-
-:root[data-accent="emerald"] {
-  --btn-primary-bg: #10b981;
-  --btn-primary-hover: #059669;
-  --btn-primary-text: #062118;
-}
-
-:root[data-radius="rounded"] {
-  --radius-card: 18px;
-  --radius-btn: 12px;
+  /* Funova default theme (Marine). The real theme comes from the server and is set on <html> by ThemeProvider. */
+  --bg-app: #0C0F16;
+  --bg-surface: #151A22;
+  --bg-surface-muted: #1E232D;
+  --bg-table-head: #1E232D;
+  --bg-header: #151A22;
+  --header-text: #EEF1F5;
+  --header-muted: #A3ADBA;
+  --header-input-bg: #1E232D;
+  --input-bg: #10141B;
+  --text-primary: #EEF1F5;
+  --text-secondary: #A3ADBA;
+  --border-color: #303640;
+  --bg-sidebar: #0C1523;
+  --sidebar-fill: #0C1523;
+  --text-sidebar: #FFFFFF;
+  --text-sidebar-muted: #A9B4C6;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --nav-hover-bg: rgba(255, 255, 255, 0.08);
+  --nav-active-bg: rgba(255, 255, 255, 0.14);
+  --nav-active-text: #FFFFFF;
+  --nav-bar: #5B8DEF;
+  --accent: #3E7EFE;
+  --accent-hover: #5B91FE;
+  --accent-soft: rgba(62, 126, 254, 0.16);
+  --accent-contrast: #07120E;
+  --accent-amber: #3E7EFE;
+  --accent-amber-hover: #5B91FE;
+  --btn-primary-bg: #3D7EFD;
+  --btn-primary-hover: #6095FD;
+  --btn-primary-text: #07120E;
+  --btn-primary-fill: #3D7EFD;
+  --focus-ring: 0 0 0 3px rgba(62, 126, 254, 0.45);
+  --hero-fill: linear-gradient(135deg, #2254B8, #0E1829);
+  --hero-from: #2254B8;
+  --hero-to: #0E1829;
+  --hero-text: #FFFFFF;
+  --radius-btn: 10px;
+  --radius-card: 14px;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.06), 0 1px 3px rgba(0,0,0,0.07);
+  --shadow-md: 0 12px 28px rgba(0,0,0,0.5);
+  --font-active: var(--font-inter), var(--font-deva), system-ui, sans-serif;
+  --font-numbers: var(--font-inter), system-ui, sans-serif;
 }
 
 :root[data-density="compact"] .pos-table td,
@@ -200,7 +218,7 @@ body {
 
 /* Sidebar: the menu scrolls inside the green bar when the window is short, so it never spills onto the page */
 .pos-sidebar {
-  background: var(--bg-sidebar);
+  background: var(--sidebar-fill, var(--bg-sidebar));
   color: var(--text-sidebar);
   border-right: 1px solid var(--sidebar-border);
   transition: width 0.24s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.25s ease;
@@ -223,15 +241,15 @@ body {
 }
 
 .pos-nav-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: var(--nav-hover-bg);
+  color: var(--nav-active-text);
 }
 
 .pos-nav-btn.active {
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
   border-color: transparent;
-  box-shadow: inset 3px 0 0 #7fd1ad;
+  box-shadow: inset 3px 0 0 var(--nav-bar);
   font-weight: 600;
 }
 
@@ -246,7 +264,7 @@ body {
 /* Primary Button */
 .pos-btn-primary,
 .pos-btn-amber {
-  background: var(--btn-primary-bg);
+  background: var(--btn-primary-fill, var(--btn-primary-bg));
   color: var(--btn-primary-text);
   border: 1px solid transparent;
   border-radius: var(--radius-btn);
@@ -258,7 +276,7 @@ body {
 .pos-btn-primary:hover:not(:disabled),
 .pos-btn-amber:hover:not(:disabled) {
   background: var(--btn-primary-hover);
-  box-shadow: 0 4px 12px rgba(16, 78, 59, 0.22);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--btn-primary-bg) 30%, transparent);
 }
 
 .pos-btn-primary:active:not(:disabled),
@@ -652,7 +670,7 @@ body.fv-scroll-locked { overflow: hidden; }
   color: var(--text-secondary);
 }
 .fv-chip-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.fv-chip-success { background: var(--fv-green-100); color: var(--fv-green-800); }
+.fv-chip-success { background: var(--brand-soft); color: var(--brand-ink); }
 .fv-chip-warning { background: var(--fv-amber-soft); color: var(--fv-amber); }
 .fv-chip-danger { background: var(--fv-red-soft); color: var(--fv-red); }
 .fv-chip-info { background: var(--fv-blue-soft); color: var(--fv-blue); }
@@ -918,20 +936,20 @@ body.fv-scroll-locked { overflow: hidden; }
 
 /* ---------- sign-in pages: invitation card ---------- */
 .fv-invite-card { border: 1px solid var(--border-color); background: var(--bg-surface, #fff); border-radius: 14px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(16, 24, 20, 0.04); }
-.fv-invite-logo { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; font-size: 1.15rem; color: #fff; background: linear-gradient(135deg, #104e3b 0%, #16795a 100%); }
+.fv-invite-logo { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; font-size: 1.15rem; color: #fff; background: var(--hero-fill); }
 .fv-invite-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--border-color); font-size: 0.86rem; }
 .fv-invite-facts dt { font-weight: 500; color: var(--text-secondary); }
 .fv-invite-facts dd { margin: 0; font-weight: 600; text-align: right; word-break: break-word; }
 
 /* ---------- two-step setup (forced screen) and notices ---------- */
-.fv-chip-brand { background: var(--fv-green-100); color: var(--fv-green-800); }
+.fv-chip-brand { background: var(--brand-soft); color: var(--brand-ink); }
 .fv-notice { border: 1px solid var(--border-color); background: var(--bg-surface-muted, #f3f6f4); border-radius: 12px; padding: 10px 14px; font-size: 0.86rem; color: var(--text-secondary); }
 .fv-notice-warn { border-color: rgba(217, 119, 6, 0.35); background: var(--fv-amber-soft); color: var(--fv-amber); font-weight: 600; }
 .fv-stepper { display: flex; gap: 8px; list-style: none; padding: 0; margin: 0; }
 .fv-stepper li { flex: 1 1 0; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--text-muted); padding-top: 10px; border-top: 3px solid var(--border-color); }
-.fv-stepper li.is-done, .fv-stepper li.is-current { border-top-color: var(--fv-green-600, #16795a); color: var(--text-primary); }
+.fv-stepper li.is-done, .fv-stepper li.is-current { border-top-color: var(--brand-solid); color: var(--text-primary); }
 .fv-stepper-dot { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 0.7rem; font-weight: 700; background: var(--border-color); color: var(--text-secondary); flex: 0 0 20px; }
-.is-current .fv-stepper-dot, .is-done .fv-stepper-dot { background: var(--fv-green-600, #16795a); color: #fff; }
+.is-current .fv-stepper-dot, .is-done .fv-stepper-dot { background: var(--brand-solid); color: var(--brand-on-solid); }
 .fv-stepper-label { font-weight: 600; }
 .fv-setup-grid { display: grid; grid-template-columns: auto 1fr; gap: 24px; align-items: start; }
 .fv-qr-panel { display: flex; flex-direction: column; align-items: center; padding: 14px; border: 1px solid var(--border-color); border-radius: 14px; background: #fff; }
@@ -942,11 +960,11 @@ body.fv-scroll-locked { overflow: hidden; }
 /* ---------- "require two-step" modal ---------- */
 .fv-day-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .fv-day-choice { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 64px; padding: 8px 6px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-surface, #fff); color: var(--text-primary); font-size: 0.86rem; transition: border-color .12s, background .12s, box-shadow .12s; }
-.fv-day-choice:hover { border-color: var(--fv-green-600, #16795a); }
-.fv-day-choice.is-selected { border-color: var(--fv-green-600, #16795a); background: var(--fv-green-100); box-shadow: 0 0 0 3px rgba(22, 121, 90, 0.15); }
+.fv-day-choice:hover { border-color: var(--brand-solid); }
+.fv-day-choice.is-selected { border-color: var(--brand-solid); background: var(--brand-soft); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-solid) 18%, transparent); }
 .fv-day-choice .fv-hint { font-size: 0.68rem; text-align: center; }
 @media (max-width: 575.98px) { .fv-day-grid { grid-template-columns: repeat(3, 1fr); } }
-.fv-icon-tile { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; display: grid; place-items: center; background: var(--fv-green-100); color: var(--fv-green-800); }
+.fv-icon-tile { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-ink); }
 .fv-block { padding-top: 4px; }
 .fv-table th { font-size: 0.74rem; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; border-bottom-color: var(--border-color); }
 .fv-table td { border-bottom-color: var(--border-color); font-size: 0.88rem; }
