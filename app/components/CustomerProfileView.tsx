@@ -57,6 +57,11 @@ export default function CustomerProfileView({ id }: { id: string }) {
     catch (e) { setError(e instanceof ApiError ? e.message : "Could not load this customer."); }
   }, [id]);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === "visible") void load(); };
+    document.addEventListener("visibilitychange", again); window.addEventListener("focus", again);
+    return () => { document.removeEventListener("visibilitychange", again); window.removeEventListener("focus", again); };
+  }, [load]);
   const reload = useCallback(async () => { setLedgerKey((k) => k + 1); await load(); }, [load]);
 
   const tabs = useMemo(() => {

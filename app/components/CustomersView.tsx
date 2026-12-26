@@ -10,7 +10,6 @@ import { ApiError } from "../lib/apiClient";
 import { SEGMENT_TEXT, SORT_TEXT, displayName, isQuiet, lastVisitText } from "../lib/customerText";
 import { formatRupees } from "../lib/money";
 import { useAction } from "../lib/useAction";
-import { useFeatures } from "../lib/useFeatures";
 import PageHeader from "./PageHeader";
 import ReadOnlyNote from "./setup/ReadOnlyNote";
 import { CuAvatar, TagPill } from "./customers/Bits";
@@ -31,9 +30,11 @@ export default function CustomersView() {
   const { canAnywhere } = useAuth();
   const canManage = canAnywhere("customer.manage");
   const canMarket = canAnywhere("marketing.manage");
-  const features = useFeatures();
-  const showPoints = features.on("loyalty");
-  const showOwes = features.on("customer_credit");
+  // What to show comes from the answer of the server (it is empty when the feature is off), not from a remembered plan,
+  // so switching udhaar or loyalty on or off shows up at once, on the next load or when you come back to this tab.
+  const [summary, setSummary] = useState<CustomerSummary | null>(null);
+  const showPoints = summary?.points_outstanding != null;
+  const showOwes = summary?.credit_due_paise != null;
   const { run, busy } = useAction();
 
   const [search, setSearch] = useState("");
@@ -46,7 +47,6 @@ export default function CustomersView() {
   const [rows, setRows] = useState<CustomerRow[] | null>(null);
   const [meta, setMeta] = useState({ total: 0, pages: 1 });
   const [error, setError] = useState<string | null>(null);
-  const [summary, setSummary] = useState<CustomerSummary | null>(null);
   const [tags, setTags] = useState<TagCount[]>([]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<CustomerRow | "new" | null>(null);
@@ -67,6 +67,11 @@ export default function CustomersView() {
   }, []);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
   useEffect(() => { const t = setTimeout(() => void loadSide(), 0); return () => clearTimeout(t); }, [loadSide]);
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === "visible") { void load(); void loadSide(); } };
+    document.addEventListener("visibilitychange", again); window.addEventListener("focus", again);
+    return () => { document.removeEventListener("visibilitychange", again); window.removeEventListener("focus", again); };
+  }, [load, loadSide]);
   const reload = async () => { setPicked(new Set()); await Promise.all([load(), loadSide()]); };
 
   const back = () => { setPage(1); setPicked(new Set()); };
