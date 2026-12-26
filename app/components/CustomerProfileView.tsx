@@ -1,220 +1,140 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { FaArrowLeft, FaGift, FaStar, FaUserCircle } from "react-icons/fa";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { FaArrowLeft, FaBirthdayCake, FaEnvelope, FaPen, FaPhoneAlt, FaStar, FaWhatsapp } from "react-icons/fa";
+import "../customers.css";
 import { useAuth } from "../context/AuthContext";
-import { crmApi, type CustomerOrderRow, type CustomerProfile, type LedgerRow, type Paged } from "../lib/api/crmApi";
+import { crmApi, type CustomerProfile } from "../lib/api/crmApi";
+import type { CustomerFull } from "../lib/api/orderToolsApi";
 import { ApiError } from "../lib/apiClient";
-import { KIND_TEXT, multiplierText, signed } from "../lib/crmText";
-import { formatDate, formatDateTime } from "../lib/format";
-import { formatRupees } from "../lib/money";
-import { orderStatusLabel } from "../lib/orderLabels";
+import { birthdayText, displayName } from "../lib/customerText";
+import { customerBookApi } from "../lib/api/customerBookApi";
 import { useAction } from "../lib/useAction";
-import { useFeatures } from "../lib/useFeatures";
 import { useTabParam } from "../lib/useTabParam";
-import PageHeader from "./PageHeader";
+import { CuAvatar, TagPill } from "./customers/Bits";
+import CreditTab from "./customers/CreditTab";
+import CustomerFormModal from "./customers/CustomerFormModal";
+import DeleteCustomers from "./customers/DeleteCustomers";
+import MergeModal from "./customers/MergeModal";
+import OfferModal from "./customers/OfferModal";
+import PointsModal from "./customers/PointsModal";
+import PrivacyTab from "./customers/PrivacyTab";
+import ProfileOverview from "./customers/ProfileOverview";
+import { CouponsTab, OrdersTab, PointsTab } from "./customers/ProfileTabs";
 import Button from "./ui/Button";
-import FormField from "./ui/FormField";
-import Modal from "./ui/Modal";
-import StatusChip from "./ui/StatusChip";
-import { EmptyState, ErrorState, LoadingState, PagedControls } from "./ui/StateBoxes";
+import ConfirmDialog from "./ui/ConfirmDialog";
+import MenuButton from "./ui/MenuButton";
+import { ErrorState, LoadingState } from "./ui/StateBoxes";
 
-const TABS = ["orders", "points"] as const;
+const TABS = ["overview", "orders", "points", "coupons", "udhaar", "privacy"] as const;
+type Tab = (typeof TABS)[number];
 
-/** One guest: how often they come, what they spend, what they like, their points and every bill. */
+/** One guest on a page of their own: numbers, chart, every bill, points, coupons, pay-later account and privacy. */
 export default function CustomerProfileView({ id }: { id: string }) {
+  const router = useRouter();
   const { canAnywhere } = useAuth();
-  const features = useFeatures();
-  const canAdjust = canAnywhere("marketing.manage");
-  const [profile, setProfile] = useState<CustomerProfile | null>(null);
+  const canManage = canAnywhere("customer.manage");
+  const canMarket = canAnywhere("marketing.manage");
+  const canPay = canAnywhere("payment.take");
+  const canLimit = canAnywhere("outlet.settings.manage");
+  const { run, busy } = useAction();
+  const [p, setP] = useState<CustomerProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useTabParam(TABS);
+  const [tab, setTab] = useTabParam<Tab>(TABS);
+  const [editing, setEditing] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
+  const [offering, setOffering] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [erasing, setErasing] = useState(false);
+  const [eraseErr, setEraseErr] = useState<string | null>(null);
+  const [ledgerKey, setLedgerKey] = useState(0);
 
   const load = useCallback(async () => {
-    try { setProfile(await crmApi.profile(id)); setError(null); }
+    try { setP(await crmApi.profile(id)); setError(null); }
     catch (e) { setError(e instanceof ApiError ? e.message : "Could not load this customer."); }
   }, [id]);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
+  const reload = useCallback(async () => { setLedgerKey((k) => k + 1); await load(); }, [load]);
 
-  if (error) return <ErrorState message={error} onRetry={() => void load()} />;
-  if (!profile) return <LoadingState label="Loading the customer..." />;
-  const { customer: c, stats, loyalty, top_items } = profile;
-  const showPoints = !!loyalty;
-  const activeTab = tab === "points" && !showPoints ? "orders" : tab;
+  const tabs = useMemo(() => {
+    if (!p) return [] as Array<{ key: Tab; label: string; n?: number }>;
+    return [
+      { key: "overview" as const, label: "Overview" },
+      { key: "orders" as const, label: "Orders", n: p.stats.visits },
+      ...(p.features.loyalty && p.loyalty ? [{ key: "points" as const, label: "Points" }] : []),
+      ...(p.features.coupons ? [{ key: "coupons" as const, label: "Coupons" }] : []),
+      ...(p.features.credit ? [{ key: "udhaar" as const, label: "Udhaar" }] : []),
+      { key: "privacy" as const, label: "Privacy" },
+    ];
+  }, [p]);
+
+  if (error) return <div className="d-flex flex-column gap-3"><Link href="/customers" className="fw-semibold text-decoration-none"><FaArrowLeft size={11} /> All customers</Link><ErrorState message={error} onRetry={() => void load()} /></div>;
+  if (!p) return <LoadingState label="Loading the customer..." />;
+
+  const c = p.customer;
+  const name = displayName(c);
+  const active = tabs.some((t) => t.key === tab) ? tab : "overview";
+  const hasContact = !!(c.phone || c.email);
+  const birthday = birthdayText(c.date_of_birth);
+  const asFull: CustomerFull = { ...c, name: c.name };
+
+  const erase = async ({ reason }: { reason?: string }) => {
+    setEraseErr(null);
+    const ok = await run(() => customerBookApi.erase(id, reason ?? ""), { silent: true, onError: (m) => setEraseErr(m), success: "Personal data erased.", successTitle: name });
+    if (ok) { setErasing(false); await load(); }
+  };
 
   return (
     <div className="d-flex flex-column gap-3">
-      <Link href="/customers" className="small text-decoration-none d-inline-flex align-items-center gap-1" style={{ width: "fit-content" }}>
-        <FaArrowLeft size={10} /> All customers
-      </Link>
-      <PageHeader badge="Customer" title={c.name} icon={<FaUserCircle />}
-        subtitle={[c.phone, c.email].filter(Boolean).join(" · ") || "No phone or email saved"}
-        actions={loyalty?.tier ? <StatusChip tone="info" dot={false}><FaStar size={10} className="me-1" />{loyalty.tier.name} member</StatusChip> : undefined} />
+      <Link href="/customers" className="fw-semibold text-decoration-none d-inline-flex align-items-center gap-2" style={{ width: "fit-content", fontSize: "1rem" }}><FaArrowLeft size={12} /> All customers</Link>
 
-      <div className="row g-3">
-        <Stat label="Visits" value={String(stats.visits)} note={stats.last_visit_at ? `Last: ${formatDate(stats.last_visit_at)}` : "No paid bill yet"} />
-        <Stat label="Total spent" value={formatRupees(stats.spend_paise)} note={stats.first_visit_at ? `Since ${formatDate(stats.first_visit_at)}` : undefined} />
-        <Stat label="Average bill" value={stats.visits ? formatRupees(stats.average_bill_paise) : "-"} />
-        {loyalty && (
-          <Stat label="Points" value={String(loyalty.points)} note={`Worth ${formatRupees(loyalty.worth_paise)}`} accent
-            action={canAdjust ? <Button size="sm" variant="soft" leftIcon={<FaGift size={10} />} onClick={() => setAdjusting(true)}>Give or take points</Button> : undefined} />
-        )}
-      </div>
-
-      {loyalty?.next_tier && (
-        <div className="pos-surface p-3 small">
-          <FaStar className="me-2" style={{ color: "var(--accent)" }} />
-          Spend <strong>{formatRupees(loyalty.next_tier.to_go_paise)}</strong> more to become a <strong>{loyalty.next_tier.name}</strong> member
-          {loyalty.tier ? ` (now ${loyalty.tier.name}, earns ${multiplierText(loyalty.tier.earn_multiplier_bp)} points)` : ""}.
-        </div>
-      )}
-
-      <div className="row g-3">
-        <div className="col-12 col-lg-8">
-          <div className="pos-surface p-3 p-md-4">
-            <div className="d-flex gap-2 mb-3" role="tablist">
-              <button type="button" role="tab" aria-selected={activeTab === "orders"} className={`pos-pill ${activeTab === "orders" ? "active" : ""}`} onClick={() => setTab("orders")}>Bills</button>
-              {showPoints && <button type="button" role="tab" aria-selected={activeTab === "points"} className={`pos-pill ${activeTab === "points" ? "active" : ""}`} onClick={() => setTab("points")}>Points history</button>}
+      <div className="cu-hero">
+        <div className="cu-hero-band" />
+        <div className="cu-hero-body">
+          <div className="cu-hero-id"><CuAvatar name={name} seed={c.id} size={92} /></div>
+          <div className="cu-hero-main">
+            <div className="d-flex flex-wrap align-items-center gap-2"><h1 className="cu-hero-title mb-0">{name}</h1>{p.loyalty?.tier && <span className="cu-tier"><FaStar size={11} />{p.loyalty.tier.name}</span>}{c.tags.map((t) => <TagPill key={t} tag={t} />)}</div>
+            <div className="cu-facts">
+              {c.phone && <span><FaPhoneAlt size={12} />{c.phone}</span>}
+              {c.email && <span><FaEnvelope size={12} />{c.email}</span>}
+              {birthday && <span><FaBirthdayCake size={12} />{birthday}</span>}
+              {!c.phone && !c.email && <span>No phone or email saved</span>}
             </div>
-            {activeTab === "orders" ? <OrdersTab id={id} /> : <PointsTab id={id} />}
           </div>
-        </div>
-        <div className="col-12 col-lg-4 d-flex flex-column gap-3">
-          <div className="pos-surface p-3 p-md-4">
-            <div className="fw-semibold mb-2">Orders the most</div>
-            {top_items.length === 0 ? <div className="small text-secondary">Nothing yet. This fills up after a few paid bills.</div> : (
-              <ol className="mb-0 ps-3 small d-flex flex-column gap-1">
-                {top_items.map((t) => <li key={t.name}><strong>{t.name}</strong> <span className="text-secondary">· {Number(t.quantity)} in {t.orders} {t.orders === 1 ? "bill" : "bills"}</span></li>)}
-              </ol>
-            )}
-          </div>
-          <div className="pos-surface p-3 p-md-4 small d-flex flex-column gap-1">
-            <div className="fw-semibold mb-1">Details</div>
-            <Row k="Phone" v={c.phone} /><Row k="Email" v={c.email} /><Row k="GST number" v={c.tax_number} /><Row k="Address" v={c.address} /><Row k="Note" v={c.notes} />
-            {!features.ready ? null : !features.on("loyalty") && <div className="text-secondary mt-2">Loyalty points are not part of your plan.</div>}
+          <div className="cu-hero-actions">
+            {canManage && <Button variant="secondary" leftIcon={<FaPen size={12} />} onClick={() => setEditing(true)}>Edit</Button>}
+            {canMarket && p.features.coupons && <Button leftIcon={<FaWhatsapp size={14} />} onClick={() => setOffering(true)} disabled={!hasContact}>Send a coupon</Button>}
+            <MenuButton label="More" items={[
+              ...(canManage ? [{ label: "Join a duplicate", onSelect: () => setMerging(true) }] : []),
+              { label: "Download their data", onSelect: () => setTab("privacy") },
+              ...(canManage ? [{ label: "Delete customer", tone: "danger" as const, separated: true, onSelect: () => setDeleting(true) }] : []),
+            ]} />
           </div>
         </div>
       </div>
 
-      {adjusting && <AdjustModal id={id} name={c.name} balance={loyalty?.points ?? 0} onClose={() => setAdjusting(false)} onDone={load} />}
+      <div className="cu-tabs" role="tablist" aria-label="Customer sections">
+        {tabs.map((t) => <button key={t.key} type="button" role="tab" aria-selected={active === t.key} className={`cu-tab ${active === t.key ? "active" : ""}`} onClick={() => setTab(t.key)}>{t.label}{t.n ? <span className="n">{t.n}</span> : null}</button>)}
+      </div>
+
+      {active === "overview" && <ProfileOverview p={p} onSeeBills={() => setTab("orders")} />}
+      {active === "orders" && <OrdersTab id={id} />}
+      {active === "points" && p.loyalty && <PointsTab id={id} points={p.loyalty.points} worthPaise={p.loyalty.worth_paise} canAdjust={canMarket} onAdjust={() => setAdjusting(true)} refreshKey={ledgerKey} />}
+      {active === "coupons" && <CouponsTab id={id} used={p.coupons_used} canSend={canMarket} hasContact={hasContact} onSend={() => setOffering(true)} />}
+      {active === "udhaar" && p.features.credit && <CreditTab id={id} name={name} account={p.credit ? { customer_id: id, ...p.credit } : null} canPay={canPay} canLimit={canLimit} onChanged={reload} />}
+      {active === "privacy" && <PrivacyTab id={id} name={name} consents={p.consents} canManage={canManage} onChanged={reload} onDelete={() => setDeleting(true)} onErase={() => setErasing(true)} />}
+
+      {editing && <CustomerFormModal customer={asFull} onClose={() => setEditing(false)} onSaved={reload} />}
+      {adjusting && <PointsModal id={id} name={name} balance={p.loyalty?.points ?? 0} onClose={() => setAdjusting(false)} onDone={reload} />}
+      {offering && <OfferModal audience={{ label: name, segment: { customer_ids: [id] } }} onClose={() => setOffering(false)} />}
+      {merging && <MergeModal id={id} name={name} onClose={() => setMerging(false)} onDone={reload} />}
+      {deleting && <DeleteCustomers ids={[id]} label={name} onClose={() => setDeleting(false)} onDone={async () => { router.push("/customers"); }} />}
+      <ConfirmDialog open={erasing} danger title={`Erase personal data of ${name}?`} confirmLabel="Erase for good" requireReason reasonLabel="Why are you erasing it?" reasonSuggestions={["Guest asked us to", "Wrong person saved"]}
+        description="Their name, phone, email and address are wiped. Bills stay, without a name." hint="This cannot be undone. If you only want them out of the list, use Delete customer instead." error={eraseErr} submitting={busy}
+        onCancel={() => { setErasing(false); setEraseErr(null); }} onConfirm={(d) => void erase(d)} />
     </div>
-  );
-}
-
-function Stat({ label, value, note, accent, action }: { label: string; value: string; note?: string; accent?: boolean; action?: React.ReactNode }) {
-  return (
-    <div className="col-6 col-lg-3">
-      <div className="pos-surface p-3 h-100 d-flex flex-column gap-1">
-        <div className="small text-secondary">{label}</div>
-        <div className="fw-bold tabular-nums" style={{ fontSize: "1.5rem", color: accent ? "var(--accent)" : undefined }}>{value}</div>
-        {note && <div className="small text-secondary">{note}</div>}
-        {action && <div className="mt-1">{action}</div>}
-      </div>
-    </div>
-  );
-}
-
-const Row = ({ k, v }: { k: string; v: string | null }) => (
-  <div className="d-flex justify-content-between gap-3"><span className="text-secondary">{k}</span><span className="text-end">{v || "-"}</span></div>
-);
-
-/** `fetcher` must stay the same function between renders (wrap it in useCallback). */
-function usePaged<T>(fetcher: (page: number) => Promise<Paged<T>>) {
-  const [page, setPage] = useState(1);
-  const [res, setRes] = useState<Paged<T> | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => { try { setRes(await fetcher(page)); setError(null); } catch (e) { setError(e instanceof ApiError ? e.message : "Could not load this list."); } }, [page, fetcher]);
-  useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
-  return { page, setPage, res, error, load };
-}
-
-function OrdersTab({ id }: { id: string }) {
-  const fetcher = useCallback((p: number) => crmApi.orders(id, p), [id]);
-  const { page, setPage, res, error, load } = usePaged<CustomerOrderRow>(fetcher);
-  if (error) return <ErrorState message={error} onRetry={() => void load()} />;
-  if (!res) return <LoadingState label="Loading bills..." />;
-  if (res.data.length === 0) return <EmptyState title="No bills yet" description="Pick this customer on a bill and it will show up here." />;
-  return (
-    <>
-      <div className="table-responsive">
-        <table className="table pos-table align-middle mb-0">
-          <thead><tr><th>Bill</th><th>Date</th><th>Items</th><th className="text-end">Discount</th><th className="text-end">Total</th><th>Status</th></tr></thead>
-          <tbody>
-            {res.data.map((o) => (
-              <tr key={o.id}>
-                <td className="fw-semibold">{o.bill_number ?? `Order ${o.order_no}`}</td>
-                <td>{formatDateTime(o.completed_at ?? o.ordered_at)}</td>
-                <td>{o.item_count}</td>
-                <td className="text-end tabular-nums">{o.discount_total_paise ? formatRupees(o.discount_total_paise) : "-"}</td>
-                <td className="text-end tabular-nums fw-semibold">{formatRupees(o.grand_total_paise)}{o.refunded_paise ? <div className="small text-danger fw-normal">Refunded {formatRupees(o.refunded_paise)}</div> : null}</td>
-                <td><StatusChip tone={o.status === "completed" ? "success" : o.status === "voided" || o.status === "cancelled" ? "neutral" : "warning"}>{orderStatusLabel(o.status)}</StatusChip></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <PagedControls page={page} pages={res.meta.pages} total={res.meta.total} limit={res.meta.limit} onPageChange={setPage} />
-    </>
-  );
-}
-
-function PointsTab({ id }: { id: string }) {
-  const fetcher = useCallback((p: number) => crmApi.ledger(id, p), [id]);
-  const { page, setPage, res, error, load } = usePaged<LedgerRow>(fetcher);
-  if (error) return <ErrorState message={error} onRetry={() => void load()} />;
-  if (!res) return <LoadingState label="Loading points..." />;
-  if (res.data.length === 0) return <EmptyState title="No points yet" description="Points are added when a bill with this customer is paid." />;
-  return (
-    <>
-      <div className="table-responsive">
-        <table className="table pos-table align-middle mb-0">
-          <thead><tr><th>When</th><th>What happened</th><th className="text-end">Points</th><th className="text-end">Balance</th></tr></thead>
-          <tbody>
-            {res.data.map((r) => (
-              <tr key={r.id}>
-                <td>{formatDateTime(r.created_at)}</td>
-                <td>{KIND_TEXT[r.kind] ?? r.kind}{r.bill_number ? <span className="text-secondary"> · {r.bill_number}</span> : null}{r.note ? <div className="small text-secondary">{r.note}</div> : null}</td>
-                <td className={`text-end tabular-nums fw-semibold ${r.points > 0 ? "text-success" : "text-danger"}`}>{signed(r.points)}</td>
-                <td className="text-end tabular-nums">{r.balance_after}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <PagedControls page={page} pages={res.meta.pages} total={res.meta.total} limit={res.meta.limit} onPageChange={setPage} />
-    </>
-  );
-}
-
-function AdjustModal({ id, name, balance, onClose, onDone }: { id: string; name: string; balance: number; onClose: () => void; onDone: () => void | Promise<void> }) {
-  const { run, busy } = useAction();
-  const [mode, setMode] = useState<"give" | "take">("give");
-  const [points, setPoints] = useState("");
-  const [note, setNote] = useState("");
-  const [touched, setTouched] = useState(false);
-  const n = /^\d+$/.test(points.trim()) ? Number(points) : 0;
-  const pointsErr = n > 0 ? (mode === "take" && n > balance ? `${name} has only ${balance} points.` : null) : "Type how many points, like 50.";
-  const noteErr = note.trim().length >= 3 ? null : "Write a reason (at least 3 letters). It shows in the history.";
-
-  const save = async () => {
-    setTouched(true);
-    if (pointsErr || noteErr) return;
-    const ok = await run(() => crmApi.adjustPoints(id, mode === "give" ? n : -n, note.trim()), { success: mode === "give" ? `${n} points given.` : `${n} points taken.`, successTitle: "Points updated" });
-    if (ok) { await onDone(); onClose(); }
-  };
-  return (
-    <Modal open onClose={onClose} title={`Points for ${name}`} description={`Now ${balance} points.`} size="sm" dismissible={!busy} dirty={!!points || !!note}
-      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void save()} loading={busy}>Save</Button></>}>
-      <div className="d-flex flex-column gap-3">
-        <div className="d-flex gap-2">
-          <button type="button" className={`pos-pill ${mode === "give" ? "active" : ""}`} onClick={() => setMode("give")}>Give points</button>
-          <button type="button" className={`pos-pill ${mode === "take" ? "active" : ""}`} onClick={() => setMode("take")}>Take points</button>
-        </div>
-        <FormField label="Points" required error={touched ? pointsErr : null}>{(p) => <input className="fv-input" {...p} inputMode="numeric" value={points} onChange={(e) => setPoints(e.target.value)} placeholder="50" />}</FormField>
-        <FormField label="Reason" required error={touched ? noteErr : null} hint="For example: birthday gift, or fixing a wrong bill.">{(p) => <input className="fv-input" {...p} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />}</FormField>
-      </div>
-    </Modal>
   );
 }
