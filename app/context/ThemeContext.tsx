@@ -4,18 +4,34 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { useAuth } from "./AuthContext";
 import { usePreferences } from "./PreferencesContext";
 import { themeApi } from "../lib/api/themeApi";
-import { DEFAULT_FONT_ID, DEFAULT_THEME_ID, isThemeId, type Finish, type FontId, type ThemeId } from "../lib/theme/catalog";
+import { DEFAULT_FONT_ID, DEFAULT_THEME_ID, type Finish } from "../lib/theme/catalog";
+import { isCustomWire, type CustomThemeWire } from "../lib/theme/custom";
+import { PAGE_PERMS } from "../data/navData";
 import { deriveTheme } from "../lib/theme/derive";
 import { THEME_REFRESH_EVENT, readThemeCache, writeThemeCache, type ThemeCache } from "../lib/theme/storage";
 
 interface ThemeContextValue {
   /** What is applied now (the default until the server answers). */
-  current: { id: ThemeId; accentHex: string | null; finish: Finish; fontId: FontId };
+  current: { id: string; accentHex: string | null; finish: Finish; fontId: string; custom?: CustomThemeWire | null };
   /** Ask the server again (after saving a choice, or when the active outlet changed). */
   refresh: () => void;
+  /** Themes switched on recently that this person has not opened Appearance to see yet (drives the small dot on the menu). */
+  hasUnseenNew: boolean;
+  /** Call when the person has seen the New themes. */
+  markNewSeen: () => void;
 }
 
-const FALLBACK = { id: DEFAULT_THEME_ID, accentHex: null, finish: "matte" as Finish, fontId: DEFAULT_FONT_ID };
+const SEEN_KEY = "funova_theme_seen_v1";
+const readSeen = (): string[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(SEEN_KEY) || "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+const FALLBACK = { id: DEFAULT_THEME_ID as string, accentHex: null, finish: "matte" as Finish, fontId: DEFAULT_FONT_ID as string, custom: null };
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 function buildCache(version: string, input: ThemeCache["input"]): ThemeCache {
@@ -40,11 +56,14 @@ function apply(vars: Record<string, string>) {
  * asks the server in the background, and only repaints when something actually changed.
  */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const { user, isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading, canAnywhere } = useAuth();
   const { prefs } = usePreferences();
   const [cache, setCache] = useState<ThemeCache | null>(() => readThemeCache());
   const [tick, setTick] = useState(0);
   const lastVersion = useRef<string | null>(cache?.version ?? null);
+  const [newIds, setNewIds] = useState<string[]>([]);
+  const [seen, setSeen] = useState<string[]>([]);
+  const canSeeThemes = (PAGE_PERMS.appearance ?? []).some((p) => canAnywhere(p));
 
   const refresh = useCallback(() => setTick((n) => n + 1), []);
 
@@ -66,12 +85,20 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         if (realm === "platform") {
           const v = await themeApi.platform.view();
           const t = v.mine.is_set ? v.mine.theme_id : v.default_theme;
-          input = { id: isThemeId(t) ? t : DEFAULT_THEME_ID, accentHex: v.mine.accent_hex, finish: v.mine.finish, fontId: v.default_font };
+          const def = v.themes.find((x) => x.id === t);
+          input = { id: def ? t : DEFAULT_THEME_ID, accentHex: v.mine.accent_hex, finish: v.mine.finish, fontId: v.default_font, custom: def?.def ?? null };
           version = JSON.stringify(input);
         } else {
           const e = await themeApi.effective("web");
-          input = { id: isThemeId(e.theme_id) ? e.theme_id : DEFAULT_THEME_ID, accentHex: e.accent_hex, finish: e.finish, fontId: e.font_id };
+          input = { id: e.theme_id, accentHex: e.accent_hex, finish: e.finish, fontId: e.font_id, custom: isCustomWire(e.custom) ? e.custom : null };
           version = e.version;
+          if (canSeeThemes) {
+            const o = await themeApi.options().catch(() => null);
+            if (alive && o) {
+              setSeen(readSeen());
+              setNewIds(o.themes.filter((x) => x.is_new).map((x) => x.id));
+            }
+          }
         }
         if (!alive || version === lastVersion.current) return;
         const next = buildCache(version, input);
@@ -85,7 +112,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [isLoading, isAuthenticated, realm, tick, user?.id]);
+  }, [isLoading, isAuthenticated, realm, tick, user?.id, canSeeThemes]);
 
   useEffect(() => {
     const again = () => document.visibilityState === "visible" && refresh();
@@ -104,12 +131,24 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.setAttribute("data-theme", cache?.input.id ?? DEFAULT_THEME_ID);
   }, [cache, prefs.mode]);
 
+  const markNewSeen = useCallback(() => {
+    try {
+      localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...readSeen(), ...newIds])].slice(-100)));
+    } catch {
+      // Not worth an error: the dot simply shows again next time.
+    }
+    setSeen((old) => [...new Set([...old, ...newIds])]);
+  }, [newIds]);
+
+  const hasUnseenNew = realm === "tenant" && newIds.some((id) => !seen.includes(id));
   const value = useMemo<ThemeContextValue>(
     () => ({
       current: cache ? cache.input : FALLBACK,
       refresh,
+      hasUnseenNew,
+      markNewSeen,
     }),
-    [cache, refresh],
+    [cache, refresh, hasUnseenNew, markNewSeen],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

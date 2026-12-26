@@ -1,4 +1,5 @@
-import type { Finish, FontId, ThemeId } from "./catalog";
+import type { Finish } from "./catalog";
+import type { CustomThemeWire } from "./custom";
 
 /**
  * The theme is kept on the device so the page paints in the right colours at once, before any network call.
@@ -10,7 +11,7 @@ export const THEME_REFRESH_EVENT = "funova-theme-refresh";
 export interface ThemeCache {
   /** Changes whenever the server's answer changes. */
   version: string;
-  input: { id: ThemeId; accentHex: string | null; finish: Finish; fontId: FontId };
+  input: { id: string; accentHex: string | null; finish: Finish; fontId: string; custom?: CustomThemeWire | null };
   light: Record<string, string>;
   dark: Record<string, string>;
 }

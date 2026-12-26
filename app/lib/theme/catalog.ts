@@ -3,12 +3,13 @@
  * Colours here are the designed values; `deriveTheme` turns them into the page's colour variables and keeps every pair readable.
  */
 export type ThemeId = "marine" | "haveli" | "chai" | "backwater" | "noir" | "gulmohar" | "lavender" | "himalaya";
-export type FontId = "inter" | "jakarta" | "manrope";
+export type FontId = "inter" | "jakarta" | "manrope" | "poppins" | "nunito" | "dmsans";
 export type Finish = "matte" | "glossy";
 export type Mode = "light" | "dark";
 
 export interface ThemeDef {
-  id: ThemeId;
+  /** A ready-made id, or `c…` for a theme the platform made. */
+  id: string;
   name: string;
   blurb: string;
   goodFor: string;
@@ -63,6 +64,12 @@ export const FONT_DEFS: FontDef[] = [
   { id: "inter", name: "Inter", blurb: "Neutral and very readable on small counter screens.", css: 'var(--font-inter), var(--font-deva), system-ui, sans-serif', numbers: 'var(--font-inter), system-ui, sans-serif' },
   { id: "jakarta", name: "Plus Jakarta Sans", blurb: "Rounded and modern, a little warmer.", css: 'var(--font-jakarta), var(--font-deva), system-ui, sans-serif', numbers: 'var(--font-inter), system-ui, sans-serif' },
   { id: "manrope", name: "Manrope", blurb: "Clean and slightly geometric.", css: 'var(--font-manrope), var(--font-deva), system-ui, sans-serif', numbers: 'var(--font-inter), system-ui, sans-serif' },
+  { id: "poppins", name: "Poppins", blurb: "Round and friendly, with a strong, sporty look.", css: 'var(--font-poppins), var(--font-deva), system-ui, sans-serif', numbers: 'var(--font-inter), system-ui, sans-serif' },
+  { id: "nunito", name: "Nunito Sans", blurb: "Soft and calm, easy on the eyes in long shifts.", css: 'var(--font-nunito), var(--font-deva), system-ui, sans-serif', numbers: 'var(--font-inter), system-ui, sans-serif' },
+  { id: "dmsans", name: "DM Sans", blurb: "Low-contrast and tidy, the console's earlier font.", css: 'var(--font-dmsans), var(--font-deva), system-ui, sans-serif', numbers: 'var(--font-inter), system-ui, sans-serif' },
 ];
 export const DEFAULT_FONT_ID: FontId = "inter";
 export const fontDef = (id: string): FontDef => FONT_DEFS.find((f) => f.id === id) ?? FONT_DEFS[0];
+
+/** Ids a theme can have: a ready-made id or a custom one. The server decides what exists. */
+export type ThemeKey = string;

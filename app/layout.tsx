@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Manrope, Noto_Sans_Devanagari, Plus_Jakarta_Sans } from "next/font/google";
+import { DM_Sans, Inter, Manrope, Noto_Sans_Devanagari, Nunito_Sans, Plus_Jakarta_Sans, Poppins } from "next/font/google";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./globals.css";
 import BootstrapClient from "./components/BootstrapClient";
@@ -15,6 +15,9 @@ import StepUpModal from "./components/ui/StepUpModal";
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
 const jakarta = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin"], display: "swap", preload: false });
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], display: "swap", preload: false });
+const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["400", "500", "600", "700"], display: "swap", preload: false });
+const nunito = Nunito_Sans({ variable: "--font-nunito", subsets: ["latin"], display: "swap", preload: false });
+const dmsans = DM_Sans({ variable: "--font-dmsans", subsets: ["latin"], display: "swap", preload: false });
 const deva = Noto_Sans_Devanagari({ variable: "--font-deva", subsets: ["devanagari"], display: "swap", preload: false });
 
 export const metadata: Metadata = {
@@ -28,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       data-bs-theme="light"
-      className={`${inter.variable} ${jakarta.variable} ${manrope.variable} ${deva.variable} h-full antialiased`}
+      className={`${inter.variable} ${jakarta.variable} ${manrope.variable} ${poppins.variable} ${nunito.variable} ${dmsans.variable} ${deva.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>

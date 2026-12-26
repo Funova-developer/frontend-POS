@@ -1,5 +1,6 @@
 import { contrast, darkenUntil, fromOklch, isHex, lightenUntil, mix, rgba, toOklch } from "./color.ts";
 import { DEFAULT_FONT_ID, fontDef, themeDef, type Finish, type Mode, type ThemeDef } from "./catalog.ts";
+import { buildCustomDef, isCustomWire, type CustomThemeWire } from "./custom.ts";
 
 /**
  * Turns "this theme, this finish, light or dark, maybe an outlet's own colour" into the CSS variables the whole app already reads.
@@ -12,6 +13,8 @@ export interface ThemeInput {
   finish: Finish;
   mode: Mode;
   fontId?: string;
+  /** The few colours of a theme the platform made (when `id` is one of them). */
+  custom?: CustomThemeWire | null;
 }
 export interface DerivedTheme {
   vars: Record<string, string>;
@@ -38,7 +41,7 @@ function accentFor(def: ThemeDef, custom: string | null | undefined, mode: Mode)
 }
 
 export function deriveTheme(input: ThemeInput): DerivedTheme {
-  const def = themeDef(input.id);
+  const def = isCustomWire(input.custom) ? buildCustomDef(input.id, input.custom) : themeDef(input.id);
   const dark = input.mode === "dark";
   const glossy = input.finish === "glossy";
   const custom = isHex(input.accentHex) ? input.accentHex.toUpperCase() : null;

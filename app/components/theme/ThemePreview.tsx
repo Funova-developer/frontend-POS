@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, type CSSProperties } from "react";
-import type { Finish, FontId, Mode } from "../../lib/theme/catalog";
+import type { Finish, Mode } from "../../lib/theme/catalog";
+import type { CustomThemeWire } from "../../lib/theme/custom";
 import { deriveTheme } from "../../lib/theme/derive";
 
 /**
@@ -9,17 +10,19 @@ import { deriveTheme } from "../../lib/theme/derive";
  * It carries its own colours (set on this box only), so it never changes the page around it.
  */
 export default function ThemePreview({
-  themeId, accentHex, finish, mode, fontId, compact = false, label,
+  themeId, accentHex, finish, mode, fontId, custom, compact = false, label,
 }: {
   themeId: string;
   accentHex?: string | null;
   finish: Finish;
   mode: Mode;
-  fontId?: FontId;
+  fontId?: string;
+  /** The few colours of a theme the platform made. Leave out for a ready-made theme. */
+  custom?: CustomThemeWire | null;
   compact?: boolean;
   label?: string;
 }) {
-  const { vars } = useMemo(() => deriveTheme({ id: themeId, accentHex, finish, mode, fontId }), [themeId, accentHex, finish, mode, fontId]);
+  const { vars } = useMemo(() => deriveTheme({ id: themeId, accentHex, finish, mode, fontId, custom }), [themeId, accentHex, finish, mode, fontId, custom]);
   const box: CSSProperties = {
     ...(vars as CSSProperties),
     display: "flex",

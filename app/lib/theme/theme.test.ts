@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { contrast, darkenUntil, fromOklch, isHex, toOklch } from "./color.ts";
 import { FONT_DEFS, THEME_DEFS, themeDef } from "./catalog.ts";
 import { deriveTheme, readablePairs } from "./derive.ts";
+import { buildCustomDef, isCustomWire } from "./custom.ts";
 
 const FINISHES = ["matte", "glossy"] as const;
 const MODES = ["light", "dark"] as const;
@@ -109,6 +110,45 @@ describe("what the page receives", () => {
   });
   it("the ids match the server's list", () => {
     assert.deepEqual(THEME_DEFS.map((t) => t.id), ["marine", "haveli", "chai", "backwater", "noir", "gulmohar", "lavender", "himalaya"]);
-    assert.deepEqual(FONT_DEFS.map((f) => f.id), ["inter", "jakarta", "manrope"]);
+    assert.deepEqual(FONT_DEFS.map((f) => f.id), ["inter", "jakarta", "manrope", "poppins", "nunito", "dmsans"]);
+  });
+});
+
+describe("themes the platform makes", () => {
+  const colours = ["#FFFFFF", "#000000", "#FFEB3B", "#00FF00", "#FF00FF", "#7DF9FF", "#D6247A", "#4A1D6B", "#808080", "#F7B500", "#0A0A0A", "#F5F5DC"];
+  for (const mode of MODES) {
+    for (const finish of FINISHES) {
+      for (const light_sidebar of [false, true]) {
+        it(`any three colours stay readable (${mode}, ${finish}, ${light_sidebar ? "white" : "dark"} menu)`, () => {
+          for (const sidebar of colours) {
+            for (const accent of colours) {
+              const highlight = colours[(colours.indexOf(sidebar) + colours.indexOf(accent) + 3) % colours.length];
+              const custom = { sidebar, accent, highlight, radius: 12, warm: false, light_sidebar, finish };
+              const { vars } = deriveTheme({ id: "cabc12345", finish, mode, custom });
+              for (const p of readablePairs(vars)) {
+                const c = contrast(p.fg, p.bg);
+                assert.ok(c >= p.min, `${sidebar}/${accent}/${highlight} ${p.name}: ${p.fg} on ${p.bg} is ${c.toFixed(2)}, needs ${p.min}`);
+              }
+            }
+          }
+        });
+      }
+    }
+  }
+  it("a bad or missing definition falls back instead of breaking", () => {
+    assert.equal(isCustomWire({ sidebar: "red" }), false);
+    const def = buildCustomDef("cx", null);
+    assert.ok(def.accent.startsWith("#"));
+    assert.ok(deriveTheme({ id: "cx", finish: "matte", mode: "light", custom: { sidebar: "nope" } as never }).vars["--accent"]);
+  });
+  it("a custom theme can still take a person's own colour", () => {
+    const custom = { sidebar: "#4A1D6B", accent: "#D6247A", highlight: "#F7B500", radius: 12, warm: false, light_sidebar: false, finish: "matte" as const };
+    const r = deriveTheme({ id: "cx", accentHex: "#FFEB3B", finish: "matte", mode: "light", custom });
+    assert.equal(r.adjusted, true);
+    for (const p of readablePairs(r.vars)) assert.ok(contrast(p.fg, p.bg) >= p.min, p.name);
+  });
+  it("the same colours always give the same result", () => {
+    const custom = { sidebar: "#4A1D6B", accent: "#D6247A", highlight: "#F7B500", radius: 12, warm: true, light_sidebar: false, finish: "glossy" as const };
+    assert.deepEqual(deriveTheme({ id: "cx", finish: "glossy", mode: "dark", custom }).vars, deriveTheme({ id: "cx", finish: "glossy", mode: "dark", custom }).vars);
   });
 });

@@ -33,6 +33,7 @@ import {
 } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import { usePreferences } from "../context/PreferencesContext";
+import { useTheme } from "../context/ThemeContext";
 import { NavPageId, PAGE_PATH, PAGE_PERMS } from "../data/navData";
 import BrandMark from "./ui/BrandMark";
 import { BRAND_NAME } from "../lib/brand";
@@ -63,6 +64,7 @@ export default function Sidebar({
   isPlatformRealm = false,
 }: SidebarProps) {
   const { canAnywhere } = useAuth();
+  const { hasUnseenNew } = useTheme();
   const { prefs } = usePreferences();
   const collapsed = prefs.sidebarCollapsed;
 
@@ -389,6 +391,14 @@ export default function Sidebar({
               <span className="d-flex align-items-center gap-2">
                 {item.icon}
                 {!isCollapsed && <span>{item.label}</span>}
+                {item.id === "appearance" && hasUnseenNew && (
+                  <span
+                    role="img"
+                    aria-label="New themes"
+                    title="New themes"
+                    style={{ width: 8, height: 8, borderRadius: 999, background: "var(--nav-bar)", display: "inline-block", marginLeft: isCollapsed ? -6 : 2, marginTop: isCollapsed ? -10 : 0 }}
+                  />
+                )}
               </span>
             </Link>
           ))}
