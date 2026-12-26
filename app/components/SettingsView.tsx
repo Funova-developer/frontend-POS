@@ -109,14 +109,9 @@ function MyPreferences() {
         <section className="pos-surface df-card">
           <h3 className="h6 fw-bold mb-3 d-flex align-items-center gap-2"><FaCheck size={13} style={{ color: "var(--accent)" }} /><span>When you sign in</span></h3>
           <div className="row g-3">
-            <div className="col-12 col-md-6">
+            <div className="col-12">
               <label className="small fw-semibold mb-1 d-block" htmlFor="landing">Page to open first</label>
               <Select id="landing" value={prefs.defaultPage} onValueChange={(v) => { updatePrefs({ defaultPage: v as NavPageId }); toast.success("Start page updated."); }} options={LANDING_OPTIONS.map((o) => ({ value: o.id, label: o.label }))} />
-            </div>
-            <div className="col-12 col-md-6">
-              <label className="small fw-semibold mb-1 d-block" htmlFor="devname">Name of this computer</label>
-              <input id="devname" className="fv-input" value={prefs.defaultDeviceName} onChange={(e) => updatePrefs({ defaultDeviceName: e.target.value })} />
-              <div className="small text-secondary mt-1">Used when you add this computer as a counter.</div>
             </div>
           </div>
         </section>
