@@ -42,6 +42,7 @@ export default function MenuView() {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [live, setLive] = useState<{ at: number; ok: boolean }>({ at: 0, ok: true });
   const [now, setNow] = useState(0);
+  const [syncing, setSyncing] = useState(false);
 
   const [editItem, setEditItem] = useState<MenuProduct | "new" | null>(null);
   const [editCategory, setEditCategory] = useState<Category | "new" | null>(null);
@@ -116,6 +117,8 @@ export default function MenuView() {
   const add = tab === "items" ? { label: "Add an item", go: () => setEditItem("new") } : tab === "categories" ? { label: "Add a category", go: () => setEditCategory("new") }
     : tab === "addons" ? { label: "Add an add-on group", go: () => setEditGroup("new") } : { label: "Add a tax rate", go: () => setAddTax(true) };
   const clock = now || live.at;
+  const syncNow = async () => { setSyncing(true); const t0 = Date.now(); try { await refreshAll(); } finally { setTimeout(() => setSyncing(false), Math.max(0, 700 - (Date.now() - t0))); } };
+  const syncText = syncing ? "Syncing..." : live.at === 0 ? "Loading" : live.ok ? `Up to date, ${ago(live.at, clock)}` : "Offline, trying again";
 
   return (
     <div className="mn-page">
@@ -126,8 +129,8 @@ export default function MenuView() {
         </div>
         <div className="mn-head-act">
           {outlets.length > 1 && <div style={{ width: 230 }}><Select value={outletId} onValueChange={(v) => { setOutletId(v); setTaxRates(null); setCategories(null); setGroups(null); setItems(null); setCategoryFilter(""); revision.current = undefined; }} options={outlets.map((o) => ({ value: o.id, label: o.name }))} aria-label="Outlet" /></div>}
-          <button className={`mn-live ${live.ok ? "" : "bad"}`} onClick={() => void refreshAll()} title="Refresh now" aria-label="Refresh the menu now">
-            <i />{live.at === 0 ? "Loading" : live.ok ? `Live · updated ${ago(live.at, clock)}` : "Offline · retrying"}<FaSyncAlt size={10} />
+          <button className={`mn-sync ${syncing ? "busy" : live.ok ? "" : "bad"}`} onClick={() => void syncNow()} title="Check for changes now" aria-label={`${syncText}. Check for changes now.`} aria-live="polite">
+            <i />{syncText}<FaSyncAlt size={11} aria-hidden />
           </button>
           {canEdit && ready && <Button leftIcon={<FaPlus size={11} />} onClick={add.go}>{add.label}</Button>}
         </div>

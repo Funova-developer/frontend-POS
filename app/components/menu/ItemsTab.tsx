@@ -191,22 +191,41 @@ export default function ItemsTab({ items, categories, soldOut, revs, outletId, c
             })}
           </div>
         ) : (
-          <div className="pos-surface p-2"><div className="table-responsive"><table className="table fv-table align-middle mb-0">
-            <thead><tr>{can86 && <th style={{ width: 34 }} />}<th>Item</th><th className="d-none d-md-table-cell">Category</th><th className="text-end">Price</th><th className="d-none d-lg-table-cell">Tax</th><th>Stock</th><th /></tr></thead>
-            <tbody>{shown.map((p) => (
-              <tr key={p.id} style={p.is_active ? undefined : { opacity: 0.65 }} className={picked.has(p.id) ? "mn-row-picked" : ""}>
-                {can86 && <td>{p.is_active && <input type="checkbox" aria-label={`Select ${p.name}`} checked={picked.has(p.id)} onChange={() => toggle(p.id)} />}</td>}
-                <td><div className="d-flex align-items-center gap-2">
-                  <div className="mn-thumb"><ItemPicture itemId={p.id} rev={revs.get(p.id) ?? null} outletId={outletId} name={p.name} /></div>
-                  <DietMark diet={p.diet} />
-                  <div><div className="fw-semibold">{p.name}{p.has_variants && <span className="mn-tag ms-2">sizes</span>}</div><div className="small text-secondary">{p.name_local ? `${p.name_local} · ` : ""}{p.sku}{p.short_code ? ` · ${p.short_code}` : ""}</div></div>
-                </div></td>
-                <td className="d-none d-md-table-cell">{p.category_id ? catName.get(p.category_id) ?? p.category_name ?? "-" : <span className="text-secondary">None</span>}</td>
-                <td className="text-end fw-semibold">{formatRupees(p.price_paise)}</td>
-                <td className="d-none d-lg-table-cell small">{p.tax_rate_bp != null ? `${formatBp(p.tax_rate_bp)}${p.tax_inclusive ? " included" : ""}` : <span className="mn-tax warn">No tax set</span>}</td>
-                <td>{stockCell(p)}{soldOut.get(p.id) ? <div className="small text-secondary">{soldOut.get(p.id)}</div> : null}</td>
-                <td className="text-end text-nowrap">{photoButton(p, revs.get(p.id) ?? null)}<Button size="sm" variant="secondary" className="ms-2" onClick={() => onEdit(p)}>{canEdit ? "Edit" : "View"}</Button></td>
-              </tr>))}</tbody></table></div></div>
+          <div className="mt" role="table" aria-label="Menu items">
+            <div className={`mt-row mt-head ${can86 ? "" : "no-pick"}`} role="row">
+              {can86 && <span />}
+              <span role="columnheader">Item</span><span className="mt-cat" role="columnheader">Category</span><span className="text-end" role="columnheader">Price</span><span className="mt-taxchip-h" role="columnheader">Tax</span><span role="columnheader">Stock</span><span />
+            </div>
+            {shown.map((p, i) => {
+              const out = soldOut.has(p.id);
+              const rev = revs.get(p.id) ?? null;
+              const grouped = sort === "menu" && categoryFilter === "";
+              const newGroup = grouped && (i === 0 || shown[i - 1].category_id !== p.category_id);
+              const gName = p.category_id ? catName.get(p.category_id) ?? p.category_name ?? "Other" : "No category";
+              const gCount = newGroup ? shown.filter((x) => x.category_id === p.category_id).length : 0;
+              return (
+                <div key={p.id} role="presentation" style={{ display: "contents" }}>
+                  {newGroup && <div className="mt-row mt-group" role="row"><b>{gName}</b><span>{gCount} {gCount === 1 ? "item" : "items"}</span></div>}
+                  <div className={`mt-row ${can86 ? "" : "no-pick"} ${picked.has(p.id) ? "picked" : ""} ${p.is_active ? "" : "off"}`} role="row">
+                    {can86 && <span className="mt-pick" role="cell">{p.is_active && <input type="checkbox" aria-label={`Select ${p.name}`} checked={picked.has(p.id)} onChange={() => toggle(p.id)} />}</span>}
+                    <div className="mt-item" role="cell">
+                      <div className="mt-thumb"><ItemPicture itemId={p.id} rev={rev} outletId={outletId} name={p.name} /><DietMark diet={p.diet} /></div>
+                      <div style={{ minWidth: 0 }}>
+                        <div className="mt-name" title={p.name}>{p.name}{p.has_variants && <span className="mn-tag ms-2">sizes</span>}</div>
+                        <div className="mt-sub">{p.name_local ? `${p.name_local} · ` : ""}{p.sku}{p.short_code ? ` · ${p.short_code}` : ""}</div>
+                      </div>
+                    </div>
+                    <span className="mt-cat" role="cell">{p.category_id ? catName.get(p.category_id) ?? p.category_name ?? "-" : "None"}</span>
+                    <span className="mt-price" role="cell">{formatRupees(p.price_paise)}</span>
+                    <span className={`mt-taxchip ${p.tax_rate_bp == null ? "warn" : ""}`} role="cell">{p.tax_rate_bp != null ? `GST ${formatBp(p.tax_rate_bp)}${p.tax_inclusive ? " incl." : ""}` : "No tax set"}</span>
+                    <div className="mt-stock" role="cell">{stockCell(p)}{out && soldOut.get(p.id) ? <div className="mt-sub">{soldOut.get(p.id)}</div> : null}</div>
+                    <div className="mt-act" role="cell">{photoButton(p, rev)}<Button size="sm" variant="secondary" onClick={() => onEdit(p)}>{canEdit ? "Edit" : "View"}</Button></div>
+                  </div>
+                </div>
+              );
+            })}
+            <div className="mt-foot"><span>Showing {shown.length} of {list.length} items</span><span>Tip: use the switch to mark an item sold out in one tap.</span></div>
+          </div>
         )}
       </div>
 
