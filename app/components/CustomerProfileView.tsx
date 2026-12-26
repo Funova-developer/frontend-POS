@@ -89,7 +89,7 @@ export default function CustomerProfileView({ id }: { id: string }) {
 
   return (
     <div className="d-flex flex-column gap-3">
-      <Link href="/customers" className="fw-semibold text-decoration-none d-inline-flex align-items-center gap-2" style={{ width: "fit-content", fontSize: "1rem" }}><FaArrowLeft size={12} /> All customers</Link>
+      <Link href="/customers" className="fw-semibold text-decoration-none d-inline-flex align-items-center gap-2" style={{ width: "fit-content", fontSize: "0.9rem" }}><FaArrowLeft size={12} /> All customers</Link>
 
       <div className="cu-hero">
         <div className="cu-hero-band" />

@@ -179,7 +179,7 @@ export default function CustomersView() {
                   return (
                     <tr key={r.id} className={picked.has(r.id) ? "sel" : ""} onClick={() => deleted ? undefined : router.push(`/customers/profile?id=${r.id}`)} style={deleted ? { cursor: "default" } : undefined}>
                       {canManage && !deleted && <td className="cu-pick" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="cu-check" aria-label={`Select ${displayName(r)}`} checked={picked.has(r.id)} onChange={() => toggle(r.id)} /></td>}
-                      <td className="cu-first"><div className="d-flex align-items-center gap-3"><CuAvatar name={displayName(r)} seed={r.id} size={46} />
+                      <td className="cu-first"><div className="d-flex align-items-center gap-3"><CuAvatar name={displayName(r)} seed={r.id} size={38} />
                         <div style={{ minWidth: 0 }}><div className="cu-name">{displayName(r)}</div><div className="cu-sub">{r.phone && r.name !== r.phone ? r.phone : r.email ?? (r.phone ? "" : "No phone saved")}</div></div></div></td>
                       <td data-label="Labels"><div className="d-flex flex-wrap gap-1 justify-content-end justify-content-md-start">{r.tags.length ? r.tags.map((t) => <TagPill key={t} tag={t} />) : <span className="text-secondary">-</span>}</div></td>
                       <td data-label="Visits" className="num fw-semibold">{r.visits}</td>

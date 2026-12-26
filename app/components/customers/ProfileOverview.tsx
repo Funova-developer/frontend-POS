@@ -32,7 +32,7 @@ export default function ProfileOverview({ p, onSeeBills }: { p: CustomerProfile;
           <div className="cu-card h-100">
             <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1">
               <div><div className="cu-card-title">Spending, last 12 months</div><div className="cu-muted">Each bar is one month of paid bills.</div></div>
-              <div className="text-end"><div className="fw-bold" style={{ fontSize: "1.25rem" }}>{formatRupees(yearTotal)}</div><div className="cu-muted">in 12 months</div></div>
+              <div className="text-end"><div className="fw-bold" style={{ fontSize: "1.05rem" }}>{formatRupees(yearTotal)}</div><div className="cu-muted">in 12 months</div></div>
             </div>
             {yearTotal === 0 ? <div className="cu-muted py-5 text-center">No paid bills in the last 12 months.</div> : (
               <div className="cu-chart" role="img" aria-label={`Spending by month, ${formatRupees(yearTotal)} in total`}>
@@ -53,7 +53,7 @@ export default function ProfileOverview({ p, onSeeBills }: { p: CustomerProfile;
           {loyalty && (
             <div className="cu-card">
               <div className="d-flex justify-content-between align-items-center mb-2"><div className="cu-card-title mb-0">Loyalty</div>{loyalty.tier && <span className="cu-tier"><FaStar size={11} />{loyalty.tier.name}</span>}</div>
-              <div className="d-flex align-items-baseline gap-2"><span className="fw-bold tabular-nums" style={{ fontSize: "2.1rem", color: "var(--accent)" }}>{loyalty.points}</span><span className="cu-muted">points, worth {formatRupees(loyalty.worth_paise)}</span></div>
+              <div className="d-flex align-items-baseline gap-2"><span className="fw-bold tabular-nums" style={{ fontSize: "1.6rem", color: "var(--accent)" }}>{loyalty.points}</span><span className="cu-muted">points, worth {formatRupees(loyalty.worth_paise)}</span></div>
               <div className="cu-meter mt-3" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${progress}%` }} /></div>
               <div className="cu-muted mt-2">{loyalty.next_tier ? <>Spend <strong>{formatRupees(loyalty.next_tier.to_go_paise)}</strong> more to reach <strong>{loyalty.next_tier.name}</strong>{loyalty.tier ? ` (now earns ${multiplierText(loyalty.tier.earn_multiplier_bp)} points)` : ""}.</> : loyalty.tier ? "Top tier reached." : "No tiers set up yet."}</div>
             </div>
@@ -63,7 +63,7 @@ export default function ProfileOverview({ p, onSeeBills }: { p: CustomerProfile;
             {mix.length === 0 ? <div className="cu-muted">Fills up after a few paid bills.</div> : (
               <>
                 <div className="cu-meter mix mt-2">{mix.map((m) => <i key={m.label} style={{ width: `${m.percent}%` }} />)}</div>
-                <div className="d-flex flex-column gap-2 mt-3" style={{ fontSize: "1rem" }}>{mix.map((m, i) => <div key={m.label} className="d-flex justify-content-between"><span><span className={`cu-dot d${i % 4}`} />{m.label}</span><strong>{m.percent}%</strong></div>)}</div>
+                <div className="d-flex flex-column gap-2 mt-3" style={{ fontSize: "0.9rem" }}>{mix.map((m, i) => <div key={m.label} className="d-flex justify-content-between"><span><span className={`cu-dot d${i % 4}`} />{m.label}</span><strong>{m.percent}%</strong></div>)}</div>
               </>
             )}
           </div>
@@ -96,7 +96,7 @@ export default function ProfileOverview({ p, onSeeBills }: { p: CustomerProfile;
 
       <div className="cu-card">
         <div className="cu-card-title mb-2">Details</div>
-        <div className="row g-3" style={{ fontSize: "1rem" }}>
+        <div className="row g-3" style={{ fontSize: "0.9rem" }}>
           <Detail k="Phone" v={c.phone} /><Detail k="Email" v={c.email} /><Detail k="Birthday" v={birthdayText(c.date_of_birth)} /><Detail k="Customer since" v={formatDate(c.created_at)} />
           <Detail k="GST number" v={c.tax_number} /><Detail k="Address" v={c.address} wide /><Detail k="Note" v={c.notes} wide />
         </div>

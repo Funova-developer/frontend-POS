@@ -33,7 +33,7 @@ export default function CreditTab({ id, name, account, canPay, canLimit, onChang
         <div className="col-12 col-lg-6">
           <div className="cu-card h-100">
             <div className="cu-muted fw-semibold">Owes now</div>
-            <div className={`fw-bold tabular-nums ${owes > 0 ? "cu-bad" : ""}`} style={{ fontSize: "2.3rem", letterSpacing: "-0.02em" }}>{formatRupees(owes)}</div>
+            <div className={`fw-bold tabular-nums ${owes > 0 ? "cu-bad" : ""}`} style={{ fontSize: "1.7rem", letterSpacing: "-0.02em" }}>{formatRupees(owes)}</div>
             <div className="d-flex flex-wrap gap-2 mt-3">
               {canPay && <Button leftIcon={<FaHandHoldingUsd />} onClick={() => setPaying(true)} disabled={owes <= 0}>Take a payment</Button>}
               {canLimit && <Button variant="secondary" onClick={() => setLimiting(true)}>{account ? "Change limit" : "Set a limit"}</Button>}
@@ -112,7 +112,7 @@ function LimitModal({ id, name, account, onClose, onDone }: { id: string; name: 
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void save()} loading={busy}>Save limit</Button></>}>
       <div className="d-flex flex-column gap-3">
         <FormField label="Most they may owe (Rs)" required error={touched ? err : null}>{(p) => <input className="fv-input" {...p} inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} autoFocus />}</FormField>
-        <label className="d-flex align-items-center gap-2" style={{ fontSize: "1rem" }}><input type="checkbox" className="cu-check" checked={active} onChange={(e) => setActive(e.target.checked)} /> Allow new bills on account</label>
+        <label className="d-flex align-items-center gap-2" style={{ fontSize: "0.9rem" }}><input type="checkbox" className="cu-check" checked={active} onChange={(e) => setActive(e.target.checked)} /> Allow new bills on account</label>
       </div>
     </Modal>
   );

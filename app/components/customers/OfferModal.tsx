@@ -68,7 +68,7 @@ export default function OfferModal({ audience, onClose }: { audience: Audience; 
   if (done) {
     return (
       <Modal open onClose={onClose} title="Offer sent" size="sm" footer={<Button onClick={onClose}>Done</Button>}>
-        <p className="mb-2" style={{ fontSize: "1.05rem" }}><strong>{done.queued}</strong> {done.queued === 1 ? "message is" : "messages are"} on the way.</p>
+        <p className="mb-2" style={{ fontSize: "0.95rem" }}><strong>{done.queued}</strong> {done.queued === 1 ? "message is" : "messages are"} on the way.</p>
         <p className="cu-muted mb-0">Guests who did not agree to offers were left out. You can follow every message in Messages.</p>
       </Modal>
     );
@@ -97,7 +97,7 @@ export default function OfferModal({ audience, onClose }: { audience: Audience; 
           {(p) => <textarea className="fv-input" {...p} rows={4} maxLength={500} value={text} placeholder="For example: Come this weekend and get 10% off your bill." onChange={(e) => setText(e.target.value)} style={{ fontSize: "1rem" }} />}
         </FormField>
         {text.trim() && <div><div className="cu-muted mb-1">How it will look</div><div className="cu-wa">{text.trim()}</div></div>}
-        {count && <div className="fw-semibold" role="status" style={{ fontSize: "1rem" }}>{count.agreed === 0 ? "Nobody here agreed to offers yet, so nothing can be sent." : `${count.agreed} of ${count.matched} guests agreed to offers and will get this.`}</div>}
+        {count && <div className="fw-semibold" role="status" style={{ fontSize: "0.9rem" }}>{count.agreed === 0 ? "Nobody here agreed to offers yet, so nothing can be sent." : `${count.agreed} of ${count.matched} guests agreed to offers and will get this.`}</div>}
         {err && !textErr && <div className="text-danger small fw-semibold" role="alert">{err}</div>}
       </div>
     </Modal>

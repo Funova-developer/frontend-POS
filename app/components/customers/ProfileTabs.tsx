@@ -58,7 +58,7 @@ export function PointsTab({ id, points, worthPaise, canAdjust, onAdjust, refresh
               <div key={r.id} className="cu-list-row">
                 <div><div className="fw-semibold">{KIND_TEXT[r.kind] ?? r.kind}{r.bill_number ? <span className="text-secondary fw-normal"> · {r.bill_number}</span> : null}</div>
                   <div className="cu-sub">{formatDateTime(r.created_at)}{r.note ? ` · ${r.note}` : ""}</div></div>
-                <div className="text-end"><div className={`fw-bold tabular-nums ${r.points > 0 ? "cu-good" : "cu-bad"}`} style={{ fontSize: "1.1rem" }}>{signed(r.points)}</div><div className="cu-sub">Balance {r.balance_after}</div></div>
+                <div className="text-end"><div className={`fw-bold tabular-nums ${r.points > 0 ? "cu-good" : "cu-bad"}`} style={{ fontSize: "0.98rem" }}>{signed(r.points)}</div><div className="cu-sub">Balance {r.balance_after}</div></div>
               </div>
             ))}</div>
             <PagedControls page={page} pages={res.meta.pages} total={res.meta.total} limit={res.meta.limit} onPageChange={setPage} />
