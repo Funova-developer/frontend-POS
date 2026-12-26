@@ -1352,14 +1352,15 @@ tr[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offs
 
 /* animated menu button: three bars; when the side menu is open the bars fold into an arrow pointing to it */
 .df-burger { position: relative; width: 18px; height: 14px; display: block; }
-.df-burger i { position: absolute; left: 0; width: 100%; height: 2px; border-radius: 2px; background: currentColor; transition: transform .28s cubic-bezier(.4,0,.2,1), width .28s cubic-bezier(.4,0,.2,1), top .28s cubic-bezier(.4,0,.2,1), opacity .2s; }
-.df-burger i:nth-child(1) { top: 0; }
-.df-burger i:nth-child(2) { top: 6px; }
-.df-burger i:nth-child(3) { top: 12px; }
-.df-iconbtn:hover .df-burger i:nth-child(2) { width: 70%; }
-.df-burger[data-open="true"] i:nth-child(1) { top: 3px; width: 60%; transform: translateY(3px) rotate(-40deg); transform-origin: left center; }
-.df-burger[data-open="true"] i:nth-child(3) { top: 9px; width: 60%; transform: translateY(-3px) rotate(40deg); transform-origin: left center; }
-.df-burger[data-open="true"] i:nth-child(2) { width: 100%; }
+.df-burger i { position: absolute; left: 0; height: 2px; border-radius: 2px; background: currentColor; transition: width .25s cubic-bezier(.4,0,.2,1), transform .25s cubic-bezier(.4,0,.2,1); }
+.df-burger i:nth-child(1) { top: 0; width: 100%; }
+.df-burger i:nth-child(2) { top: 6px; width: 100%; }
+.df-burger i:nth-child(3) { top: 12px; width: 100%; }
+/* sidebar open: the short bars point at the sidebar, hover makes them full */
+.df-burger[data-open="true"] i:nth-child(1), .df-burger[data-open="true"] i:nth-child(3) { width: 58%; }
+.df-iconbtn:hover .df-burger[data-open="true"] i:nth-child(1), .df-iconbtn:hover .df-burger[data-open="true"] i:nth-child(3) { width: 100%; }
+.df-iconbtn:hover .df-burger:not([data-open="true"]) i:nth-child(2) { width: 62%; }
+.df-iconbtn:active .df-burger { transform: scale(.92); }
 @media (prefers-reduced-motion: reduce) { .df-burger i { transition: none; } }
 
 /* ───────────── one spacing system for the settings cards ───────────── */
@@ -1385,3 +1386,15 @@ tr[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offs
 
 /* jump chips stay on top; keep the card title visible after a jump */
 [id^="bill-"] { scroll-margin-top: 8rem; }
+
+/* ───────────── workspace tiles ───────────── */
+.df-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.25rem; }
+.df-tile { display: flex; align-items: center; gap: 1rem; padding: 1.15rem 1.3rem; text-decoration: none; color: inherit; border: 1px solid var(--border-color); transition: border-color .15s, box-shadow .15s, transform .15s; }
+.df-tile:hover { border-color: var(--accent); box-shadow: var(--shadow-md); color: inherit; }
+.df-tile:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.df-tile-ico { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--bg-surface-muted); color: var(--accent); font-size: 1.05rem; }
+.df-tile-body { flex: 1 1 auto; min-width: 0; display: block; }
+.df-tile-t { display: block; font-size: .95rem; font-weight: 700; margin-bottom: .15rem; }
+.df-tile-h { display: block; font-size: .8rem; line-height: 1.45; color: var(--text-secondary); }
+.df-tile-go { flex: none; color: var(--text-secondary); transition: transform .15s, color .15s; }
+.df-tile:hover .df-tile-go { transform: translateX(3px); color: var(--accent); }

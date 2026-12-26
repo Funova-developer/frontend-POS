@@ -75,19 +75,35 @@ export interface LogoStatus {
 export type LogoScope = "business" | "outlet";
 export type PreviewLanguage = "en" | "hi" | "bilingual";
 
+/** What a bill looks like when the server has no style saved (or is an older version). */
+export const DEFAULT_BILL_STYLE: BillStyle = {
+  name_size: "large",
+  name_banner: false,
+  header_align: "center",
+  details_size: "small",
+  ids_layout: "together",
+  ids_bold: false,
+  total_size: "large",
+};
+
+/** Older servers send no `style`. Fill it in so the screen never breaks. */
+function withStyle(d: BillDesign): BillDesign {
+  return { ...d, config: { ...d.config, style: { ...DEFAULT_BILL_STYLE, ...(d.config?.style ?? {}) } } };
+}
+
 export const billApi = {
   catalog(outletId: string) {
     return coreRequest<PrinterCatalog>("/documents/catalog/printers", { outletId });
   },
   getDesign(outletId: string) {
-    return coreRequest<BillDesign>("/documents/designs/bill", { outletId });
+    return coreRequest<BillDesign>("/documents/designs/bill", { outletId }).then(withStyle);
   },
   saveDesign(outletId: string, config: BillConfig, expectedVersion: number) {
-    return coreRequest<BillDesign>("/documents/designs/bill", { method: "PUT", outletId, body: { config, expected_version: expectedVersion } });
+    return coreRequest<BillDesign>("/documents/designs/bill", { method: "PUT", outletId, body: { config, expected_version: expectedVersion } }).then(withStyle);
   },
   /** For an outlet manager: only switch codes on or off. */
   switchQr(outletId: string, expectedVersion: number, switches: { index: number; enabled: boolean }[]) {
-    return coreRequest<BillDesign>("/documents/designs/bill/qr", { method: "PATCH", outletId, body: { expected_version: expectedVersion, switches } });
+    return coreRequest<BillDesign>("/documents/designs/bill/qr", { method: "PATCH", outletId, body: { expected_version: expectedVersion, switches } }).then(withStyle);
   },
   /** The bill drawn by the server, for a design that is not saved yet. Returns the page as HTML. */
   async preview(outletId: string, o: { config?: BillConfig; paper?: string; language?: PreviewLanguage; tax_display: "inclusive" | "exclusive" }) {

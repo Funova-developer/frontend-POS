@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FaBell, FaCheck, FaRedo, FaSlidersH } from "react-icons/fa";
+import { FaBell, FaCheck, FaChevronRight, FaDesktop, FaKey, FaPrint, FaRedo, FaShieldAlt, FaSlidersH } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import { useBranch } from "../context/BranchContext";
 import { DensityMode, TOAST_POSITIONS, ToastPosition, usePreferences } from "../context/PreferencesContext";
@@ -13,6 +13,7 @@ import BillSettings from "./settings/BillSettings";
 import Seg from "./settings/Seg";
 import Button from "./ui/Button";
 import Select from "./ui/Select";
+import { EmptyState } from "./ui/StateBoxes";
 
 type Tab = "me" | "bill" | "workspace";
 
@@ -141,23 +142,26 @@ function MyPreferences() {
 }
 
 function Workspace() {
-  const { hasPerm } = useAuth();
-  const sign = hasPerm("device.view") || hasPerm("session.policy.manage") || hasPerm("device.policy.manage");
+  const { hasPerm, canAnywhere } = useAuth();
+  const tiles = [
+    { href: "/devices", icon: <FaDesktop />, title: "Counters and devices", text: "See every counter and handheld, and who is signed in on each.", show: hasPerm("device.view") },
+    { href: "/devices?tab=pins", icon: <FaKey />, title: "Counter PINs", text: "Set or reset the quick PIN staff use at a counter.", show: hasPerm("device.policy.manage") },
+    { href: "/security?tab=policies", icon: <FaShieldAlt />, title: "Sign-in rules", text: "PIN length, screen lock, and how long a counter works offline.", show: hasPerm("session.policy.manage") },
+    { href: "/printing", icon: <FaPrint />, title: "Printers and print jobs", text: "Printers of this branch, and what is waiting to print.", show: canAnywhere("printer.view") },
+  ].filter((t) => t.show);
+  if (tiles.length === 0) return <EmptyState title="Nothing to manage here" description="Your role has no workspace settings." />;
   return (
-    <div className="row g-4">
-      {sign && (
-        <div className="col-12 col-lg-8">
-          <section className="pos-surface df-card h-100">
-            <h3 className="df-card-h">Counters and sign-in</h3>
-            <div className="small text-secondary mb-3">The rules every counter, handheld and website sign-in follows: PIN length, screen lock, how long a counter works offline.</div>
-            <div className="d-flex flex-wrap gap-2">
-              <Link href="/security?tab=policies" className="btn btn-sm btn-outline-secondary">Counter and sign-in rules</Link>
-              <Link href="/devices" className="btn btn-sm btn-outline-secondary">Counters &amp; devices</Link>
-              <Link href="/devices?tab=pins" className="btn btn-sm btn-outline-secondary">Counter PINs</Link>
-            </div>
-          </section>
-        </div>
-      )}
+    <div className="df-tiles">
+      {tiles.map((t) => (
+        <Link key={t.href} href={t.href} className="df-tile pos-surface">
+          <span className="df-tile-ico" aria-hidden="true">{t.icon}</span>
+          <span className="df-tile-body">
+            <span className="df-tile-t">{t.title}</span>
+            <span className="df-tile-h">{t.text}</span>
+          </span>
+          <FaChevronRight className="df-tile-go" size={12} aria-hidden="true" />
+        </Link>
+      ))}
     </div>
   );
 }
