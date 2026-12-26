@@ -1,3 +1,4 @@
+import "./tableText.test.ts"; // the Tables page rules are tested with the sync text (one entry in the test:web script)
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { canResolve, clockText, commandTypes, deviceState, durationText, flagText, hubAddress, hubState, lastDays, RESOLVE_TEXT, syncDiff, syncErrorText, syncProblems, typeLabel, warningText } from "./syncText.ts";
