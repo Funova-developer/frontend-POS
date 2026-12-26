@@ -1,3 +1,4 @@
+import "./menuBoard.test.ts"; // the menu page rules are tested with the picture rules (one entry in the test:web script)
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { bigEnough, photoProblem } from "./itemPhotoText.ts";

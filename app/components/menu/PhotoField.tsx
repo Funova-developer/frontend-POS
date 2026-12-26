@@ -53,7 +53,12 @@ export default function PhotoField({ itemId, name, rev, outletId, canEdit, pendi
     <div className="mn-photo">
       <div className="mn-photo-box">
         {itemId ? <ItemPicture itemId={itemId} rev={rev} outletId={outletId} name={name || "Item"} />
-          : preview ? <div className="ip">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={preview} alt="" /></div> : <ItemPicture itemId="new" rev={null} name={name || "Item"} />}
+          : preview ? (
+            <div className="ip">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={preview} alt="" />
+            </div>
+          ) : <ItemPicture itemId="new" rev={null} name={name || "Item"} />}
       </div>
       <div className="d-flex flex-column gap-2">
         <div className="fv-hint">A clear photo from above sells better. It is shrunk to fit before it is sent. JPEG, PNG or WebP.</div>
