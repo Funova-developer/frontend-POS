@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FaPlus, FaSearch, FaUtensils } from "react-icons/fa";
+import { FaCamera, FaImage, FaList, FaPlus, FaSearch, FaThLarge, FaUtensils } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
-import { Category, MenuProduct, ModifierGroup, ProductPage, TaxRate, menuApi } from "../lib/api/menuApi";
+import { Category, MenuProduct, ModifierGroup, TaxRate, menuApi } from "../lib/api/menuApi";
 import { ApiError } from "../lib/apiClient";
 import { formatBp, formatRupees } from "../lib/money";
+import { forgetItemPicture, prepareItemPhoto } from "../lib/itemImage";
 import { useAction } from "../lib/useAction";
+import { useToast } from "../context/ToastContext";
 import { useOutletChoice } from "../lib/useOutletChoice";
 import { useTabParam } from "../lib/useTabParam";
 import CategoryModal from "./menu/CategoryModal";
@@ -19,7 +21,8 @@ import Button from "./ui/Button";
 import ConfirmDialog from "./ui/ConfirmDialog";
 import Select from "./ui/Select";
 import StatusChip from "./ui/StatusChip";
-import { EmptyState, ErrorState, LoadingState, PagedControls } from "./ui/StateBoxes";
+import ItemPicture from "./ui/ItemPicture";
+import { EmptyState, ErrorState, LoadingState } from "./ui/StateBoxes";
 
 const TABS = ["items", "categories", "addons", "taxes"] as const;
 const TAB_LABEL: Record<(typeof TABS)[number], string> = { items: "Items", categories: "Categories", addons: "Add-ons", taxes: "Taxes" };
@@ -45,16 +48,18 @@ export default function MenuView() {
   const [taxRates, setTaxRates] = useState<TaxRate[] | null>(null);
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [groups, setGroups] = useState<ModifierGroup[] | null>(null);
-  const [page, setPage] = useState<ProductPage | null>(null);
+  const [items, setItems] = useState<MenuProduct[] | null>(null);
+  const [revs, setRevs] = useState<Map<string, string | null>>(new Map());
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const [dietFilter, setDietFilter] = useState("");
+  const toast = useToast();
   const [soldOut, setSoldOut] = useState<Map<string, string | null>>(new Map());
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
-  const [status, setStatus] = useState<"" | "true" | "false">("");
-  const [pageNo, setPageNo] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const [status, setStatus] = useState<"" | "on" | "off" | "out" | "nophoto">("");
 
   const [editItem, setEditItem] = useState<MenuProduct | "new" | null>(null);
   const [editCategory, setEditCategory] = useState<Category | "new" | null>(null);
@@ -63,7 +68,7 @@ export default function MenuView() {
   const [eightySix, setEightySix] = useState<MenuProduct | null>(null);
   const [resetAsk, setResetAsk] = useState(false);
 
-  useEffect(() => { const t = setTimeout(() => { setDebounced(search.trim()); setPageNo(1); }, 300); return () => clearTimeout(t); }, [search]);
+  useEffect(() => { const t = setTimeout(() => setDebounced(search.trim().toLowerCase()), 200); return () => clearTimeout(t); }, [search]);
 
   const loadSetup = useCallback(async () => {
     if (!outletId) return;
@@ -73,22 +78,57 @@ export default function MenuView() {
     } catch (e) { setError(e instanceof ApiError ? e.message : "Could not load the menu."); }
   }, [outletId]);
 
+  /** Every item of the business (the server gives 100 at a time), the out-of-stock board and the picture versions of this outlet. */
   const loadItems = useCallback(async () => {
     if (!outletId) return;
     try {
-      const [p, board] = await Promise.all([
-        menuApi.listProducts({ page: pageNo, limit, search: debounced || undefined, category_id: categoryFilter || undefined, active: status || undefined }, outletId),
+      const all: MenuProduct[] = [];
+      for (let pg = 1; pg <= 30; pg++) {
+        const r = await menuApi.listProducts({ page: pg, limit: 100 }, outletId);
+        all.push(...r.data);
+        if (pg >= r.meta.pages) break;
+      }
+      const [board, menu] = await Promise.all([
         menuApi.unavailableItems(outletId).catch(() => new Map<string, string | null>()),
+        menuApi.outletMenu(outletId).catch(() => null),
       ]);
-      setPage(p); setSoldOut(board); setError(null);
+      setItems(all); setSoldOut(board);
+      setRevs(new Map((menu?.items ?? []).map((i) => [i.id, i.image_rev])));
+      setError(null);
     } catch (e) { setError(e instanceof ApiError ? e.message : "Could not load the items."); }
-  }, [outletId, pageNo, limit, debounced, categoryFilter, status]);
+  }, [outletId]);
 
   useEffect(() => { const t = setTimeout(() => void loadSetup(), 0); return () => clearTimeout(t); }, [loadSetup]);
   useEffect(() => { const t = setTimeout(() => void loadItems(), 0); return () => clearTimeout(t); }, [loadItems]);
 
   const catName = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c.name])), [categories]);
   const refreshAll = async () => { await Promise.all([loadSetup(), loadItems()]); };
+
+  const stats = useMemo(() => {
+    const list = items ?? [];
+    return { total: list.length, on: list.filter((p) => p.is_active && !soldOut.has(p.id)).length, out: list.filter((p) => p.is_active && soldOut.has(p.id)).length, noPhoto: list.filter((p) => p.is_active && !revs.get(p.id)).length };
+  }, [items, soldOut, revs]);
+  const counts = useMemo(() => {
+    const m = new Map<string, number>(); let none = 0;
+    for (const p of items ?? []) { if (p.category_id) m.set(p.category_id, (m.get(p.category_id) ?? 0) + 1); else none += 1; }
+    return { m, none };
+  }, [items]);
+  const shown = useMemo(() => (items ?? []).filter((p) => {
+    if (categoryFilter === "none" ? p.category_id : categoryFilter && p.category_id !== categoryFilter) return false;
+    if (dietFilter && p.diet !== dietFilter) return false;
+    if (status === "on" && !(p.is_active && !soldOut.has(p.id))) return false;
+    if (status === "off" && p.is_active) return false;
+    if (status === "out" && !(p.is_active && soldOut.has(p.id))) return false;
+    if (status === "nophoto" && !(p.is_active && !revs.get(p.id))) return false;
+    if (debounced && ![p.name, p.name_local, p.sku, p.short_code].some((t) => t?.toLowerCase().includes(debounced))) return false;
+    return true;
+  }), [items, categoryFilter, dietFilter, status, debounced, soldOut, revs]);
+
+  const quickPhoto = async (p: MenuProduct, file: File | undefined) => {
+    if (!file) return;
+    try { await menuApi.setImage(p.id, await prepareItemPhoto(file), outletId); forgetItemPicture(p.id); toast.success(`Photo of ${p.name} saved.`); await loadItems(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "The photo could not be saved."); }
+  };
 
   if (outletsLoading) return <LoadingState label="Loading the menu..." />;
   if (outletError) return <ErrorState message={outletError} />;
@@ -106,69 +146,132 @@ export default function MenuView() {
         ) : undefined} />
 
       {!canEdit && <ReadOnlyNote what="the menu" />}
-      {outlets.length > 1 && <div style={{ maxWidth: 320 }}><Select value={outletId} onValueChange={(v) => { setOutletId(v); setPageNo(1); setTaxRates(null); setCategories(null); setGroups(null); setPage(null); }} options={outlets.map((o) => ({ value: o.id, label: o.name }))} aria-label="Outlet" /></div>}
+      {outlets.length > 1 && <div style={{ maxWidth: 320 }}><Select value={outletId} onValueChange={(v) => { setOutletId(v); setTaxRates(null); setCategories(null); setGroups(null); setItems(null); }} options={outlets.map((o) => ({ value: o.id, label: o.name }))} aria-label="Outlet" /></div>}
 
       <div className="fv-tabs" role="tablist">
         {TABS.map((k) => <button key={k} role="tab" aria-selected={tab === k} className={`fv-tab ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>{TAB_LABEL[k]}</button>)}
       </div>
 
       {error ? <ErrorState message={error} onRetry={() => void refreshAll()} /> : !ready ? <LoadingState label="Loading the menu..." /> : tab === "items" ? (
-        <div className="pos-surface p-3 p-md-4">
-          <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <div className="fv-search" style={{ flex: "1 1 220px", maxWidth: 360 }}>
-              <FaSearch aria-hidden size={12} />
-              <input className="fv-input" aria-label="Search items" placeholder="Search by name, code or quick code" value={search} onChange={(e) => setSearch(e.target.value)} />
-            </div>
-            <div style={{ width: 200 }}><Select size="sm" aria-label="Category" value={categoryFilter} onValueChange={(v) => { setCategoryFilter(v); setPageNo(1); }} options={[{ value: "", label: "All categories" }, ...categories.map((c) => ({ value: c.id, label: c.name }))]} /></div>
-            <div style={{ width: 150 }}><Select size="sm" aria-label="Status" value={status} onValueChange={(v) => { setStatus(v as typeof status); setPageNo(1); }} options={[{ value: "", label: "All items" }, { value: "true", label: "In use" }, { value: "false", label: "Switched off" }]} /></div>
-            {can86 && soldOut.size > 0 && <Button size="sm" variant="soft" className="ms-auto" onClick={() => setResetAsk(true)}>Bring everything back in stock</Button>}
-          </div>
-          {page === null ? <LoadingState label="Loading items..." /> : page.data.length === 0 ? (
-            <EmptyState title={debounced || categoryFilter || status ? "No item matches" : "No menu items yet"}
-              description={debounced || categoryFilter || status ? "Try a different word or clear the filters." : canEdit ? "Add your first item. Make the categories and taxes first if you want to use them." : "Ask the owner or a manager to add the menu."}
-              action={canEdit && !debounced && !categoryFilter && !status ? <Button onClick={() => setEditItem("new")}>Add an item</Button> : undefined} />
-          ) : (
-            <>
-              <div className="table-responsive">
-                <table className="table fv-table align-middle mb-0">
-                  <thead><tr><th>Item</th><th className="d-none d-md-table-cell">Category</th><th className="text-end">Price</th><th className="d-none d-lg-table-cell">Tax</th><th>Status</th><th /></tr></thead>
-                  <tbody>
-                    {page.data.map((p) => {
-                      const out = soldOut.has(p.id);
-                      return (
-                        <tr key={p.id} style={p.is_active ? undefined : { opacity: 0.65 }}>
-                          <td>
-                            <div className="d-flex align-items-center gap-2">
-                              <DietMark diet={p.diet} />
-                              <div><div className="fw-semibold">{p.name}</div><div className="small text-secondary">{p.name_local ? `${p.name_local} · ` : ""}{p.sku}{p.short_code ? ` · ${p.short_code}` : ""}</div></div>
-                            </div>
-                          </td>
-                          <td className="d-none d-md-table-cell">{p.category_id ? catName.get(p.category_id) ?? p.category_name ?? "-" : <span className="text-secondary">None</span>}</td>
-                          <td className="text-end fw-semibold">{formatRupees(p.price_paise)}</td>
-                          <td className="d-none d-lg-table-cell small">{p.tax_rate_bp != null ? `${formatBp(p.tax_rate_bp)}${p.tax_inclusive ? " included" : ""}` : <span className="text-secondary">No tax</span>}</td>
-                          <td>
-                            <div className="d-flex flex-wrap gap-1">
-                              {!p.is_active && <StatusChip tone="neutral">Switched off</StatusChip>}
-                              {out && <StatusChip tone="danger">Out of stock{soldOut.get(p.id) ? `: ${soldOut.get(p.id)}` : ""}</StatusChip>}
-                              {p.has_variants && <StatusChip tone="info" dot={false}>Sizes</StatusChip>}
-                              {p.is_active && !out && !p.has_variants && <StatusChip tone="success">On the menu</StatusChip>}
-                            </div>
-                          </td>
-                          <td className="text-end text-nowrap">
-                            {can86 && p.is_active && (out
-                              ? <Button size="sm" variant="secondary" className="me-2" loading={busy} onClick={() => void run(() => menuApi.setItemAvailability(outletId, p.id, { available: true }), { success: `${p.name} is back in stock.`, successTitle: "Back in stock", onSuccess: loadItems })}>Back in stock</Button>
-                              : <Button size="sm" variant="danger-soft" className="me-2" onClick={() => setEightySix(p)}>Mark out of stock</Button>)}
-                            <Button size="sm" variant="secondary" onClick={() => setEditItem(p)}>{canEdit ? "Edit" : "View"}</Button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+        <div className="mn-layout">
+          <aside className="mn-rail" aria-label="Categories">
+            <button className={`mn-rail-btn ${categoryFilter === "" ? "on" : ""}`} onClick={() => setCategoryFilter("")}><span>All items</span><b>{items?.length ?? 0}</b></button>
+            {[...categories].filter((c) => !c.parent_id).sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)).map((c) => (
+              <div key={c.id}>
+                <button className={`mn-rail-btn ${categoryFilter === c.id ? "on" : ""}`} onClick={() => setCategoryFilter(c.id)}><span>{c.name}</span><b>{counts.m.get(c.id) ?? 0}</b></button>
+                {categories.filter((k) => k.parent_id === c.id).map((k) => (
+                  <button key={k.id} className={`mn-rail-btn sub ${categoryFilter === k.id ? "on" : ""}`} onClick={() => setCategoryFilter(k.id)}><span>{k.name}</span><b>{counts.m.get(k.id) ?? 0}</b></button>
+                ))}
               </div>
-              <PagedControls page={page.meta.page} pages={page.meta.pages} total={page.meta.total} limit={page.meta.limit} onPageChange={setPageNo} onLimitChange={(n) => { setLimit(n); setPageNo(1); }} />
-            </>
-          )}
+            ))}
+            {counts.none > 0 && <button className={`mn-rail-btn ${categoryFilter === "none" ? "on" : ""}`} onClick={() => setCategoryFilter("none")}><span>No category</span><b>{counts.none}</b></button>}
+          </aside>
+
+          <div className="mn-main">
+            <div className="mn-stats">
+              {([["", "All items", stats.total, ""], ["on", "On the menu", stats.on, "ok"], ["out", "Out of stock", stats.out, "bad"], ["nophoto", "Without a photo", stats.noPhoto, "warn"]] as const).map(([k, label, n, tone]) => (
+                <button key={k} className={`mn-stat ${tone} ${status === k ? "on" : ""}`} onClick={() => setStatus(status === k ? "" : k)}><b>{n}</b><span>{label}</span></button>
+              ))}
+            </div>
+
+            <div className="mn-bar">
+              <div className="fv-search" style={{ flex: "1 1 240px", maxWidth: 380 }}>
+                <FaSearch aria-hidden size={12} />
+                <input className="fv-input" aria-label="Search items" placeholder="Search by name, code or quick code" value={search} onChange={(e) => setSearch(e.target.value)} />
+              </div>
+              <div className="mn-seg" role="group" aria-label="Veg or non-veg">
+                {([["", "All"], ["veg", "Veg"], ["non_veg", "Non-veg"], ["egg", "Egg"]] as const).map(([k, l]) => <button key={k} className={dietFilter === k ? "on" : ""} onClick={() => setDietFilter(k)}>{l}</button>)}
+              </div>
+              <div className="mn-seg ms-auto" role="group" aria-label="View">
+                <button className={view === "grid" ? "on" : ""} onClick={() => setView("grid")} aria-label="Photo cards" title="Photo cards"><FaThLarge size={12} /></button>
+                <button className={view === "list" ? "on" : ""} onClick={() => setView("list")} aria-label="List" title="List"><FaList size={12} /></button>
+              </div>
+              {can86 && soldOut.size > 0 && <Button size="sm" variant="soft" onClick={() => setResetAsk(true)}>Bring everything back in stock</Button>}
+            </div>
+
+            {items === null ? <LoadingState label="Loading items..." /> : shown.length === 0 ? (
+              <EmptyState title={items.length === 0 ? "No menu items yet" : "No item matches"}
+                description={items.length === 0 ? (canEdit ? "Add your first item. Make the categories and taxes first if you want to use them." : "Ask the owner or a manager to add the menu.") : "Try a different word or clear the filters."}
+                action={canEdit && items.length === 0 ? <Button onClick={() => setEditItem("new")}>Add an item</Button> : undefined} />
+            ) : view === "grid" ? (
+              <div className="mn-grid">
+                {shown.map((p) => {
+                  const out = soldOut.has(p.id);
+                  const rev = revs.get(p.id) ?? null;
+                  return (
+                    <article key={p.id} className={`mn-card ${p.is_active ? "" : "off"}`}>
+                      <div className="mn-card-pic">
+                        <ItemPicture itemId={p.id} rev={rev} outletId={outletId} name={p.name} rounded={false} />
+                        {out && <span className="mn-ribbon bad">Out of stock</span>}
+                        {!p.is_active && <span className="mn-ribbon">Switched off</span>}
+                        {canEdit && (
+                          <label className="mn-cam" title={rev ? "Change photo" : "Add a photo"}>
+                            <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void quickPhoto(p, e.target.files?.[0]); e.target.value = ""; }} />
+                            {rev ? <FaCamera size={13} /> : <><FaImage size={13} /> <span>Add photo</span></>}
+                          </label>
+                        )}
+                      </div>
+                      <div className="mn-card-body">
+                        <div className="d-flex align-items-start gap-2"><DietMark diet={p.diet} /><div className="mn-card-name">{p.name}</div></div>
+                        <div className="mn-card-sub">{p.category_id ? catName.get(p.category_id) ?? p.category_name : "No category"}{p.short_code ? ` · ${p.short_code}` : ""}</div>
+                        <div className="d-flex align-items-baseline justify-content-between mt-1">
+                          <div className="mn-price">{formatRupees(p.price_paise)}{p.has_variants && <span className="mn-sizes">sizes</span>}</div>
+                          <div className="mn-tax">{p.tax_rate_bp != null ? `${formatBp(p.tax_rate_bp)}${p.tax_inclusive ? " incl." : ""}` : "No tax"}</div>
+                        </div>
+                      </div>
+                      <div className="mn-card-act">
+                        {can86 && p.is_active && (out
+                          ? <Button size="sm" variant="secondary" loading={busy} onClick={() => void run(() => menuApi.setItemAvailability(outletId, p.id, { available: true }), { success: `${p.name} is back in stock.`, successTitle: "Back in stock", onSuccess: loadItems })}>Back in stock</Button>
+                          : <Button size="sm" variant="danger-soft" onClick={() => setEightySix(p)}>Out of stock</Button>)}
+                        <Button size="sm" variant="secondary" className="ms-auto" onClick={() => setEditItem(p)}>{canEdit ? "Edit" : "View"}</Button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="pos-surface p-2">
+                <div className="table-responsive">
+                  <table className="table fv-table align-middle mb-0">
+                    <thead><tr><th>Item</th><th className="d-none d-md-table-cell">Category</th><th className="text-end">Price</th><th className="d-none d-lg-table-cell">Tax</th><th>Status</th><th /></tr></thead>
+                    <tbody>
+                      {shown.map((p) => {
+                        const out = soldOut.has(p.id);
+                        return (
+                          <tr key={p.id} style={p.is_active ? undefined : { opacity: 0.65 }}>
+                            <td>
+                              <div className="d-flex align-items-center gap-2">
+                                <div className="mn-thumb"><ItemPicture itemId={p.id} rev={revs.get(p.id) ?? null} outletId={outletId} name={p.name} /></div>
+                                <DietMark diet={p.diet} />
+                                <div><div className="fw-semibold">{p.name}</div><div className="small text-secondary">{p.name_local ? `${p.name_local} · ` : ""}{p.sku}{p.short_code ? ` · ${p.short_code}` : ""}</div></div>
+                              </div>
+                            </td>
+                            <td className="d-none d-md-table-cell">{p.category_id ? catName.get(p.category_id) ?? p.category_name ?? "-" : <span className="text-secondary">None</span>}</td>
+                            <td className="text-end fw-semibold">{formatRupees(p.price_paise)}</td>
+                            <td className="d-none d-lg-table-cell small">{p.tax_rate_bp != null ? `${formatBp(p.tax_rate_bp)}${p.tax_inclusive ? " included" : ""}` : <span className="text-secondary">No tax</span>}</td>
+                            <td>
+                              <div className="d-flex flex-wrap gap-1">
+                                {!p.is_active && <StatusChip tone="neutral">Switched off</StatusChip>}
+                                {out && <StatusChip tone="danger">Out of stock{soldOut.get(p.id) ? `: ${soldOut.get(p.id)}` : ""}</StatusChip>}
+                                {p.has_variants && <StatusChip tone="info" dot={false}>Sizes</StatusChip>}
+                                {p.is_active && !out && !p.has_variants && <StatusChip tone="success">On the menu</StatusChip>}
+                              </div>
+                            </td>
+                            <td className="text-end text-nowrap">
+                              {can86 && p.is_active && (out
+                                ? <Button size="sm" variant="secondary" className="me-2" loading={busy} onClick={() => void run(() => menuApi.setItemAvailability(outletId, p.id, { available: true }), { success: `${p.name} is back in stock.`, successTitle: "Back in stock", onSuccess: loadItems })}>Back in stock</Button>
+                                : <Button size="sm" variant="danger-soft" className="me-2" onClick={() => setEightySix(p)}>Mark out of stock</Button>)}
+                              <Button size="sm" variant="secondary" onClick={() => setEditItem(p)}>{canEdit ? "Edit" : "View"}</Button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       ) : tab === "categories" ? (
         categories.length === 0 ? <EmptyState title="No category yet" description="Categories group the menu (Starters, Main course, Drinks) and decide which kitchen station makes the items." action={canEdit ? <Button onClick={() => setEditCategory("new")}>Add a category</Button> : undefined} /> : (
@@ -201,7 +304,7 @@ export default function MenuView() {
           <div className="fv-hint mt-2">A tax rate cannot be changed after it is made, because old bills point to it. Add a new rate and move the items to it.</div></div>
       )}
 
-      {editItem && ready && <ItemModal product={editItem === "new" ? null : editItem} categories={categories} taxRates={taxRates} groups={groups} outletId={outletId} canEdit={canEdit} canEditHere={canEditHere} onClose={() => setEditItem(null)} onSaved={refreshAll} />}
+      {editItem && ready && <ItemModal product={editItem === "new" ? null : editItem} imageRev={editItem === "new" ? null : revs.get(editItem.id) ?? null} categories={categories} taxRates={taxRates} groups={groups} outletId={outletId} canEdit={canEdit} canEditHere={canEditHere} onClose={() => setEditItem(null)} onSaved={refreshAll} />}
       {editCategory && categories && <CategoryModal category={editCategory === "new" ? null : editCategory} all={categories} outletId={outletId} onClose={() => setEditCategory(null)} onSaved={refreshAll} />}
       {editGroup && <GroupModal group={editGroup === "new" ? null : editGroup} outletId={outletId} onClose={() => setEditGroup(null)} onSaved={refreshAll} />}
       {addTax && <TaxModal outletId={outletId} onClose={() => setAddTax(false)} onSaved={refreshAll} />}

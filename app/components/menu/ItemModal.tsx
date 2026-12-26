@@ -13,6 +13,7 @@ import Modal from "../ui/Modal";
 import Select from "../ui/Select";
 import { LoadingState } from "../ui/StateBoxes";
 import Switch from "../setup/Switch";
+import PhotoField from "./PhotoField";
 
 interface SizeRow { key: number; id?: string; name: string; price: string; is_default: boolean }
 
@@ -26,9 +27,9 @@ const TYPES = [{ value: "food", label: "Food" }, { value: "beverage", label: "Dr
  * `outletId` is the outlet chosen on the page: it decides the price shown and what "this outlet" below means.
  */
 export default function ItemModal({
-  product, categories, taxRates, groups, outletId, canEdit, canEditHere, onClose, onSaved,
+  product, imageRev = null, categories, taxRates, groups, outletId, canEdit, canEditHere, onClose, onSaved,
 }: {
-  product: MenuProduct | null; categories: Category[]; taxRates: TaxRate[]; groups: ModifierGroup[]; outletId?: string;
+  product: MenuProduct | null; imageRev?: string | null; categories: Category[]; taxRates: TaxRate[]; groups: ModifierGroup[]; outletId?: string;
   canEdit: boolean; canEditHere: boolean; onClose: () => void; onSaved: () => void | Promise<void>;
 }) {
   const { busy, run } = useAction();
@@ -60,6 +61,8 @@ export default function ItemModal({
   const [outletPrice, setOutletPrice] = useState("");
   const [listedHere, setListedHere] = useState(true);
   const [touched, setTouched] = useState(false);
+  const [rev, setRev] = useState<string | null>(imageRev);
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
   const [keyCounter, setKeyCounter] = useState(1);
 
   // Sizes, add-on groups and the outlet's own settings come with the single-item call.
@@ -140,6 +143,9 @@ export default function ItemModal({
         try { await menuApi.setOutletItem(outletId, id, { price_paise: outletPrice.trim() ? rupeesToPaise(outletPrice) : null, is_listed: listedHere }); } catch (e) { failures.push(`This outlet: ${e instanceof ApiError ? e.message : "could not be saved."}`); }
       }
     }
+    if (!product && pendingPhoto) {
+      try { await menuApi.setImage(id, pendingPhoto, outletId); } catch (e) { failures.push(`Photo: ${e instanceof ApiError ? e.message : "could not be saved."}`); }
+    }
     await onSaved();
     if (failures.length) { setStep(`The item was saved, but a part did not save. ${failures.join(" ")}`); return; }
     onClose();
@@ -157,6 +163,11 @@ export default function ItemModal({
         <fieldset disabled={view} className="border-0 p-0 m-0 d-flex flex-column gap-4">
           {step && <div className="fv-notice fv-notice-warn" role="alert">{step}</div>}
           {loadError && <div className="fv-notice fv-notice-warn" role="alert">{loadError} The main details can still be changed.</div>}
+
+          <section className="d-flex flex-column gap-2">
+            <div className="fv-section-title">Photo</div>
+            <PhotoField itemId={product?.id ?? null} name={name} rev={rev} outletId={outletId} canEdit={canEdit} pending={pendingPhoto} onPending={setPendingPhoto} onChanged={(r) => { setRev(r); void onSaved(); }} />
+          </section>
 
           <section className="d-flex flex-column gap-3">
             <div className="fv-section-title">The item</div>
