@@ -1,21 +1,13 @@
 "use client";
 
-import qrcode from "qrcode-generator";
+import { encodeQrMatrix } from "../../lib/qrMatrix";
 import { useMemo } from "react";
 
 /**
  * Draws a QR code as an SVG. The code itself is made by the small, widely used `qrcode-generator` library
- * (error correction M, byte mode), so phone cameras and authenticator apps can read it. Used for two-step
- * verification (otpauth:// links) and for pairing links.
+ * (see lib/qrMatrix.ts), so phone cameras and authenticator apps can read it. Used for two-step
+ * verification, pairing links and the QR codes of the bill settings.
  */
-function encodeQrMatrix(text: string): boolean[][] {
-  const qr = qrcode(0, "M"); // type 0 = pick the smallest size that fits
-  qr.addData(text, "Byte");
-  qr.make();
-  const n = qr.getModuleCount();
-  return Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => qr.isDark(r, c)));
-}
-
 interface QrCodeSvgProps {
   value: string;
   size?: number;

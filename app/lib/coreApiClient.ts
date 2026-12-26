@@ -181,7 +181,7 @@ export async function coreBlob(
 export async function coreUpload<T>(
   path: string,
   file: Blob,
-  options: { name: string; outletId?: string | null }
+  options: { name: string; outletId?: string | null; method?: "POST" | "PUT" }
 ): Promise<T> {
   const url = `${CORE_API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
   const outlet = options.outletId ?? outletStorage.getOutletId();
@@ -190,7 +190,7 @@ export async function coreUpload<T>(
     const headers: Record<string, string> = { "Content-Type": file.type, "X-File-Name": safeName };
     if (token) headers["Authorization"] = `Bearer ${token}`;
     if (outlet) headers["X-Outlet-Id"] = outlet;
-    return fetch(url, { method: "POST", headers, body: file });
+    return fetch(url, { method: options.method ?? "POST", headers, body: file });
   };
   let res: Response;
   try { res = await exec(tokenStorage.getAccessToken()); }
