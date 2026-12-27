@@ -86,7 +86,7 @@ export function GuestApp({ qr }: { qr: string }) {
 
   const say = useCallback((m: string) => { setToast(m); window.setTimeout(() => setToast((c) => (c === m ? null : c)), 3200); }, []);
 
-  const closeIt = useCallback(() => setPhase("closed"), []);
+  const closeIt = useCallback((why?: string) => { if (why) { setClosedWhy(why); console.warn("[guest] the visit looks closed:", why); } setPhase("closed"); }, []);
   const authLost = useCallback(() => { guestStore.del(qr); tokenRef.current = null; setToken(null); setAttempt((n) => n + 1); }, [qr]);
 
   /** Reloads everything the page shows. `withMenu` also reloads the menu (it is the biggest call, so it is not done on every tick). */
@@ -98,7 +98,7 @@ export function GuestApp({ qr }: { qr: string }) {
     ]);
     for (const r of res) {
       if (r.status === "rejected" && r.reason instanceof ApiError) {
-        if (r.reason.status === 410) { closeIt(); return; }
+        if (r.reason.status === 410) { closeIt(`${r.reason.code ?? "410"} · ${["me", "cart", "orders", "order", "requests", "menu", "offers"][res.indexOf(r)] ?? "?"}`); return; }
         if (r.reason.status === 401) { authLost(); return; }
       }
     }
@@ -134,7 +134,8 @@ export function GuestApp({ qr }: { qr: string }) {
           setLangState(guestStore.lang() ?? r.session.customer_link.language ?? r.session.look.default_language);
         }
         setClosedWhy(null);
-        setPhase(r.session.status === "closed" ? "closed" : "ready");
+        if (r.session.status === "closed") closeIt("scan returned a closed visit");
+        else setPhase("ready");
         if (r.session.status !== "closed" && r.session.look.welcome_style !== "off") {
           let seen = false;
           try { seen = sessionStorage.getItem(`g-welcome-${qr.slice(-24)}`) === "1"; } catch { /* private mode: it just plays again */ }
@@ -149,7 +150,7 @@ export function GuestApp({ qr }: { qr: string }) {
       }
     })();
     return () => { off = true; window.clearTimeout(boot); };
-  }, [qr, attempt]);
+  }, [qr, attempt, closeIt]);
 
   // ---- after the visit is open: the data, the live stream, and a slow poll as a safety net
   const ready = phase === "ready" && !!session && !session.needs_code;
@@ -178,7 +179,7 @@ export function GuestApp({ qr }: { qr: string }) {
   useEffect(() => {
     const tk = tokenRef.current;
     if (!ready || !tk || tab !== "bill") return;
-    guestApi.bill(tk, ways > 1 ? ways : undefined).then(setBill).catch((e) => { if (e instanceof ApiError && e.status === 410) closeIt(); });
+    guestApi.bill(tk, ways > 1 ? ways : undefined).then(setBill).catch((e) => { if (e instanceof ApiError && e.status === 410) closeIt(`${e.code ?? "410"} · bill`); });
   }, [ready, tab, ways, track?.stage, cart?.total_paise, closeIt]);
 
   const setLang = (l: Lang) => {
@@ -195,7 +196,7 @@ export function GuestApp({ qr }: { qr: string }) {
       if (ok) say(ok);
       return r;
     } catch (e) {
-      if (e instanceof ApiError && e.status === 410) { closeIt(); return null; }
+      if (e instanceof ApiError && e.status === 410) { closeIt(`${e.code ?? "410"} · action`); return null; }
       say(errText(e));
       return null;
     }
