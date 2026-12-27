@@ -11,6 +11,9 @@ import { fromPrice, itemDesc, itemName, rs, tr, type Lang } from "../../lib/gues
 /** The look of the guest page without any logic: the real page and the Look studio preview both draw through this.
  *  Built like the food apps guests already know: top bar, restaurant name, search + veg switch, sticky category tabs, dish rows with ADD on the right. */
 
+/** Owners often type in capitals; a whole sentence in capitals shouts on a phone, so it is shown in normal case. A short word (an acronym, a name) is left alone. */
+export const calm = (v: string): string => (v.length > 5 && v === v.toUpperCase() && /[A-Z]/.test(v) ? v.charAt(0) + v.slice(1).toLowerCase() : v);
+
 const nowMs = () => (typeof performance !== "undefined" ? performance.now() : 0);
 
 export const needsChoice = (i: MenuItem): boolean =>
@@ -52,8 +55,8 @@ export function GuestHeader({ look, lang, setLang, outletName, where, notice, lo
       </div>
       <div className="g-hero">
         <h1 className="g-h1 g-display">{title}</h1>
-        {look.tagline && <div className="g-tagline">{look.tagline}</div>}
-        {look.welcome_message && <p className="g-welcome-msg">{look.welcome_message}</p>}
+        {look.tagline && <div className="g-tagline">{calm(look.tagline)}</div>}
+        {look.welcome_message && <p className="g-welcome-msg">{calm(look.welcome_message)}</p>}
       </div>
       {notice && <div className={`g-notice ${notice.tone}`} role="status">{notice.text}</div>}
     </header>
@@ -183,7 +186,7 @@ export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQui
 
   return (
     <div ref={holder}>
-      {kitchenNote && look.show_wait_time && <div className="g-notice info">{kitchenNote}</div>}
+      {kitchenNote && look.show_wait_time && <div className="g-wait"><i aria-hidden>⏱</i>{kitchenNote}</div>}
       {top}
       {look.show_search && (
         <div className="g-tools">
@@ -195,7 +198,6 @@ export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQui
       )}
       {kinds.length > 0 && (
         <div className="g-diets" role="group" aria-label="Food type">
-          <button type="button" className="g-dietchip" aria-pressed={diet === "all"} onClick={() => setDiet("all")}>{t("dietAll")}</button>
           {kinds.map(([k, label]) => (
             <button key={k} type="button" className="g-dietchip" aria-pressed={diet === k} onClick={() => setDiet(diet === k ? "all" : k)}><span className={`g-diet ${k}`} aria-hidden />{label}</button>
           ))}
@@ -210,7 +212,7 @@ export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQui
       )}
       {sections.map((s) => (
         <section key={s.id} data-sec={s.id}>
-          <h2 className="g-section-title">{s.title} <small>{s.items.length}</small></h2>
+          <h2 className="g-section-title"><span>{s.title}</span><small>{s.items.length} {s.items.length === 1 ? t("item") : t("items")}</small></h2>
           <div className="g-items">
             {s.items.map((i) => (
               <Dish key={i.id} item={i} look={look} lang={lang} qty={qtyOf(i.id)} showPrice={menu.show_prices} canOrder={canOrder} best={popularIds.has(i.id)} onPick={onPick} onQuick={onQuick} picSrc={pic(i)} ph={anyPic} />
