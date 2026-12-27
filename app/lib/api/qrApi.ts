@@ -1,4 +1,5 @@
 import { coreRequest } from "../coreApiClient";
+import type { GuestLook, LookPalette } from "../guestLook";
 
 /**
  * QR ordering, the staff side: the rules of the outlet, the QR of every table, the orders and calls
@@ -40,11 +41,25 @@ export interface QrSettings {
   pay_upi_id: string | null;
   pay_payee_name: string | null;
   pay_policy: PayPolicy;
+  coupons_enabled: boolean;
+  feedback_enabled: boolean;
+  remember_enabled: boolean;
+  low_rating_at: number;
   pickup_qr_version: number;
   version: number;
   updated_at: string;
 }
 export type QrSettingsPatch = Partial<Omit<QrSettings, "version" | "updated_at" | "pickup_qr_version">>;
+
+/** The look of the guest page as the owner saved it, plus the version to send back and the colour presets. */
+export type LookSaved = Omit<GuestLook, "accent"> & { accent: string; version: number; updated_at: string; presets: Array<{ id: Exclude<LookPalette, "custom">; name: string; accent: string; ink: string }> };
+export type LookPatch = Partial<Omit<GuestLook, "accent">>;
+export interface GuestCard { id: string; name: string | null; visits: number; spend_paise: number; last_visit_at: string | null; points: number; tags: string[]; returning: boolean }
+export interface FeedbackRow {
+  id: string; rating: number; comment: string | null; tags: string[]; status: "new" | "seen"; created_at: string; table: string | null; kind: "table" | "pickup"; nickname: string | null;
+  phone?: string | null; customer?: GuestCard | null; seen_by: string | null; seen_at: string | null; staff_note: string | null; low: boolean;
+}
+export interface FeedbackSummary { days: number; total: number; average: number | null; stars: number[]; new_count: number; low_count: number; unseen_low: number; visits: number; answered_percent: number | null; low_rating_at: number }
 
 export interface QrTable {
   table_id: string; table_name: string; floor_name: string; seats: number;
@@ -128,6 +143,13 @@ export const makeQrApi = (outletId: string | null) => ({
   requests: () => coreRequest<{ data: GuestRequest[] }>("/qr/requests", { outletId, query: { status: "active", limit: 100 } }),
   requestSeen: (id: string) => coreRequest<unknown>(`/qr/requests/${id}/seen`, { outletId, method: "POST" }),
   requestDone: (id: string) => coreRequest<unknown>(`/qr/requests/${id}/done`, { outletId, method: "POST" }),
+
+  look: () => coreRequest<LookSaved>("/qr/look", { outletId }),
+  saveLook: (patch: LookPatch, expected_version: number) => coreRequest<LookSaved>("/qr/look", { outletId, method: "PATCH", body: { ...patch, expected_version } }),
+  feedback: (status: "new" | "seen" | "all", max_rating?: number) =>
+    coreRequest<{ data: FeedbackRow[]; next_before: string | null }>("/qr/feedback", { outletId, query: { status, limit: 50, ...(max_rating ? { max_rating } : {}) } }),
+  feedbackSummary: (days: number) => coreRequest<FeedbackSummary>("/qr/feedback/summary", { outletId, query: { days } }),
+  feedbackSeen: (id: string, note?: string) => coreRequest<FeedbackRow>(`/qr/feedback/${id}/seen`, { outletId, method: "POST", body: note ? { note } : {} }),
 
   visits: () => coreRequest<{ data: Visit[] }>("/qr/sessions", { outletId }),
   openVisit: (tableId: string) => coreRequest<Visit>(`/qr/tables/${tableId}/session`, { outletId, method: "POST", body: {} }),

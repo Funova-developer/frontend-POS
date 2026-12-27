@@ -11,17 +11,36 @@ import LiveTab from "./qr/LiveTab";
 import RulesTab from "./qr/RulesTab";
 import TablesTab from "./qr/TablesTab";
 import VisitsTab from "./qr/VisitsTab";
+import LookTab from "./qr/LookTab";
+import RatingsTab from "./qr/RatingsTab";
+import StockTab from "./qr/StockTab";
 import Select from "./ui/Select";
 import { EmptyState, ErrorState, LoadingState } from "./ui/StateBoxes";
 
-const TABS = ["live", "visits", "tables", "rules"] as const;
+const TABS = ["live", "tables", "look", "ratings", "stock", "rules"] as const;
 type Tab = (typeof TABS)[number];
-const LABEL: Record<Tab, string> = { live: "Needs you now", visits: "Tables in use", tables: "Table QR codes", rules: "Rules" };
+const LABEL: Record<Tab, string> = { live: "Needs you now", tables: "Tables and QR codes", look: "Guest page look", ratings: "Ratings", stock: "Sold out today", rules: "Rules" };
+
+/** Tables in use and the QR code of every table, one under the other switch. */
+function TablesAndVisits({ api, outletId, manage }: { api: ReturnType<typeof makeQrApi>; outletId: string; manage: boolean }) {
+  const [part, setPart] = useState<"use" | "codes">("use");
+  return (
+    <div>
+      {manage && (
+        <div className="d-flex gap-2 mb-3" role="tablist">
+          <button type="button" role="tab" aria-selected={part === "use"} className={`pos-pill ${part === "use" ? "active" : ""}`} onClick={() => setPart("use")}>In use now</button>
+          <button type="button" role="tab" aria-selected={part === "codes"} className={`pos-pill ${part === "codes" ? "active" : ""}`} onClick={() => setPart("codes")}>QR code of each table</button>
+        </div>
+      )}
+      {part === "use" || !manage ? <VisitsTab api={api} outletId={outletId} /> : <TablesTab api={api} />}
+    </div>
+  );
+}
 
 /** QR ordering for staff: answer guests, manage the QR of each table, and set the rules. */
 export default function QrOrderingView() {
   const { can } = useAuth();
-  const { outlets, outletId, setOutletId, error: outletError, loading } = useOutletChoice(["guest.operate", "guest.manage"]);
+  const { outlets, outletId, setOutletId, error: outletError, loading } = useOutletChoice(["guest.operate", "guest.manage", "guest.design", "guest.feedback"]);
   const [tab, setTab] = useTabParam(TABS);
   const [plan, setPlan] = useState<"checking" | "on" | "off">("checking");
   const api = useMemo(() => makeQrApi(outletId || null), [outletId]);
@@ -36,7 +55,11 @@ export default function QrOrderingView() {
 
   const manage = !!outletId && can("guest.manage", outletId);
   const operate = manage || (!!outletId && can("guest.operate", outletId));
-  const visible = TABS.filter((t) => (t === "tables" || t === "rules" ? manage : operate));
+  const design = manage || (!!outletId && can("guest.design", outletId));
+  const feedback = manage || (!!outletId && can("guest.feedback", outletId));
+  const stock = !!outletId && can("menu.availability", outletId);
+  const allowed: Record<Tab, boolean> = { live: operate, tables: manage || operate, look: design, ratings: feedback, stock: stock && (operate || design), rules: manage };
+  const visible = TABS.filter((t) => allowed[t]);
   const active: Tab = visible.includes(tab) ? tab : visible[0];
 
   return (
@@ -54,9 +77,11 @@ export default function QrOrderingView() {
             {visible.map((t) => <button key={t} type="button" role="tab" aria-selected={active === t} className={`pos-pill ${active === t ? "active" : ""}`} onClick={() => setTab(t)}>{LABEL[t]}</button>)}
           </div>
           <Suspense fallback={null}>
-            {active === "live" && <LiveTab api={api} canSeePayments={operate} canManage={manage} />}
-            {active === "visits" && <VisitsTab api={api} outletId={outletId} />}
-            {active === "tables" && <TablesTab api={api} />}
+            {active === "live" && <LiveTab api={api} outletId={outletId || null} canSeePayments={operate} canManage={manage} />}
+            {active === "tables" && <TablesAndVisits api={api} outletId={outletId} manage={manage} />}
+            {active === "look" && <LookTab api={api} outletName={outlets.find((o) => o.id === outletId)?.name ?? "Your restaurant"} />}
+            {active === "ratings" && <RatingsTab api={api} outletId={outletId || null} canSeeGuests={!!outletId && can("customer.view", outletId)} />}
+            {active === "stock" && <StockTab outletId={outletId} />}
             {active === "rules" && <RulesTab api={api} />}
           </Suspense>
         </div>

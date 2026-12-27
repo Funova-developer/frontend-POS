@@ -80,6 +80,8 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: "reservation.manage", label: "Handle reservations", help: "Take, change and cancel bookings." },
       { key: "guest.operate", label: "Handle orders guests place by QR", help: "Accept, change or reject them and answer waiter calls." },
       { key: "guest.manage", label: "Set up QR ordering", help: "Print table QR codes and choose the rules." },
+      { key: "guest.design", label: "Design the guest page", help: "Choose the look, colours, logo and words guests see after scanning." },
+      { key: "guest.feedback", label: "Read guest ratings", help: "See the stars and comments guests leave, and mark them as seen." },
     ],
   },
   {

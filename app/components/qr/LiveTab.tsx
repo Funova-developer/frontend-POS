@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FaBell, FaCheck, FaHandPaper, FaMoneyBillWave, FaReceipt } from "react-icons/fa";
 import { type GuestOrderRow, type GuestRequest, type QrStats, type StaffPayment, type QrApi } from "../../lib/api/qrApi";
 import { ApiError } from "../../lib/apiClient";
@@ -12,7 +12,8 @@ import Button from "../ui/Button";
 import Modal from "../ui/Modal";
 import StatusChip from "../ui/StatusChip";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
-import { AskModal, Section, usePolling } from "./shared";
+import { ATTENTION_EVENTS, beep, useLiveStream } from "../../lib/useLiveStream";
+import { AskModal, Section } from "./shared";
 
 const REJECT_REASONS = ["Item is finished", "Kitchen is very busy", "We are closing", "Please ask the waiter"];
 const KIND_LABEL: Record<GuestRequest["kind"], string> = { waiter: "Wants the waiter", bill: "Wants the bill", water: "Wants water", other: "Needs help" };
@@ -24,7 +25,7 @@ type Ask =
   | { kind: "refunded"; pay: StaffPayment };
 
 /** What needs a person right now: guest orders to accept, calls to answer, payments to check. */
-export default function LiveTab({ api, canSeePayments, canManage }: { api: QrApi; canSeePayments: boolean; canManage: boolean }) {
+export default function LiveTab({ api, outletId, canSeePayments, canManage }: { api: QrApi; outletId: string | null; canSeePayments: boolean; canManage: boolean }) {
   const [orders, setOrders] = useState<GuestOrderRow[] | null>(null);
   const [calls, setCalls] = useState<GuestRequest[] | null>(null);
   const [pays, setPays] = useState<StaffPayment[]>([]);
@@ -46,7 +47,9 @@ export default function LiveTab({ api, canSeePayments, canManage }: { api: QrApi
       setOrders(o.data); setCalls(c.data); setPays(p.data); setStats(s); setError(null);
     } catch (e) { setError(e instanceof ApiError ? e.message : "Could not load. Check your internet and try again."); }
   }, [api, canSeePayments, canManage]);
-  usePolling(load);
+  useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
+  const [sound, setSound] = useState(true);
+  const live = useLiveStream({ outletId: outletId, channels: ["service"], onChange: () => void load(), onEvent: (t) => { if (sound && ATTENTION_EVENTS.has(t)) beep(); }, pollSeconds: 15 });
 
   const accept = async (o: GuestOrderRow, confirmPrice = false) => {
     let needPrice = false;
@@ -84,6 +87,13 @@ export default function LiveTab({ api, canSeePayments, canManage }: { api: QrApi
 
   return (
     <div>
+      <div className="d-flex align-items-center justify-content-between gap-2 mb-3">
+        <span className="d-inline-flex align-items-center gap-2 text-secondary" style={{ fontSize: "0.8rem" }} role="status">
+          <span style={{ width: 9, height: 9, borderRadius: 99, background: live ? "#1c9a52" : "#e0902a", boxShadow: live ? "0 0 0 4px rgba(28,154,82,.18)" : "none" }} aria-hidden />
+          {live ? "Live: new orders show up the moment they come." : "Checking every few seconds."}
+        </span>
+        <button type="button" className="pos-pill" aria-pressed={sound} onClick={() => { setSound((v) => !v); if (!sound) beep(); }}>{sound ? "Sound on" : "Sound off"}</button>
+      </div>
       {stats ? (
         <div className="d-flex flex-wrap gap-2 mb-3" aria-label="Last 7 days">
           {[["Visits", String(stats.visits)], ["Orders", String(stats.orders)], ["Accepted", String(stats.accepted)], ["Sales", formatRupees(stats.accepted_value_paise)], ["Answered in", stats.avg_accept_seconds === null ? "-" : waitText(stats.avg_accept_seconds)]].map(([k, v]) => (

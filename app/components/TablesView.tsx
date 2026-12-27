@@ -17,6 +17,8 @@ import DropConfirm from "./tables/DropConfirm";
 import TableCard from "./tables/TableCard";
 import TableDrawer from "./tables/TableDrawer";
 import TableQrModal from "./tables/TableQrModal";
+import QrInbox from "./qr/QrInbox";
+import { useLiveStream } from "../lib/useLiveStream";
 import { BulkModal, FloorModal, TableModal } from "./tables/TableModals";
 import Button from "./ui/Button";
 import ConfirmDialog from "./ui/ConfirmDialog";
@@ -84,6 +86,8 @@ export default function TablesView() {
     const clock = setInterval(() => setNow(Date.now()), 15000);
     return () => { clearInterval(t); clearInterval(clock); };
   }, [load]);
+  // Orders and moves anywhere (counter, captain app, a guest phone) reach this map the moment they happen.
+  useLiveStream({ outletId: outletId || null, onChange: () => void load(), pollSeconds: 20 });
   useEffect(() => {
     const sync = () => { setOnline(navigator.onLine); if (navigator.onLine) void load(); };
     sync();
@@ -170,6 +174,7 @@ export default function TablesView() {
             {canManage && <Button leftIcon={<FaPlus size={11} />} className="tb-hide-sm" onClick={() => setFloorModal("new")}>Add a floor</Button>}
           </div>
         ) : undefined} />
+      <QrInbox outletId={outletId || null} />
       {!canManage && <ReadOnlyNote what="the tables" />}
       {offline && tables !== null && <div className="tb-banner tb-banner-offline" role="alert"><span>{!online ? `You are offline. These tables were last updated ${updatedText(lastAt, now).replace("Updated ", "")}. They refresh by themselves when the internet is back.` : "Could not refresh the tables. Showing the last known tables."}</span><Button size="sm" variant="secondary" onClick={() => void refresh()}>Try again</Button></div>}
       {pickedGroup && <div className="tb-banner tb-banner-pick" role="status"><span>Holding {pickedGroup.name}. Tap or drop it on another table: a running table merges the bills, a free table takes the order.</span><Button size="sm" variant="secondary" onClick={() => setPicked(null)}>Cancel</Button></div>}
