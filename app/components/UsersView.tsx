@@ -18,6 +18,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import SecretDialog from "./ui/SecretDialog";
+import StaffProfile from "./staff/StaffProfile";
 import ConfirmDialog from "./ui/ConfirmDialog";
 import Button from "./ui/Button";
 import Select from "./ui/Select";
@@ -99,8 +100,9 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
   const [addedFilter, setAddedFilter] = useState<"" | "7" | "30" | "90">(() => pick("added", ["", "7", "30", "90"] as const, ""));
   const [mfaFilter, setMfaFilter] = useState<"" | "on" | "off">(() => pick("twostep", ["", "on", "off"] as const, ""));
   const [neverFilter, setNeverFilter] = useState(() => urlParams.get("never") === "1");
-  const [pageSize, setPageSize] = useState<10 | 25 | 50>(() => (Number(urlParams.get("size")) === 10 ? 10 : Number(urlParams.get("size")) === 50 ? 50 : 25));
+  const [pageSize, setPageSize] = useState<10 | 25 | 50>(() => (Number(urlParams.get("size")) === 25 ? 25 : Number(urlParams.get("size")) === 50 ? 50 : 10));
   const [page, setPage] = useState(() => Math.max(1, Number(urlParams.get("page")) || 1));
+  const [profileUserId, setProfileUserId] = useState<string | null>(null);
   const [showMore, setShowMore] = useState(() => Boolean(urlParams.get("added") || urlParams.get("twostep") || urlParams.get("never")));
   const moreCount = [addedFilter, mfaFilter, neverFilter ? "1" : ""].filter(Boolean).length;
   const filterCount = moreCount + [roleFilter, outletFilter, statusFilter !== "all" ? "1" : "", localQuery].filter(Boolean).length;
@@ -365,7 +367,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
   };
 
   const rowItems = (u: IdentityUser): MenuItem[] => {
-    const items: MenuItem[] = [{ label: "Open profile", icon: <FaUsers size={12} />, onSelect: () => router.push(`/staff/${u.id}`) }];
+    const items: MenuItem[] = [{ label: "Open profile", icon: <FaUsers size={12} />, onSelect: () => setProfileUserId(u.id) }];
     if (isSelf(u.id))
       return [...items, { label: "Edit in My profile", icon: <FaKey size={12} />, onSelect: () => router.push("/profile") }];
     if (outranks(u)) return items;
@@ -765,14 +767,15 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                       <div className="d-flex align-items-center gap-3">
                         <Avatar name={u.name} />
                         <div className="min-w-0">
-                          <Link
-                            href={`/staff/${u.id}`}
+                          <button
+                            type="button"
+                            onClick={() => setProfileUserId(u.id)}
                             className="btn btn-link p-0 border-0 text-start fw-semibold text-decoration-none"
                             style={{ color: "var(--text-primary)" }}
                             title="Open profile"
                           >
                             {u.name}
-                          </Link>
+                          </button>
                           {isSelf(u.id) && (
                             <span className="ms-2 align-middle">
                               <StatusChip tone="info" dot={false}>You</StatusChip>
@@ -810,7 +813,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                       {isSelf(u.id) ? null : hasPerm("user.manage") && !outranks(u) ? (
                         <MenuButton label={`Actions for ${u.name}`} items={rowItems(u)} />
                       ) : (
-                        <Button variant="ghost" size="sm" onClick={() => router.push(`/staff/${u.id}`)}>
+                        <Button variant="ghost" size="sm" onClick={() => setProfileUserId(u.id)}>
                           View
                         </Button>
                       )}
@@ -822,36 +825,48 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           </table>
         </div>
 
-        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
-          <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }} className="tabular-nums">
-            {totalUsers === 0 ? "No staff" : `Showing ${(page - 1) * pageSize + 1}-${Math.min(page * pageSize, totalUsers)} of ${totalUsers} staff`}
-          </span>
-          <div className="d-flex flex-wrap align-items-center gap-3">
-            <label className="d-flex align-items-center gap-2 mb-0" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-              Rows per page
-              <span style={{ width: 84 }}>
-                <Select
-                  value={String(pageSize)}
-                  onValueChange={(v) => { setPageSize(Number(v) as 10 | 25 | 50); setPage(1); }}
-                  aria-label="Rows per page"
-                  options={[10, 25, 50].map((n) => ({ value: String(n), label: String(n) }))}
-                />
-              </span>
-            </label>
-            <div className="d-flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="pos-btn-icon px-3 py-1" style={{ fontSize: "0.8rem" }}>
-                Prev
-              </button>
-              <span className="align-self-center tabular-nums" style={{ fontSize: "0.8rem" }}>
-                Page {page} of {totalPages}
-              </span>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} className="pos-btn-icon px-3 py-1" style={{ fontSize: "0.8rem" }}>
-                Next
-              </button>
+        {(totalUsers > 10 || totalPages > 1) && (
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+            <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }} className="tabular-nums">
+              {totalUsers === 0 ? "No staff" : `Showing ${(page - 1) * pageSize + 1}-${Math.min(page * pageSize, totalUsers)} of ${totalUsers} staff`}
+            </span>
+            <div className="d-flex flex-wrap align-items-center gap-3">
+              <label className="d-flex align-items-center gap-2 mb-0" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                Rows per page
+                <span style={{ width: 84 }}>
+                  <Select
+                    value={String(pageSize)}
+                    onValueChange={(v) => { setPageSize(Number(v) as 10 | 25 | 50); setPage(1); }}
+                    aria-label="Rows per page"
+                    options={[10, 25, 50].map((n) => ({ value: String(n), label: String(n) }))}
+                  />
+                </span>
+              </label>
+              <div className="d-flex gap-2">
+                <button type="button" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="pos-btn-icon px-3 py-1" style={{ fontSize: "0.8rem" }}>
+                  Prev
+                </button>
+                <span className="align-self-center tabular-nums" style={{ fontSize: "0.8rem" }}>
+                  Page {page} of {totalPages}
+                </span>
+                <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} className="pos-btn-icon px-3 py-1" style={{ fontSize: "0.8rem" }}>
+                  Next
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
+
+      {/* Staff profile popup modal */}
+      <Modal
+        open={Boolean(profileUserId)}
+        onClose={() => { setProfileUserId(null); void loadUsers(); }}
+        title="Staff profile"
+        size="xl"
+      >
+        {profileUserId && <StaffProfile key={profileUserId} id={profileUserId} inModal />}
+      </Modal>
 
       {/* Add staff */}
       <Modal

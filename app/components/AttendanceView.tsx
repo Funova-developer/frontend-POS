@@ -25,6 +25,32 @@ const TABS = ["today", "register", "requests", "staff", "punches", "setup", "cou
 type Tab = (typeof TABS)[number];
 const LABEL: Record<Tab, string> = { today: "Today", register: "Register", requests: "Requests", staff: "Staff", punches: "Punches", setup: "Setup", counter: "Counter punch", me: "My day" };
 
+function AttendanceHeroIllustration() {
+  return (
+    <div
+      className="rounded-circle d-flex align-items-center justify-content-center"
+      style={{
+        width: 74,
+        height: 74,
+        background: "radial-gradient(circle at 30% 30%, rgba(76, 199, 154, 0.25), rgba(16, 185, 129, 0.08))",
+        border: "1px solid rgba(16, 185, 129, 0.2)",
+      }}
+      aria-hidden="true"
+    >
+      <svg width="44" height="44" viewBox="0 0 48 48" fill="none">
+        <defs>
+          <linearGradient id="fvAttGrad" x1="8" y1="8" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#2ecc8d" />
+            <stop offset="1" stopColor="#0f6b4a" />
+          </linearGradient>
+        </defs>
+        <circle cx="24" cy="24" r="18" fill="url(#fvAttGrad)" />
+        <path d="M24 14V24L31 28" stroke="#ffffff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </div>
+  );
+}
+
 /** Who came to work: the board of the day, the monthly register, staff, every punch, and how the outlet takes attendance. */
 export default function AttendanceView() {
   const { outlets, outletId, setOutletId, error, loading } = useOutletChoice(["attendance.view", "attendance.mark", "attendance.manage", "attendance.kiosk"]);
@@ -35,7 +61,14 @@ export default function AttendanceView() {
   else body = <Inner key={outletId} outletId={outletId} outletName={outlets.find((o) => o.id === outletId)?.name ?? "this outlet"} />;
   return (
     <div className="d-flex flex-column gap-3">
-      <PageHeader badge="Attendance" title="Who came to work" icon={<FaUserClock />} subtitle="See who is in, who is late and who did not come. Staff punch with a code and PIN, a QR code, the app or a machine. A manager can fix any day, with a reason, and nothing is ever erased." />
+      <PageHeader
+        variant="hero"
+        badge="Attendance"
+        title="Who came to work"
+        icon={<FaUserClock size={11} />}
+        illustration={<AttendanceHeroIllustration />}
+        subtitle="See who is in, who is late and who did not come. Staff punch with a code and PIN, a QR code, the app or a machine. A manager can fix any day, with a reason, and nothing is ever erased."
+      />
       {outlets.length > 1 && <div style={{ maxWidth: 320 }}><Select value={outletId} onValueChange={setOutletId} options={outlets.map((o) => ({ value: o.id, label: o.name }))} aria-label="Outlet" /></div>}
       {body}
     </div>

@@ -57,6 +57,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const me = await authApi.getMe();
       setUser(me);
       setBackendReachable(true);
+      if (typeof window !== "undefined" && me?.id) {
+        window.dispatchEvent(new CustomEvent("funova:user-loaded", { detail: { userId: me.id } }));
+      }
     } catch (err) {
       if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
         // Server down or failing: keep the person signed in, the tokens are still valid.
