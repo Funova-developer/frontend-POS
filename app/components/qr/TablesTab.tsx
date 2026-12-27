@@ -129,7 +129,7 @@ export default function TablesTab({ api }: { api: QrApi }) {
                     {t.pending_orders ? <span className="qc-chip warn">{t.pending_orders} to accept</span> : null}
                     {t.state_note ? <small>&ldquo;{t.state_note}&rdquo;</small> : null}
                     <div className="d-flex flex-wrap gap-2 mt-auto">
-                      <Button size="sm" variant="secondary" leftIcon={<FaQrcode size={11} />} disabled={!t.url || t.state === "discontinued"} onClick={() => setShowQr(t)}>QR</Button>
+                      <Button size="sm" variant="secondary" leftIcon={<FaQrcode size={11} />} disabled={!qrLink(t.url, t.token) || t.state === "discontinued"} onClick={() => setShowQr(t)}>QR</Button>
                       <Button size="sm" variant="soft" leftIcon={<FaSlidersH size={11} />} onClick={() => setManage(t)}>Manage</Button>
                     </div>
                   </div>
@@ -144,35 +144,9 @@ export default function TablesTab({ api }: { api: QrApi }) {
         <p><b>Replace every QR at once.</b> Use this only if QR codes were leaked or shared online. Every printed table QR stops working and all of them must be printed and stuck again.</p>
         <Button variant="warning-soft" onClick={() => setRenewAll(true)}>Make all QR codes new</Button>
       </div>
-      {floors.map(([floor, rows]) => (
-        <Section key={floor} title={floor}>
-          <div className="table-responsive">
-            <table className="table pos-table align-middle mb-0">
-              <thead><tr><th>Table</th><th>QR</th><th>Range</th><th>Now</th><th /></tr></thead>
-              <tbody>
-                {rows.map((t) => {
-                  const look = STATE_LOOK[t.state];
-                  return (
-                    <tr key={t.table_id}>
-                      <td className="fw-semibold">{t.table_name}<div className="text-secondary small fw-normal">{t.seats} seats</div></td>
-                      <td><StatusChip tone={look.tone}>{look.label}</StatusChip>{t.state_note ? <div className="text-secondary small mt-1">&ldquo;{t.state_note}&rdquo;</div> : null}</td>
-                      <td className="small">{t.range_meters ? `${distanceText(t.range_meters)} (own)` : rangeMeters ? `${distanceText(rangeMeters)}` : "-"}</td>
-                      <td className="small">{t.session_id ? <>Guests ordering{t.session_opened_at ? ` · ${timeAgo(t.session_opened_at)}` : ""}{t.pending_orders ? <StatusChip tone="warning">{t.pending_orders} to accept</StatusChip> : null}</> : <span className="text-secondary">Empty</span>}</td>
-                      <td className="text-end text-nowrap">
-                        <Button size="sm" variant="secondary" className="me-1" leftIcon={<FaQrcode size={11} />} disabled={!qrLink(t.url, t.token) || t.state === "discontinued"} onClick={() => setShowQr(t)}>QR</Button>
-                        <Button size="sm" variant="soft" leftIcon={<FaSlidersH size={11} />} onClick={() => setManage(t)}>Manage</Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </Section>
-      ))}
 
       {shown && (
-        <QrModal who={shown === "pickup" ? { name: "Pickup", url: qrLink(pickup?.url ?? null, pickup?.token), floor: "Takeaway", state: pickup?.enabled ? "on" : "off" } : { name: shown.table_name, url: qrLink(shown.url, shown.token), floor: shown.floor_name, state: shown.state }}
+        <QrModal who={shown === "pickup" ? { name: "Pickup", url: qrLink(pickup?.url ?? null, pickup?.token), floor: "Takeaway", state: pickup?.enabled ? "on" : "off" } : { name: shown.table_name, url: shown.url, floor: shown.floor_name, state: shown.state }}
           onClose={() => { setShowQr(null); setWantedClosed(true); }} onPrint={(i) => doPrint([i])}
           onRenew={async () => {
             const ok = await run(() => (shown === "pickup" ? api.renewPickup() : api.renewTable(shown.table_id)), { success: "The old printed QR no longer works.", successTitle: "New QR made" });
