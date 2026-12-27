@@ -105,7 +105,7 @@ export default function TablesTab({ api }: { api: QrApi }) {
         <Section title="Pickup QR" subtitle="Put it at the counter or on a poster. Guests order takeaway with their name and phone.">
           <div className="qc-pickup">
             <span className={`qc-chip ${pickup.enabled ? "good" : "warn"}`}>{pickup.enabled ? "Taking pickup orders" : "Pickup is switched off in Rules"}</span>
-            <Button variant="secondary" leftIcon={<FaQrcode size={12} />} disabled={!qrLink(pickup.url, pickup.token)} onClick={() => setShowQr("pickup")}>Show QR</Button>
+            <Button variant="secondary" leftIcon={<FaQrcode size={12} />} disabled={!pickup.url} onClick={() => setShowQr("pickup")}>Show QR</Button>
           </div>
         </Section>
       )}
@@ -129,7 +129,7 @@ export default function TablesTab({ api }: { api: QrApi }) {
                     {t.pending_orders ? <span className="qc-chip warn">{t.pending_orders} to accept</span> : null}
                     {t.state_note ? <small>&ldquo;{t.state_note}&rdquo;</small> : null}
                     <div className="d-flex flex-wrap gap-2 mt-auto">
-                      <Button size="sm" variant="secondary" leftIcon={<FaQrcode size={11} />} disabled={!qrLink(t.url, t.token) || t.state === "discontinued"} onClick={() => setShowQr(t)}>QR</Button>
+                      <Button size="sm" variant="secondary" leftIcon={<FaQrcode size={11} />} disabled={!t.url || t.state === "discontinued"} onClick={() => setShowQr(t)}>QR</Button>
                       <Button size="sm" variant="soft" leftIcon={<FaSlidersH size={11} />} onClick={() => setManage(t)}>Manage</Button>
                     </div>
                   </div>
@@ -146,7 +146,7 @@ export default function TablesTab({ api }: { api: QrApi }) {
       </div>
 
       {shown && (
-        <QrModal who={shown === "pickup" ? { name: "Pickup", url: qrLink(pickup?.url ?? null, pickup?.token), floor: "Takeaway", state: pickup?.enabled ? "on" : "off" } : { name: shown.table_name, url: shown.url, floor: shown.floor_name, state: shown.state }}
+        <QrModal who={shown === "pickup" ? { name: "Pickup", url: qrLink(pickup?.url ?? null, pickup?.token), floor: "Takeaway", state: pickup?.enabled ? "on" : "off" } : { name: shown.table_name, url: qrLink(shown.url, shown.token), floor: shown.floor_name, state: shown.state }}
           onClose={() => { setShowQr(null); setWantedClosed(true); }} onPrint={(i) => doPrint([i])}
           onRenew={async () => {
             const ok = await run(() => (shown === "pickup" ? api.renewPickup() : api.renewTable(shown.table_id)), { success: "The old printed QR no longer works.", successTitle: "New QR made" });
