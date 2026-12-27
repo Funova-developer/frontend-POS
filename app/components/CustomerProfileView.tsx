@@ -37,6 +37,7 @@ export default function CustomerProfileView({ id }: { id: string }) {
   const { canAnywhere } = useAuth();
   const canManage = canAnywhere("customer.manage");
   const canMarket = canAnywhere("marketing.manage");
+  const canGivePoints = canAnywhere("loyalty.manage");
   const canPay = canAnywhere("payment.take");
   const canLimit = canAnywhere("outlet.settings.manage");
   const { run, busy } = useAction();
@@ -127,7 +128,7 @@ export default function CustomerProfileView({ id }: { id: string }) {
 
       {active === "overview" && <ProfileOverview p={p} onSeeBills={() => setTab("orders")} />}
       {active === "orders" && <OrdersTab id={id} />}
-      {active === "points" && p.loyalty && <PointsTab id={id} points={p.loyalty.points} worthPaise={p.loyalty.worth_paise} canAdjust={canMarket} onAdjust={() => setAdjusting(true)} refreshKey={ledgerKey} />}
+      {active === "points" && p.loyalty && <PointsTab id={id} points={p.loyalty.points} worthPaise={p.loyalty.worth_paise} canAdjust={canGivePoints} onAdjust={() => setAdjusting(true)} refreshKey={ledgerKey} />}
       {active === "coupons" && <CouponsTab id={id} used={p.coupons_used} canSend={canMarket} hasContact={hasContact} onSend={() => setOffering(true)} />}
       {active === "udhaar" && p.features.credit && <CreditTab id={id} name={name} account={p.credit ? { customer_id: id, ...p.credit } : null} canPay={canPay} canLimit={canLimit} onChanged={reload} />}
       {active === "privacy" && <PrivacyTab id={id} name={name} consents={p.consents} canManage={canManage} onChanged={reload} onDelete={() => setDeleting(true)} onErase={() => setErasing(true)} />}
