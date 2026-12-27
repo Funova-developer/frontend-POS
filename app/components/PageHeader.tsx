@@ -23,21 +23,23 @@ export default function PageHeader({
 }: PageHeaderProps) {
   if (variant === "hero") {
     return (
-      <div className="fv-hero-banner p-3 p-md-4 mb-2">
+      <div className="fv-hero-banner position-relative overflow-hidden p-3 p-md-4 mb-2">
         <svg
           aria-hidden="true"
           viewBox="0 0 600 180"
           preserveAspectRatio="none"
           className="position-absolute top-0 end-0 h-100"
-          style={{ width: "65%", pointerEvents: "none", opacity: 0.45 }}
+          style={{ width: "65%", pointerEvents: "none", opacity: 0.45, color: "var(--accent)" }}
         >
           <path
             d="M120,0 C210,75 290,25 420,95 C500,138 550,120 600,150 L600,0 Z"
-            fill="rgba(22, 121, 90, 0.12)"
+            fill="currentColor"
+            fillOpacity="0.12"
           />
           <path
             d="M240,180 C340,95 430,145 600,55 L600,180 Z"
-            fill="rgba(46, 156, 118, 0.1)"
+            fill="currentColor"
+            fillOpacity="0.08"
           />
         </svg>
 

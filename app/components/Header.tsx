@@ -5,18 +5,25 @@ import {
   FaArrowRight,
   FaBars,
   FaBell,
+  FaCheck,
   FaCheckCircle,
+  FaChevronDown,
+  FaChevronRight,
   FaCog,
   FaExclamationTriangle,
   FaInfoCircle,
   FaMoon,
+  FaPalette,
   FaSearch,
   FaSignOutAlt,
   FaSun,
+  FaUndo,
   FaUser,
 } from "react-icons/fa";
 import { usePreferences } from "../context/PreferencesContext";
+import { useToast } from "../context/ToastContext";
 import { NavPageId } from "../data/navData";
+import { THEME_OPTIONS } from "../lib/themes";
 
 interface HeaderProps {
   searchQuery: string;
@@ -41,6 +48,8 @@ export default function Header({
 }: HeaderProps) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
   const [notifications, setNotifications] = useState([
     { id: "n1", tone: "success" as const, title: "Audit log updated", desc: "New entry found in Security Log", time: "2m ago", unread: true },
     { id: "n2", tone: "info" as const, title: "New device login", desc: "Session active on console", time: "10m ago", unread: true },
@@ -48,8 +57,12 @@ export default function Header({
   ]);
   const profileRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const themeRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const { prefs, toggleMode, toggleSidebar } = usePreferences();
+  const { prefs, updatePrefs, toggleMode, toggleSidebar, resetTheme } = usePreferences();
+  const toast = useToast();
+  const [customPrimary, setCustomPrimary] = useState(prefs.customPrimary);
+  const [customAccent, setCustomAccent] = useState(prefs.customAccent);
 
   const unreadCount = notifications.filter((n) => n.unread).length;
 
@@ -60,6 +73,9 @@ export default function Header({
       }
       if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
         setNotifOpen(false);
+      }
+      if (themeRef.current && !themeRef.current.contains(event.target as Node)) {
+        setThemeOpen(false);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -150,8 +166,188 @@ export default function Header({
           </div>
         </div>
 
-        {/* Right: Light/Dark Toggle + Notification Bell + Profile Dropdown */}
+        {/* Right: Theme Selector + Light/Dark Toggle + Notification Bell + Profile Dropdown */}
         <div className="d-flex align-items-center gap-2 ms-auto">
+          <div className="position-relative" ref={themeRef}>
+            <button
+              type="button"
+              onClick={() => {
+                setCustomPrimary(prefs.customPrimary);
+                setCustomAccent(prefs.customAccent);
+                setThemeOpen((prev) => !prev);
+              }}
+              className="d-flex align-items-center gap-2 px-3 rounded-3 border"
+              style={{
+                height: 38,
+                background: "var(--header-input-bg)",
+                borderColor: themeOpen ? "var(--accent)" : "var(--border-color)",
+                color: "var(--header-text)",
+                cursor: "pointer",
+                fontSize: "0.8rem",
+              }}
+              title="Choose Theme"
+              aria-label="Choose Theme"
+              aria-expanded={themeOpen}
+            >
+              <FaPalette size={13} style={{ color: "var(--accent)" }} />
+              <span className="d-none d-sm-inline fw-semibold">Theme</span>
+              <FaChevronDown size={10} style={{ color: "var(--header-muted)" }} />
+            </button>
+
+            {themeOpen && (
+              <div
+                className="pos-surface position-absolute end-0 mt-2 p-3"
+                style={{
+                  width: 316,
+                  zIndex: 1060,
+                  boxShadow: "var(--shadow-md)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <div className="d-flex align-items-center justify-content-between mb-3">
+                  <div className="d-flex align-items-center gap-2 fw-bold" style={{ fontSize: "0.9rem" }}>
+                    <FaPalette size={13} style={{ color: "var(--accent)" }} />
+                    <span>Choose Theme</span>
+                  </div>
+                  {prefs.themeId !== "green" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetTheme();
+                        toast.success("Theme saved successfully!");
+                      }}
+                      className="btn btn-link p-0 text-decoration-none d-inline-flex align-items-center gap-1 fw-semibold"
+                      style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}
+                    >
+                      <FaUndo size={10} />
+                      <span>Reset</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="row g-2 mb-3">
+                  {THEME_OPTIONS.map((t) => {
+                    const selected = prefs.themeId === t.id;
+                    return (
+                      <div key={t.id} className="col-4">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updatePrefs({ themeId: t.id });
+                            toast.success("Theme saved successfully!");
+                          }}
+                          className="w-100 position-relative p-2 rounded-3 d-flex flex-column align-items-center text-center theme-transition"
+                          style={{
+                            background: selected ? "var(--accent-soft)" : "var(--bg-surface)",
+                            border: selected ? "1.5px solid var(--accent)" : "1px solid var(--border-color)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {selected && (
+                            <span
+                              className="position-absolute top-0 end-0 m-1 rounded-circle d-flex align-items-center justify-content-center text-white"
+                              style={{ width: 16, height: 16, backgroundColor: "var(--accent)" }}
+                            >
+                              <FaCheck size={8} />
+                            </span>
+                          )}
+                          <span
+                            className="rounded-circle mb-1 shadow-sm"
+                            style={{ width: 26, height: 26, backgroundColor: t.swatch }}
+                          />
+                          <span className="fw-semibold lh-sm" style={{ fontSize: "0.78rem", color: "var(--text-primary)" }}>
+                            {t.name}
+                          </span>
+                          <span style={{ fontSize: "0.66rem", color: "var(--text-secondary)" }}>
+                            ({t.subtitle})
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="border-top pt-2 mb-2" style={{ borderColor: "var(--border-color)" }}>
+                  <button
+                    type="button"
+                    onClick={() => setCustomizeOpen((prev) => !prev)}
+                    className="w-100 border-0 bg-transparent px-1 py-1 d-flex align-items-center justify-content-between fw-semibold"
+                    style={{ fontSize: "0.82rem", color: "var(--text-primary)", cursor: "pointer" }}
+                  >
+                    <span className="d-inline-flex align-items-center gap-2">
+                      <FaCog size={12} style={{ color: "var(--text-secondary)" }} />
+                      <span>Customize Theme</span>
+                    </span>
+                    {customizeOpen ? <FaChevronDown size={10} /> : <FaChevronRight size={10} />}
+                  </button>
+
+                  {customizeOpen && (
+                    <div className="pos-surface-muted p-2 rounded-3 mt-2 d-flex flex-column gap-2">
+                      <div className="d-flex align-items-center justify-content-between gap-2">
+                        <label className="small fw-medium mb-0" style={{ fontSize: "0.76rem" }}>Primary</label>
+                        <input
+                          type="color"
+                          value={customPrimary}
+                          onChange={(e) => setCustomPrimary(e.target.value)}
+                          className="border rounded p-0"
+                          style={{ width: 34, height: 24, cursor: "pointer" }}
+                          aria-label="Custom primary color"
+                        />
+                      </div>
+                      <div className="d-flex align-items-center justify-content-between gap-2">
+                        <label className="small fw-medium mb-0" style={{ fontSize: "0.76rem" }}>Accent</label>
+                        <input
+                          type="color"
+                          value={customAccent}
+                          onChange={(e) => setCustomAccent(e.target.value)}
+                          className="border rounded p-0"
+                          style={{ width: 34, height: 24, cursor: "pointer" }}
+                          aria-label="Custom accent color"
+                        />
+                      </div>
+                      <div className="d-flex gap-2 mt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updatePrefs({
+                              themeId: "custom",
+                              customPrimary,
+                              customAccent,
+                            });
+                            toast.success("Theme saved successfully!");
+                          }}
+                          className="pos-btn-primary flex-grow-1 py-1"
+                          style={{ fontSize: "0.76rem" }}
+                        >
+                          Apply
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetTheme();
+                            toast.success("Theme saved successfully!");
+                          }}
+                          className="pos-btn-icon px-2 py-1"
+                          style={{ fontSize: "0.76rem" }}
+                        >
+                          Reset
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div
+                  className="rounded-3 p-2 d-flex align-items-start gap-2"
+                  style={{ backgroundColor: "var(--accent-soft)", fontSize: "0.74rem", color: "var(--text-primary)" }}
+                >
+                  <FaCheckCircle size={13} className="flex-shrink-0 mt-1" style={{ color: "var(--accent)" }} />
+                  <span>Theme will be saved and remain after page refresh or logout.</span>
+                </div>
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={toggleMode}
@@ -335,7 +531,7 @@ export default function Header({
                   width: 34,
                   height: 34,
                   fontSize: "0.78rem",
-                  background: "linear-gradient(135deg, #0a3326 0%, #16795a 100%)",
+                  background: "var(--hero-gradient)",
                   color: "#ffffff",
                 }}
               >

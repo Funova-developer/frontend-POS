@@ -1,5 +1,6 @@
 "use client";
 
+import { channelLabel, orderStatusLabel } from "../../lib/orderLabels";
 import React, { useMemo, useState } from "react";
 import {
   FaCheck,
@@ -29,6 +30,7 @@ interface PosOrderDrawerProps {
   items: PosMenuItem[];
   onOrderUpdated: (order: PosOrder) => void;
   onOpenBilling: (order: PosOrder) => void;
+  onOpenTools?: (order: PosOrder) => void;
   onClose: () => void;
 }
 
@@ -38,6 +40,7 @@ export default function PosOrderDrawer({
   items,
   onOrderUpdated,
   onOpenBilling,
+  onOpenTools,
   onClose,
 }: PosOrderDrawerProps) {
   const toast = useToast();
@@ -206,7 +209,7 @@ export default function PosOrderDrawer({
               Order #{order.order_no || order.id.slice(0, 6)}
             </span>
             <span className="badge rounded-pill text-uppercase" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>
-              {order.status}
+              {orderStatusLabel(order.status)}
             </span>
             {order.table_name && (
               <span className="badge rounded-pill text-bg-light border">
@@ -215,7 +218,7 @@ export default function PosOrderDrawer({
             )}
           </div>
           <div className="small text-secondary mt-1">
-            Type: {order.order_type || order.channel} · Totals are estimates until billed
+            {channelLabel(order.order_type || order.channel)} · Totals are estimates until billed
           </div>
         </div>
 
@@ -228,6 +231,16 @@ export default function PosOrderDrawer({
           >
             <FaLanguage size={14} /> {useHindi ? "हिंदी" : "English"}
           </button>
+          {onOpenTools && (
+            <button
+              type="button"
+              onClick={() => onOpenTools(order)}
+              className="pos-btn-icon px-3 py-2"
+              style={{ fontSize: "0.8rem", minHeight: 40 }}
+            >
+              Order tools
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

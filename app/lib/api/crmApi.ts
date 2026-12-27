@@ -1,0 +1,68 @@
+import { coreRequest } from "../coreApiClient";
+import { newUuid } from "./posTypes";
+
+/**
+ * Customers CRM: a guest's profile and history, loyalty points and coupons.
+ * Loyalty and coupons are switched on per business plan; when one is off the server answers
+ * FEATURE_OFF and the screens hide that part (see useFeatures).
+ */
+
+export interface Tier { name: string; min_spend_paise: number; earn_multiplier_bp: number }
+export interface LoyaltySettings {
+  version: number;
+  points_per_100_rupees: number;
+  point_value_paise: number;
+  min_redeem_points: number;
+  max_redeem_percent: number;
+  tiers: Tier[];
+}
+export interface CustomerOrderRow {
+  id: string; order_no: number; bill_number: string | null; order_type: string; status: string; outlet_id: string;
+  item_count: number; grand_total_paise: number; refunded_paise: number; discount_total_paise: number;
+  ordered_at: string; completed_at: string | null;
+}
+export interface CustomerProfile {
+  customer: { id: string; name: string; phone: string | null; email: string | null; address: string | null; tax_number: string | null; notes: string | null; loyalty_points: number };
+  stats: { visits: number; spend_paise: number; average_bill_paise: number; first_visit_at: string | null; last_visit_at: string | null };
+  top_items: Array<{ name: string; quantity: number; orders: number }>;
+  loyalty: null | {
+    points: number; point_value_paise: number; worth_paise: number;
+    tier: null | { name: string; earn_multiplier_bp: number };
+    next_tier: null | { name: string; to_go_paise: number };
+  };
+  recent_orders: CustomerOrderRow[];
+}
+export interface Paged<T> { data: T[]; meta: { page: number; limit: number; total: number; pages: number } }
+export interface LedgerRow {
+  id: string; kind: "earn" | "redeem" | "adjust" | "reverse_earn" | "reverse_redeem"; points: number; balance_after: number;
+  note: string | null; order_id: string | null; bill_number: string | null; created_at: string;
+}
+export interface Coupon {
+  id: string; code: string; name: string; description: string | null; kind: "percent" | "amount"; value: number;
+  max_discount_paise: number | null; min_bill_paise: number; starts_at: string | null; ends_at: string | null;
+  max_uses: number | null; max_uses_per_customer: number | null; customer_id: string | null; customer_name: string | null;
+  active: boolean; used_count: number; discount_given_paise: number; created_at: string;
+}
+export type CouponInput = Partial<Omit<Coupon, "id" | "customer_name" | "used_count" | "discount_given_paise" | "created_at">>;
+export type CouponState = "all" | "active" | "off" | "ended";
+
+export const crmApi = {
+  profile: (id: string) => coreRequest<CustomerProfile>(`/customers/${id}/profile`),
+  orders: (id: string, page: number, limit = 10) => coreRequest<Paged<CustomerOrderRow>>(`/customers/${id}/orders`, { query: { page, limit } }),
+  ledger: (id: string, page: number, limit = 10) => coreRequest<Paged<LedgerRow> & { balance: number }>(`/customers/${id}/loyalty`, { query: { page, limit } }),
+  adjustPoints: (id: string, points: number, note: string) =>
+    coreRequest<{ balance: number }>(`/customers/${id}/loyalty/adjust`, { method: "POST", body: { points, note }, idempotencyKey: newUuid() }),
+
+  loyaltySettings: () => coreRequest<LoyaltySettings>("/loyalty/settings"),
+  saveLoyaltySettings: (body: Omit<LoyaltySettings, "version"> & { expected_version: number }) =>
+    coreRequest<LoyaltySettings>("/loyalty/settings", { method: "PUT", body }),
+
+  coupons: (state: CouponState = "all") => coreRequest<{ data: Coupon[] }>("/coupons", { query: state === "all" ? {} : { state } }),
+  createCoupon: (body: CouponInput) => coreRequest<Coupon>("/coupons", { method: "POST", body, idempotencyKey: newUuid() }),
+  changeCoupon: (id: string, body: CouponInput) => coreRequest<Coupon>(`/coupons/${id}`, { method: "PATCH", body }),
+};
+
+export interface FeatureRow { key: string; label: string; enabled: boolean }
+export const featuresApi = {
+  list: () => coreRequest<{ outlet_id: string | null; features: FeatureRow[] }>("/features"),
+};

@@ -423,12 +423,12 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
 
   return (
     <div className="d-flex flex-column gap-4">
-      {/* Purple Gradient Welcome Hero Banner */}
+      {/* Theme Gradient Welcome Hero Banner */}
       <div
         className="rounded-4 p-4 p-md-4 position-relative overflow-hidden text-white"
         style={{
-          background: "linear-gradient(125deg, #0b3a2c 0%, #16795a 55%, #104e3b 100%)",
-          boxShadow: "0 12px 30px rgba(79, 70, 229, 0.25)",
+          background: "var(--hero-gradient)",
+          boxShadow: "var(--shadow-md)",
         }}
       >
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -464,7 +464,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                   className="btn btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 border-0"
                   style={{
                     backgroundColor: "#ffffff",
-                    color: "#0b3a2c",
+                    color: "var(--accent)",
                     borderRadius: 10,
                   }}
                 >
@@ -479,7 +479,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                   className="btn btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 border-0"
                   style={{
                     backgroundColor: "#ffffff",
-                    color: "#0b3a2c",
+                    color: "var(--accent)",
                     borderRadius: 10,
                   }}
                 >
@@ -888,7 +888,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                 style={{
                   background: auditCheckFailed
                     ? "linear-gradient(155deg, #450a0a 0%, #7f1d1d 100%)"
-                    : "linear-gradient(155deg, #082e23 0%, #0d4533 60%, #0b3a2c 100%)",
+                    : "var(--hero-gradient)",
                   border: "1px solid var(--border-color)",
                   boxShadow: "var(--shadow-md)",
                 }}
@@ -938,10 +938,10 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                   onClick={() => onNavigate("security")}
                   className="btn w-100 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-2 border-0 mt-2"
                   style={{
-                    background: "linear-gradient(90deg, #16795a 0%, #104e3b 100%)",
+                    backgroundColor: "rgba(255,255,255,0.18)",
                     color: "#ffffff",
                     borderRadius: 10,
-                    fontSize: "0.84rem",
+                    backdropFilter: "blur(6px)",
                   }}
                 >
                   <span>Open audit log</span>

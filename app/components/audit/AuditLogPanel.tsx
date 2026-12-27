@@ -38,7 +38,7 @@ import StatusChip from "../ui/StatusChip";
 import Button from "../ui/Button";
 import { LoadingState } from "../ui/StateBoxes";
 
-const SIZES = [25, 50, 100] as const;
+const SIZES = [10, 25, 50, 100] as const;
 const CATEGORY_LABEL: Record<string, string> = {
   sign_in: "Sign-ins",
   security: "Passwords and two-step",
@@ -86,7 +86,7 @@ export default function AuditLogPanel() {
   const [actor, setActor] = useState(() => (url.get("actor") ? { id: url.get("actor")!, name: url.get("actor_name") ?? "this person" } : null));
   const [target, setTarget] = useState(() => (url.get("target") ? { id: url.get("target")!, name: url.get("target_name") ?? "this item" } : null));
   const [sort, setSort] = useState<"newest" | "oldest">(() => (url.get("sort") === "oldest" ? "oldest" : "newest"));
-  const [size, setSize] = useState<number>(() => (SIZES as readonly number[]).includes(Number(url.get("size"))) ? Number(url.get("size")) : 25);
+  const [size, setSize] = useState<number>(() => (SIZES as readonly number[]).includes(Number(url.get("size"))) ? Number(url.get("size")) : 10);
   const [page, setPage] = useState(() => Math.max(1, Number(url.get("page")) || 1));
 
   const [rows, setRows] = useState<AuditEntryRow[]>([]);
@@ -551,7 +551,7 @@ export default function AuditLogPanel() {
           </div>
         )}
 
-        {meta.total > 0 && (
+        {(meta.total > 10 || meta.pages > 1) && (
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
             <div style={{ width: 150 }}>
               <Select

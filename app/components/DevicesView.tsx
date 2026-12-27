@@ -28,7 +28,7 @@ import PageHeader from "./PageHeader";
 import Button from "./ui/Button";
 import Select from "./ui/Select";
 import StatusChip from "./ui/StatusChip";
-import { ErrorState, LoadingState } from "./ui/StateBoxes";
+import { ErrorState, LoadingState, PagedControls } from "./ui/StateBoxes";
 
 const TABS = ["devices", "pins"] as const;
 
@@ -90,6 +90,7 @@ export default function DevicesView() {
   const [open, setOpen] = useState<PosDevice | null>(null);
   const [pairing, setPairing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [page, setPage] = useState(1);
   const canManage = hasPerm("device.manage");
 
   const load = useCallback(async () => {
@@ -369,25 +370,34 @@ export default function DevicesView() {
                 )}
               </div>
             ) : (
-              <div className="table-responsive">
-                <table className="table fv-table align-middle mb-0">
-                  <thead><tr><th>Device</th><th className="d-none d-md-table-cell">Outlet</th><th>Status</th><th className="d-none d-lg-table-cell">Last seen</th><th className="d-none d-lg-table-cell">App</th></tr></thead>
-                  <tbody>
-                    {rows.map((d) => {
-                      const st = deviceState(d);
-                      return (
-                        <tr key={d.id} className="fv-row-click" tabIndex={0} onClick={() => setOpen(d)} onKeyDown={(e) => { if (e.key === "Enter") setOpen(d); }}>
-                          <td><span className={`fv-dev-dot me-2 ${d.online && d.status === "active" ? "on" : ""}`} aria-hidden /><span className="fw-semibold">{d.name}</span><div className="small text-secondary">{kindShort(d.kind)}{d.station ? ` · ${d.station}` : ""}</div></td>
-                          <td className="d-none d-md-table-cell">{d.outlet_name ?? "-"}</td>
-                          <td><StatusChip tone={st.tone}>{st.label}</StatusChip></td>
-                          <td className="d-none d-lg-table-cell small text-secondary">{seenText(d)}</td>
-                          <td className="d-none d-lg-table-cell small text-secondary">{d.app_version ?? "-"}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <div className="table-responsive">
+                  <table className="table fv-table align-middle mb-0">
+                    <thead><tr><th>Device</th><th className="d-none d-md-table-cell">Outlet</th><th>Status</th><th className="d-none d-lg-table-cell">Last seen</th><th className="d-none d-lg-table-cell">App</th></tr></thead>
+                    <tbody>
+                      {rows.slice((Math.min(page, Math.max(1, Math.ceil(rows.length / 10))) - 1) * 10, Math.min(page, Math.max(1, Math.ceil(rows.length / 10))) * 10).map((d) => {
+                        const st = deviceState(d);
+                        return (
+                          <tr key={d.id} className="fv-row-click" tabIndex={0} onClick={() => setOpen(d)} onKeyDown={(e) => { if (e.key === "Enter") setOpen(d); }}>
+                            <td><span className={`fv-dev-dot me-2 ${d.online && d.status === "active" ? "on" : ""}`} aria-hidden /><span className="fw-semibold">{d.name}</span><div className="small text-secondary">{kindShort(d.kind)}{d.station ? ` · ${d.station}` : ""}</div></td>
+                            <td className="d-none d-md-table-cell">{d.outlet_name ?? "-"}</td>
+                            <td><StatusChip tone={st.tone}>{st.label}</StatusChip></td>
+                            <td className="d-none d-lg-table-cell small text-secondary">{seenText(d)}</td>
+                            <td className="d-none d-lg-table-cell small text-secondary">{d.app_version ?? "-"}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <PagedControls
+                  page={Math.min(page, Math.max(1, Math.ceil(rows.length / 10)))}
+                  pages={Math.max(1, Math.ceil(rows.length / 10))}
+                  total={rows.length}
+                  limit={10}
+                  onPageChange={setPage}
+                />
+              </>
             )}
           </div>
         </>

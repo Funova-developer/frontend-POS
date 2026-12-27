@@ -40,10 +40,13 @@ const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "neutral"> 
 const STATUS_LABEL: Record<string, string> = { active: "Active", disabled: "Disabled", locked: "Locked", archived: "Archived" };
 
 /** One person of the team on a page of their own: who they are, what they can do, how they sign in, where they are signed in, what happened. */
-export default function StaffProfile({ id }: { id: string }) {
+export default function StaffProfile({ id, inModal = false }: { id: string; inModal?: boolean }) {
   const { hasPerm, user: me } = useAuth();
   const router = useRouter();
-  const [tab, setTab] = useTabParam(TABS);
+  const [urlTab, setUrlTab] = useTabParam(TABS);
+  const [modalTab, setModalTab] = useState<(typeof TABS)[number]>("overview");
+  const tab = inModal ? modalTab : urlTab;
+  const setTab = inModal ? setModalTab : setUrlTab;
   const [user, setUser] = useState<IdentityUser | null>(null);
   const [problem, setProblem] = useState<"missing" | string | null>(null);
   const [roles, setRoles] = useState<Role[]>([]);
@@ -74,7 +77,7 @@ export default function StaffProfile({ id }: { id: string }) {
     });
   }, []);
 
-  const back = (
+  const back = inModal ? null : (
     <Link href="/staff" className="d-inline-flex align-items-center gap-2 text-decoration-none mb-2" style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
       <FaArrowLeft size={11} /> All staff
     </Link>
@@ -125,6 +128,11 @@ export default function StaffProfile({ id }: { id: string }) {
                   <h1 className="h4 fw-bold mb-0">{user.name}</h1>
                   <StatusChip tone={STATUS_TONE[user.status] ?? "neutral"}>{STATUS_LABEL[user.status] ?? user.status}</StatusChip>
                   {isSelf && <StatusChip tone="info" dot={false}>You</StatusChip>}
+                  {inModal && (
+                    <Link href={`/staff/${user.id}`} className="ms-auto small text-decoration-none fw-semibold" style={{ color: "var(--accent)" }}>
+                      Open full page →
+                    </Link>
+                  )}
                 </div>
                 <div className="d-flex flex-wrap gap-1 mt-2">
                   {roleNames.length === 0 ? (

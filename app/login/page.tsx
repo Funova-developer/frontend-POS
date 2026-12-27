@@ -9,10 +9,9 @@ export default function LoginPage() {
   const router = useRouter();
   const { isAuthenticated, isLoading } = useAuth();
 
-  // Where to go after signing in: the address the person came from, if it is one of our own pages.
+  // Always open Dashboard after signing in.
   const goNext = () => {
-    const next = new URLSearchParams(window.location.search).get("next");
-    router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+    router.replace("/dashboard");
   };
 
   useEffect(() => {
