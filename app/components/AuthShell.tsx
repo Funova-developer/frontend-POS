@@ -24,9 +24,9 @@ export default function AuthShell({ children, width = 420 }: { children: ReactNo
         className="d-none d-lg-flex flex-column justify-content-between position-relative overflow-hidden text-white"
         style={{
           flex: "0 0 44%",
-          maxWidth: 720,
+          maxWidth: '100%',
           padding: "48px 56px",
-          background: "var(--hero-fill)",
+          background: "var(--hero-gradient)",
         }}
       >
         <div

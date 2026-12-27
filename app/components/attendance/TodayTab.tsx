@@ -7,7 +7,6 @@ import { flagText, minutesText, STATUS_TEXT, timeText } from "../../lib/attendan
 import Button from "../ui/Button";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import StatusChip from "../ui/StatusChip";
-import { Stat } from "../cash/shared";
 import BulkDialog from "./BulkDialog";
 import MarkDialog from "./MarkDialog";
 import { DayNav, errText, Note, PersonCell, StatusPill } from "./shared";
@@ -76,10 +75,57 @@ export default function TodayTab({ api, refreshKey, canMark, today, onChanged, o
       )}
 
       <div className="row g-3">
-        <div className="col-6 col-lg-3"><Stat icon={<FaCheckCircle />} label={board.is_today ? "Came today" : "Came"} value={c.present + c.half_day} hint={`of ${c.total} staff${c.inside_now ? ` · ${c.inside_now} inside now` : ""}`} tone="good" onClick={() => setFilter("present")} /></div>
-        <div className="col-6 col-lg-3"><Stat icon={<FaClock />} label="Came late" value={c.late} hint={c.late ? "Past the grace time" : "Everyone on time"} tone={c.late ? "warning" : undefined} onClick={() => setFilter("late")} /></div>
-        <div className="col-6 col-lg-3"><Stat icon={<FaUserClock />} label={board.is_today ? "Not in yet" : "Not marked"} value={c.not_in_yet} hint={board.is_today ? "Their shift may not have started" : "Nobody wrote these days"} tone={c.not_in_yet ? "warning" : undefined} onClick={() => setFilter("not_in")} /></div>
-        <div className="col-6 col-lg-3"><Stat icon={<FaUserTimes />} label="Absent" value={c.absent} hint={`${c.week_off} week off · ${c.on_leave} on leave`} tone={c.absent ? "danger" : undefined} onClick={() => setFilter("absent")} /></div>
+        <div className="col-6 col-lg-3">
+          <button type="button" onClick={() => setFilter("present")} className="fv-kpi-card fv-kpi-green p-3 h-100 w-100 text-start d-flex align-items-center gap-3">
+            <div className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 42, height: 42, backgroundColor: "var(--fv-green-100)", color: "var(--fv-green-800)" }}>
+              <FaCheckCircle size={16} />
+            </div>
+            <div className="min-w-0">
+              <div className="small fw-medium" style={{ color: "var(--text-secondary)" }}>{board.is_today ? "Came today" : "Came"}</div>
+              <div className="h4 fw-bold mb-0 tabular-nums">{c.present + c.half_day}</div>
+              <div className="text-truncate" style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>{`of ${c.total} staff${c.inside_now ? ` · ${c.inside_now} inside now` : ""}`}</div>
+            </div>
+          </button>
+        </div>
+
+        <div className="col-6 col-lg-3">
+          <button type="button" onClick={() => setFilter("late")} className="fv-kpi-card fv-kpi-amber p-3 h-100 w-100 text-start d-flex align-items-center gap-3">
+            <div className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 42, height: 42, backgroundColor: "var(--fv-amber-soft)", color: "var(--fv-amber)" }}>
+              <FaClock size={16} />
+            </div>
+            <div className="min-w-0">
+              <div className="small fw-medium" style={{ color: "var(--text-secondary)" }}>Came late</div>
+              <div className="h4 fw-bold mb-0 tabular-nums">{c.late}</div>
+              <div className="text-truncate" style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>{c.late ? "Past the grace time" : "Everyone on time"}</div>
+            </div>
+          </button>
+        </div>
+
+        <div className="col-6 col-lg-3">
+          <button type="button" onClick={() => setFilter("not_in")} className="fv-kpi-card fv-kpi-blue p-3 h-100 w-100 text-start d-flex align-items-center gap-3">
+            <div className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 42, height: 42, backgroundColor: "var(--fv-blue-soft)", color: "var(--fv-blue)" }}>
+              <FaUserClock size={16} />
+            </div>
+            <div className="min-w-0">
+              <div className="small fw-medium" style={{ color: "var(--text-secondary)" }}>{board.is_today ? "Not in yet" : "Not marked"}</div>
+              <div className="h4 fw-bold mb-0 tabular-nums">{c.not_in_yet}</div>
+              <div className="text-truncate" style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>{board.is_today ? "Their shift may not have started" : "Nobody wrote these days"}</div>
+            </div>
+          </button>
+        </div>
+
+        <div className="col-6 col-lg-3">
+          <button type="button" onClick={() => setFilter("absent")} className="fv-kpi-card fv-kpi-purple p-3 h-100 w-100 text-start d-flex align-items-center gap-3">
+            <div className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 42, height: 42, backgroundColor: "rgba(139, 92, 246, 0.14)", color: "#7c3aed" }}>
+              <FaUserTimes size={16} />
+            </div>
+            <div className="min-w-0">
+              <div className="small fw-medium" style={{ color: "var(--text-secondary)" }}>Absent</div>
+              <div className="h4 fw-bold mb-0 tabular-nums">{c.absent}</div>
+              <div className="text-truncate" style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>{`${c.week_off} week off · ${c.on_leave} on leave`}</div>
+            </div>
+          </button>
+        </div>
       </div>
 
       <div className="d-flex flex-wrap align-items-center gap-2">

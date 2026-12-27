@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FaArchive, FaHistory, FaShieldAlt } from "react-icons/fa";
+import { FaArchive, FaChartLine, FaDesktop, FaShieldAlt } from "react-icons/fa";
 import { orgApi } from "../lib/api/orgApi";
 import { UserSession } from "../lib/api/types";
 import { useTabParam } from "../lib/useTabParam";
@@ -17,6 +17,41 @@ interface SecurityAndAuditViewProps {
 }
 
 const SECURITY_TABS = ["audit", "sessions", "policies", "keeping"] as const;
+
+function SecurityShieldIllustration() {
+  return (
+    <div
+      className="rounded-circle d-flex align-items-center justify-content-center"
+      style={{
+        width: 74,
+        height: 74,
+        background: "radial-gradient(circle at 30% 30%, rgba(76, 199, 154, 0.25), rgba(16, 185, 129, 0.08))",
+        border: "1px solid rgba(16, 185, 129, 0.2)",
+      }}
+      aria-hidden="true"
+    >
+      <svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+        <defs>
+          <linearGradient id="fvShieldGrad" x1="8" y1="4" x2="40" y2="44" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#2ecc8d" />
+            <stop offset="1" stopColor="#0f6b4a" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M24 4L8 10.5V22.5C8 33.1 14.8 42.1 24 45C33.2 42.1 40 33.1 40 22.5V10.5L24 4Z"
+          fill="url(#fvShieldGrad)"
+        />
+        <path
+          d="M17.5 24.5L22 29L31 19.5"
+          stroke="#ffffff"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </div>
+  );
+}
 
 export default function SecurityAndAuditView({ initialTab = "audit" }: SecurityAndAuditViewProps) {
   const [tab, setTab] = useTabParam(SECURITY_TABS, initialTab);
@@ -38,24 +73,26 @@ export default function SecurityAndAuditView({ initialTab = "audit" }: SecurityA
   return (
     <div className="d-flex flex-column gap-3">
       <PageHeader
+        variant="hero"
         badge="Compliance & Governance"
         title="Security & Audit"
         subtitle="See everything that happened in your business, who is signed in, and the security rules."
         icon={<FaShieldAlt size={11} />}
+        illustration={<SecurityShieldIllustration />}
       />
 
       <div className="d-flex flex-wrap gap-2">
         <button type="button" onClick={() => setTab("audit")} className={`pos-pill d-inline-flex align-items-center gap-2 ${tab === "audit" ? "active" : ""}`}>
-          <FaHistory size={12} /> Activity log
+          <FaChartLine size={12} /> Activity Log
         </button>
         <button type="button" onClick={() => setTab("keeping")} className={`pos-pill d-inline-flex align-items-center gap-2 ${tab === "keeping" ? "active" : ""}`}>
-          <FaArchive size={12} /> Keeping the log
+          <FaArchive size={12} /> Keeping the Log
         </button>
-        <button type="button" onClick={() => setTab("sessions")} className={`pos-pill ${tab === "sessions" ? "active" : ""}`}>
-          Signed-in devices ({sessions.length})
+        <button type="button" onClick={() => setTab("sessions")} className={`pos-pill d-inline-flex align-items-center gap-2 ${tab === "sessions" ? "active" : ""}`}>
+          <FaDesktop size={12} /> Signed-in Devices ({sessions.length})
         </button>
         <button type="button" onClick={() => setTab("policies")} className={`pos-pill d-inline-flex align-items-center gap-2 ${tab === "policies" ? "active" : ""}`}>
-          <FaShieldAlt size={12} /> Security rules
+          <FaShieldAlt size={12} /> Security Rules
         </button>
       </div>
 

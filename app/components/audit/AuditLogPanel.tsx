@@ -3,14 +3,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  FaCalendarAlt,
+  FaChartLine,
   FaCheckCircle,
   FaChevronLeft,
   FaChevronRight,
+  FaClock,
   FaDownload,
   FaExclamationTriangle,
+  FaEye,
   FaLock,
   FaSearch,
   FaShieldAlt,
+  FaSyncAlt,
   FaTimes,
 } from "react-icons/fa";
 import { useAuth } from "../../context/AuthContext";
@@ -31,9 +36,9 @@ import Modal from "../ui/Modal";
 import Select from "../ui/Select";
 import StatusChip from "../ui/StatusChip";
 import Button from "../ui/Button";
-import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
+import { LoadingState } from "../ui/StateBoxes";
 
-const SIZES = [25, 50, 100] as const;
+const SIZES = [10, 25, 50, 100] as const;
 const CATEGORY_LABEL: Record<string, string> = {
   sign_in: "Sign-ins",
   security: "Passwords and two-step",
@@ -81,7 +86,7 @@ export default function AuditLogPanel() {
   const [actor, setActor] = useState(() => (url.get("actor") ? { id: url.get("actor")!, name: url.get("actor_name") ?? "this person" } : null));
   const [target, setTarget] = useState(() => (url.get("target") ? { id: url.get("target")!, name: url.get("target_name") ?? "this item" } : null));
   const [sort, setSort] = useState<"newest" | "oldest">(() => (url.get("sort") === "oldest" ? "oldest" : "newest"));
-  const [size, setSize] = useState<number>(() => (SIZES as readonly number[]).includes(Number(url.get("size"))) ? Number(url.get("size")) : 25);
+  const [size, setSize] = useState<number>(() => (SIZES as readonly number[]).includes(Number(url.get("size"))) ? Number(url.get("size")) : 10);
   const [page, setPage] = useState(() => Math.max(1, Number(url.get("page")) || 1));
 
   const [rows, setRows] = useState<AuditEntryRow[]>([]);
@@ -146,10 +151,10 @@ export default function AuditLogPanel() {
   const load = useCallback(async () => {
     const mine = ++request.current;
     setLoading(true);
-    setError(null);
     try {
       const res = await orgApi.listAuditPage({ ...filters, page, limit: size });
       if (mine !== request.current) return;
+      setError(null);
       setRows(res.data);
       setMeta(res.meta);
     } catch (err) {
@@ -224,38 +229,119 @@ export default function AuditLogPanel() {
     <div className="d-flex flex-column gap-3">
       {/* How is the log doing */}
       <div className="row g-3">
-        <div className="col-6 col-lg-3">
-          <div className="pos-surface p-3 h-100">
-            <div className="small text-secondary">Entries you can search</div>
-            <div className="h4 fw-bold mb-0 tabular-nums">{status?.entries_in_live_log?.toLocaleString("en-IN") ?? "-"}</div>
-            <div className="small text-secondary">{status?.oldest_live_entry_at ? `Oldest: ${formatDateTime(status.oldest_live_entry_at)}` : "\u00a0"}</div>
-          </div>
-        </div>
-        <div className="col-6 col-lg-3">
-          <div className="pos-surface p-3 h-100">
-            <div className="small text-secondary">Is it untouched?</div>
-            <div className="mt-1">
-              {checkOk === null ? <StatusChip tone="neutral">Not checked yet</StatusChip> : checkOk ? <StatusChip tone="success">Untouched</StatusChip> : <StatusChip tone="danger">Problem found</StatusChip>}
+        {/* 1. Entries You Can Search */}
+        <div className="col-12 col-sm-6 col-lg-3">
+          <div className="fv-kpi-card fv-kpi-blue p-3 h-100 d-flex align-items-center gap-3">
+            <div
+              className="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+              style={{ width: 42, height: 42, backgroundColor: "var(--fv-blue-soft)", color: "var(--fv-blue)" }}
+            >
+              <FaSearch size={17} />
             </div>
-            <div className="small text-secondary mt-1">{lastCheck?.at ? `Checked ${timeAgo(lastCheck.at)}` : "Checked every day"}</div>
-          </div>
-        </div>
-        <div className="col-6 col-lg-3">
-          <div className="pos-surface p-3 h-100">
-            <div className="small text-secondary">Last daily seal</div>
-            <div className="fw-semibold mt-1">{lastPoint ? timeAgo(lastPoint) : "None yet"}</div>
-            <div className="small text-secondary">A signed snapshot that proves nothing was removed</div>
-          </div>
-        </div>
-        <div className="col-6 col-lg-3">
-          <div className="pos-surface p-3 h-100">
-            <div className="small text-secondary">How long it is kept</div>
-            <div className="fw-semibold mt-1" style={{ fontSize: "0.86rem", lineHeight: 1.35 }}>{keepRuleText(status?.rule)}</div>
-            {status?.legal_hold?.on && (
-              <div className="small mt-1 d-inline-flex align-items-center gap-1" style={{ color: "var(--fv-amber)" }}>
-                <FaLock size={10} /> Legal hold: nothing is removed
+            <div className="min-w-0 position-relative" style={{ zIndex: 1 }}>
+              <div className="small fw-medium" style={{ color: "var(--text-secondary)" }}>Entries You Can Search</div>
+              <div className="h4 fw-bold mb-0 tabular-nums">{status?.entries_in_live_log?.toLocaleString("en-IN") ?? "--"}</div>
+              <div className="text-truncate" style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>
+                {status?.oldest_live_entry_at ? `Oldest: ${formatDateTime(status.oldest_live_entry_at)}` : "Search across all activity logs"}
               </div>
-            )}
+            </div>
+            <svg aria-hidden="true" width="54" height="42" viewBox="0 0 54 42" className="position-absolute end-0 bottom-0 me-2 mb-1" style={{ opacity: 0.14, color: "var(--fv-blue)", pointerEvents: "none" }}>
+              <rect x="6" y="22" width="8" height="16" rx="2" fill="currentColor" />
+              <rect x="19" y="14" width="8" height="24" rx="2" fill="currentColor" />
+              <rect x="32" y="6" width="8" height="32" rx="2" fill="currentColor" />
+              <rect x="45" y="18" width="6" height="20" rx="2" fill="currentColor" />
+            </svg>
+          </div>
+        </div>
+
+        {/* 2. Is It Untouched? */}
+        <div className="col-12 col-sm-6 col-lg-3">
+          <div className="fv-kpi-card fv-kpi-green p-3 h-100 d-flex align-items-center gap-3">
+            <div
+              className="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+              style={{ width: 42, height: 42, backgroundColor: "var(--fv-green-100)", color: "var(--fv-green-800)" }}
+            >
+              <FaEye size={17} />
+            </div>
+            <div className="min-w-0 position-relative" style={{ zIndex: 1 }}>
+              <div className="small fw-medium" style={{ color: "var(--text-secondary)" }}>Is It Untouched?</div>
+              <div className="mt-1">
+                {checkOk === null ? <StatusChip tone="success">Not checked yet</StatusChip> : checkOk ? <StatusChip tone="success">Untouched</StatusChip> : <StatusChip tone="danger">Problem found</StatusChip>}
+              </div>
+              <div className="mt-1" style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>
+                {lastCheck?.at ? `Checked ${timeAgo(lastCheck.at)}` : "Checked every day"}
+              </div>
+            </div>
+            <svg aria-hidden="true" width="46" height="46" viewBox="0 0 44 44" className="position-absolute end-0 bottom-0 me-2 mb-1" style={{ opacity: 0.16, color: "var(--fv-green-800)", pointerEvents: "none" }}>
+              <defs>
+                <mask id="fvShieldCutout">
+                  <rect width="44" height="44" fill="white" />
+                  <path d="M16 22.5L20 26.5L29 17.5" stroke="black" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                </mask>
+              </defs>
+              <path d="M22 4L8 10V21C8 30.2 14 38 22 40.5C30 38 36 30.2 36 21V10L22 4Z" fill="currentColor" mask="url(#fvShieldCutout)" />
+            </svg>
+          </div>
+        </div>
+
+        {/* 3. Last Daily Seal */}
+        <div className="col-12 col-sm-6 col-lg-3">
+          <div className="fv-kpi-card fv-kpi-purple p-3 h-100 d-flex align-items-center gap-3">
+            <div
+              className="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+              style={{ width: 42, height: 42, backgroundColor: "rgba(139, 92, 246, 0.14)", color: "#7c3aed" }}
+            >
+              <FaCalendarAlt size={16} />
+            </div>
+            <div className="min-w-0 position-relative" style={{ zIndex: 1 }}>
+              <div className="small fw-medium" style={{ color: "var(--text-secondary)" }}>Last Daily Seal</div>
+              <div className="fw-bold mt-1" style={{ fontSize: "1.05rem" }}>{lastPoint ? timeAgo(lastPoint) : "None yet"}</div>
+              <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)", lineHeight: 1.3 }}>
+                A signed snapshot that proves nothing was removed
+              </div>
+            </div>
+            <svg aria-hidden="true" width="46" height="46" viewBox="0 0 44 44" className="position-absolute end-0 bottom-0 me-2 mb-1" style={{ opacity: 0.16, color: "#7c3aed", pointerEvents: "none" }}>
+              <defs>
+                <mask id="fvDocCutout">
+                  <rect width="44" height="44" fill="white" />
+                  <line x1="14" y1="17" x2="27" y2="17" stroke="black" strokeWidth="2.6" strokeLinecap="round" />
+                  <line x1="14" y1="23" x2="25" y2="23" stroke="black" strokeWidth="2.6" strokeLinecap="round" />
+                  <line x1="14" y1="29" x2="21" y2="29" stroke="black" strokeWidth="2.6" strokeLinecap="round" />
+                </mask>
+              </defs>
+              <path d="M11 6H27L34 13V36C34 37.6 32.6 39 31 39H11C9.4 39 8 37.6 8 36V9C8 7.4 9.4 6 11 6Z" fill="currentColor" mask="url(#fvDocCutout)" />
+            </svg>
+          </div>
+        </div>
+
+        {/* 4. How Long It Is Kept */}
+        <div className="col-12 col-sm-6 col-lg-3">
+          <div className="fv-kpi-card fv-kpi-amber p-3 h-100 d-flex align-items-center gap-3">
+            <div
+              className="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+              style={{ width: 42, height: 42, backgroundColor: "var(--fv-amber-soft)", color: "var(--fv-amber)" }}
+            >
+              <FaClock size={17} />
+            </div>
+            <div className="min-w-0 position-relative" style={{ zIndex: 1 }}>
+              <div className="small fw-medium" style={{ color: "var(--text-secondary)" }}>How Long It Is Kept</div>
+              <div className="fw-bold mt-1" style={{ fontSize: "0.95rem", lineHeight: 1.3 }}>
+                {keepRuleText(status?.rule) === "-" ? "--" : keepRuleText(status?.rule)}
+              </div>
+              <div style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>
+                {status?.legal_hold?.on ? (
+                  <span className="d-inline-flex align-items-center gap-1" style={{ color: "var(--fv-amber)" }}>
+                    <FaLock size={10} /> Legal hold: nothing is removed
+                  </span>
+                ) : (
+                  "Retention period details"
+                )}
+              </div>
+            </div>
+            <svg aria-hidden="true" width="44" height="44" viewBox="0 0 44 44" className="position-absolute end-0 bottom-0 me-2 mb-1" style={{ opacity: 0.14, color: "var(--fv-amber)", pointerEvents: "none" }}>
+              <circle cx="22" cy="22" r="16" stroke="currentColor" strokeWidth="4" fill="none" />
+              <path d="M22 13V22L28 26" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" fill="none" />
+            </svg>
           </div>
         </div>
       </div>
@@ -263,7 +349,10 @@ export default function AuditLogPanel() {
       <div className="pos-surface p-3 p-md-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
           <div>
-            <h2 className="h6 fw-bold mb-0">What happened in your business</h2>
+            <h2 className="h6 fw-bold mb-0 d-flex align-items-center gap-2">
+              <FaChartLine size={14} style={{ color: "var(--accent)" }} />
+              <span>What happened in your business</span>
+            </h2>
             <div className="small text-secondary">Every important action, with who did it and when. Nobody can change or remove an entry.</div>
           </div>
           <div className="d-flex flex-wrap gap-2">
@@ -358,15 +447,76 @@ export default function AuditLogPanel() {
         </div>
 
         {error ? (
-          <ErrorState message={error} onRetry={() => void load()} />
+          <div
+            className="pos-surface-muted p-4 p-md-5 text-center my-2 rounded-4 d-flex flex-column align-items-center justify-content-center"
+            style={{ minHeight: 270 }}
+          >
+            <div
+              className="rounded-circle d-inline-flex align-items-center justify-content-center mb-3"
+              style={{ width: 72, height: 72, backgroundColor: "var(--accent-soft)" }}
+            >
+              <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                <rect x="7" y="6" width="20" height="26" rx="3" fill="var(--bg-surface)" stroke="var(--accent)" strokeWidth="2" />
+                <line x1="11" y1="13" x2="23" y2="13" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" />
+                <line x1="11" y1="18" x2="19" y2="18" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" />
+                <circle cx="27" cy="27" r="6" fill="var(--bg-surface)" stroke="var(--accent)" strokeWidth="2.2" />
+                <line x1="31.5" y1="31.5" x2="36" y2="36" stroke="var(--accent)" strokeWidth="2.4" strokeLinecap="round" />
+              </svg>
+            </div>
+            <h6 className="fw-bold mb-1">No activity found</h6>
+            <p className="mb-3" style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+              {error}
+            </p>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void load()}
+              className="pos-btn-primary rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2"
+              style={{ fontSize: "0.84rem" }}
+            >
+              <FaSyncAlt size={12} className={loading ? "fa-spin" : ""} />
+              <span>{loading ? "Retrying..." : "Retry"}</span>
+            </button>
+          </div>
         ) : loading && rows.length === 0 ? (
-          <LoadingState label="Loading the audit log..." />
+          <div
+            className="pos-surface-muted p-4 p-md-5 text-center my-2 rounded-4 d-flex flex-column align-items-center justify-content-center"
+            style={{ minHeight: 270 }}
+          >
+            <LoadingState label="Loading the audit log..." />
+          </div>
         ) : rows.length === 0 ? (
-          <EmptyState
-            title={activeCount ? "Nothing matches" : "Nothing recorded yet"}
-            description={activeCount ? "Try other words or dates, or clear the filters." : "Important actions will show up here as they happen."}
-            action={activeCount ? <Button variant="secondary" size="sm" onClick={clearAll}>Clear all filters</Button> : undefined}
-          />
+          <div
+            className="pos-surface-muted p-4 p-md-5 text-center my-2 rounded-4 d-flex flex-column align-items-center justify-content-center"
+            style={{ minHeight: 270 }}
+          >
+            <div
+              className="rounded-circle d-inline-flex align-items-center justify-content-center mb-3"
+              style={{ width: 72, height: 72, backgroundColor: "var(--accent-soft)" }}
+            >
+              <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                <rect x="7" y="6" width="20" height="26" rx="3" fill="var(--bg-surface)" stroke="var(--accent)" strokeWidth="2" />
+                <line x1="11" y1="13" x2="23" y2="13" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" />
+                <line x1="11" y1="18" x2="19" y2="18" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" />
+                <circle cx="27" cy="27" r="6" fill="var(--bg-surface)" stroke="var(--accent)" strokeWidth="2.2" />
+                <line x1="31.5" y1="31.5" x2="36" y2="36" stroke="var(--accent)" strokeWidth="2.4" strokeLinecap="round" />
+              </svg>
+            </div>
+            <h6 className="fw-bold mb-1">{activeCount ? "No activity found" : "Nothing recorded yet"}</h6>
+            <p className="mb-3" style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+              {activeCount ? "Try adjusting your filters or check back later." : "Important actions will show up here as they happen."}
+            </p>
+            {activeCount ? (
+              <button
+                type="button"
+                onClick={clearAll}
+                className="pos-btn-primary rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2"
+                style={{ fontSize: "0.84rem" }}
+              >
+                Clear all filters
+              </button>
+            ) : null}
+          </div>
         ) : (
           <div className="table-responsive" style={{ opacity: loading ? 0.6 : 1, transition: "opacity .15s" }}>
             <table className="table fv-table align-middle mb-0">
@@ -401,7 +551,7 @@ export default function AuditLogPanel() {
           </div>
         )}
 
-        {meta.total > 0 && (
+        {(meta.total > 10 || meta.pages > 1) && (
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
             <div style={{ width: 150 }}>
               <Select

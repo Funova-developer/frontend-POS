@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FaLockOpen, FaUserCheck, FaUserSlash } from "react-icons/fa";
+import { FaLockOpen, FaShieldAlt, FaUser, FaUserCheck, FaUserSlash } from "react-icons/fa";
 import { useRouter } from "next/navigation";
 import { useToast } from "../../context/ToastContext";
 import { OffboardingPreview } from "../../lib/api/types";
@@ -18,9 +18,9 @@ import type { StaffCtx } from "./shared";
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
-      <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>{label}</div>
-      <div className="fw-semibold" style={{ fontSize: "0.88rem" }}>{children}</div>
+    <div className="pos-surface-muted p-3 rounded-3 h-100">
+      <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }} className="mb-1">{label}</div>
+      <div className="fw-semibold text-break" style={{ fontSize: "0.88rem" }}>{children}</div>
     </div>
   );
 }
@@ -90,7 +90,7 @@ export default function OverviewTab({ ctx }: { ctx: StaffCtx }) {
         />
       )}
 
-      <SectionCard title="Details" description="How to reach this person.">
+      <SectionCard title="Details" description="How to reach this person." icon={<FaUser size={14} />}>
         {canEdit ? (
           <form
             className="row g-3 align-items-end"
@@ -110,20 +110,20 @@ export default function OverviewTab({ ctx }: { ctx: StaffCtx }) {
             </div>
           </form>
         ) : (
-          <div className="d-flex flex-wrap gap-5">
-            <Fact label="Full name">{user.name}</Fact>
-            <Fact label="Phone">{user.phone || "None"}</Fact>
+          <div className="row g-3">
+            <div className="col-12 col-sm-6"><Fact label="Full name">{user.name}</Fact></div>
+            <div className="col-12 col-sm-6"><Fact label="Phone">{user.phone || "None"}</Fact></div>
           </div>
         )}
-        <div className="d-flex flex-wrap gap-5 mt-4 pt-3 border-top" style={{ borderColor: "var(--border-color)" }}>
-          <Fact label="Email">{user.email || "No email (counter PIN only)"}</Fact>
-          <Fact label="Added">{user.created_at ? fullDate(user.created_at) : "—"}</Fact>
-          <Fact label="Last sign-in">{user.last_login_at ? timeAgo(user.last_login_at) : "Never signed in"}</Fact>
+        <div className="row g-3 mt-2 pt-3 border-top" style={{ borderColor: "var(--border-color)" }}>
+          <div className="col-12 col-md-4"><Fact label="Email">{user.email || "No email (counter PIN only)"}</Fact></div>
+          <div className="col-12 col-sm-6 col-md-4"><Fact label="Added">{user.created_at ? fullDate(user.created_at) : "—"}</Fact></div>
+          <div className="col-12 col-sm-6 col-md-4"><Fact label="Last sign-in">{user.last_login_at ? timeAgo(user.last_login_at) : "Never signed in"}</Fact></div>
         </div>
       </SectionCard>
 
       {canEdit && (
-        <SectionCard title="Account status" description="Pause the account, or take the person off the team.">
+        <SectionCard title="Account status" description="Pause the account, or take the person off the team." icon={<FaShieldAlt size={14} />}>
           <div className="d-flex flex-wrap gap-2">
             {user.status === "disabled" && (
               <Button variant="success" size="sm" leftIcon={<FaUserCheck size={12} />} onClick={() => void run(() => usersApi.enableUser(user.id), { success: "Enabled.", onSuccess: reload })}>Enable</Button>
