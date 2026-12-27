@@ -45,7 +45,7 @@ export default function VisitsTab({ api, outletId }: { api: QrApi; outletId: str
         <div className="row g-3">
           {rows.map((v) => (
             <div key={v.id} className="col-12 col-lg-6">
-              <div className="pos-surface p-3 h-100">
+              <div className="qc-card h-100 mb-0">
                 <div className="d-flex justify-content-between align-items-start gap-2">
                   <div>
                     <div className="fw-bold">{v.kind === "pickup" ? "Pickup" : v.table.name} <span className="text-secondary fw-normal small">{v.kind === "pickup" ? "" : v.table.floor_name}</span></div>

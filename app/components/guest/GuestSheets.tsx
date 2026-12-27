@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { guestApi, type CartLineIn, type FeedbackDone, type FeedbackMine, type MenuItem } from "../../lib/api/guestApi";
 import { itemDesc, itemName, rs, tr, type Lang, type TextKey } from "../../lib/guestText";
 import { DietMark } from "./GuestMenu";
@@ -54,11 +54,14 @@ export function CustomiseSheet({ item, lang, showPrice, maxQty, onAdd, onClose }
     return { ...p, [gid]: [...cur, mid] };
   });
 
+  const adding = useRef(false);
   const add = async () => {
+    if (adding.current) return;
+    adding.current = true;
     setBusy(true);
     try {
       await onAdd({ product_id: item.id, variant_id: variantId, quantity: qty, modifier_ids: Object.values(picks).flat(), ...(note.trim() ? { note: note.trim() } : {}) });
-    } finally { setBusy(false); }
+    } finally { adding.current = false; setBusy(false); }
   };
 
   const desc = itemDesc(item, lang);
@@ -127,7 +130,7 @@ const TAGS: Array<{ id: string; key: TextKey }> = [
 ];
 
 /** Stars, a few tags and a comment. After the guest rates, a happy rating gets the outlet's Google review link. */
-export function RatingCard({ token, lang, onError }: { token: string; lang: Lang; onError: (m: string) => void }) {
+export function RatingCard({ token, qr, lang, onError }: { token: string; qr: string; lang: Lang; onError: (m: string) => void }) {
   const t = tr(lang);
   const [mine, setMine] = useState<FeedbackMine | null>(null);
   const [rating, setRating] = useState(0);
@@ -135,30 +138,46 @@ export function RatingCard({ token, lang, onError }: { token: string; lang: Lang
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<FeedbackDone | null>(null);
+  const sending = useRef(false);
 
   useEffect(() => {
     let live = true;
     guestApi.feedbackMine(token).then((m) => {
       if (!live) return;
       setMine(m);
-      if (m.feedback) { setRating(m.feedback.rating); setTags(m.feedback.tags); setComment(m.feedback.comment ?? ""); }
+      if (m.feedback) { setRating(m.feedback.rating); setTags(m.feedback.tags); setComment(m.feedback.comment ?? ""); return; }
+      // Half-written review: come back to it after a tab switch or a reload, never lose it.
+      try {
+        const d = JSON.parse(sessionStorage.getItem(`g-rate-${qr}`) ?? "null") as { rating?: number; tags?: string[]; comment?: string } | null;
+        if (d) { setRating(d.rating ?? 0); setTags(Array.isArray(d.tags) ? d.tags : []); setComment(d.comment ?? ""); }
+      } catch { /* a broken draft is ignored */ }
     }).catch(() => { /* the card simply stays hidden */ });
     return () => { live = false; };
-  }, [token]);
+  }, [token, qr]);
+
+  useEffect(() => {
+    if (done) return;
+    try {
+      if (rating || comment) sessionStorage.setItem(`g-rate-${qr}`, JSON.stringify({ rating, tags, comment }));
+    } catch { /* private mode: no draft, nothing else breaks */ }
+  }, [qr, rating, tags, comment, done]);
 
   const useful = useMemo(() => mine?.enabled, [mine]);
   if (!mine || !useful) return null;
 
   const send = async () => {
+    if (sending.current || rating < 1) return; // one tap, one rating: a second tap while it is going does nothing
+    sending.current = true;
     setBusy(true);
     try {
       setDone(await guestApi.feedback(token, { rating, ...(comment.trim() ? { comment: comment.trim() } : {}), tags }));
+      try { sessionStorage.removeItem(`g-rate-${qr}`); } catch { /* ignore */ }
     } catch (e) { onError(e instanceof Error ? e.message : "Could not send"); } finally { setBusy(false); }
   };
 
   if (done) {
     return (
-      <div className="g-card" style={{ padding: 18, textAlign: "center" }}>
+      <div className="g-panel" style={{ textAlign: "center" }}>
         <div style={{ fontSize: "2rem" }}>{done.rating >= 4 ? "🎉" : "🙏"}</div>
         <h3 className="g-h2" style={{ marginTop: 6 }}>{t("rateThanks")}</h3>
         {done.review_url && done.rating >= 4 && (
@@ -168,7 +187,7 @@ export function RatingCard({ token, lang, onError }: { token: string; lang: Lang
     );
   }
   return (
-    <div className="g-card" style={{ padding: 18 }}>
+    <div className="g-panel">
       <h3 className="g-h2" style={{ textAlign: "center" }}>{t("rate")}</h3>
       <div className="g-stars" role="radiogroup" aria-label={t("rate")}>
         {[1, 2, 3, 4, 5].map((n) => (

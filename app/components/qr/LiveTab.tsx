@@ -88,19 +88,16 @@ export default function LiveTab({ api, outletId, canSeePayments, canManage }: { 
   return (
     <div>
       <div className="d-flex align-items-center justify-content-between gap-2 mb-3">
-        <span className="d-inline-flex align-items-center gap-2 text-secondary" style={{ fontSize: "0.8rem" }} role="status">
-          <span style={{ width: 9, height: 9, borderRadius: 99, background: live ? "#1c9a52" : "#e0902a", boxShadow: live ? "0 0 0 4px rgba(28,154,82,.18)" : "none" }} aria-hidden />
+        <span className="qc-live" role="status">
+          <span className={`qc-dot${live ? " on" : ""}`} aria-hidden />
           {live ? "Live: new orders show up the moment they come." : "Checking every few seconds."}
         </span>
         <button type="button" className="pos-pill" aria-pressed={sound} onClick={() => { setSound((v) => !v); if (!sound) beep(); }}>{sound ? "Sound on" : "Sound off"}</button>
       </div>
       {stats ? (
-        <div className="d-flex flex-wrap gap-2 mb-3" aria-label="Last 7 days">
+        <div className="qc-stats" aria-label="Last 7 days">
           {[["Visits", String(stats.visits)], ["Orders", String(stats.orders)], ["Accepted", String(stats.accepted)], ["Sales", formatRupees(stats.accepted_value_paise)], ["Answered in", stats.avg_accept_seconds === null ? "-" : waitText(stats.avg_accept_seconds)]].map(([k, v]) => (
-            <div key={k} className="pos-surface-muted rounded-3 px-3 py-2" style={{ minWidth: 100 }}>
-              <div className="text-secondary" style={{ fontSize: "0.72rem" }}>{k} · 7 days</div>
-              <div className="fw-bold tabular-nums">{v}</div>
-            </div>
+            <div key={k} className="qc-stat"><small>{k} · 7 days</small><b>{v}</b></div>
           ))}
         </div>
       ) : null}
@@ -109,7 +106,7 @@ export default function LiveTab({ api, outletId, canSeePayments, canManage }: { 
       {refundDue.length > 0 && (
         <Section title="Give money back" subtitle="The guest paid but the order could not go through. Refund them in your payment app, then mark it done." aside={<StatusChip tone="danger">{refundDue.length}</StatusChip>}>
           {refundDue.map((p) => (
-            <div key={p.id} className="d-flex flex-wrap justify-content-between align-items-center gap-2 border-top py-2">
+            <div key={p.id} className="qc-job">
               <div>
                 <div className="fw-semibold">{formatRupees(p.amount_paise)} <span className="text-secondary fw-normal">to {p.guest ?? "the guest"}{p.table ? ` · ${p.table}` : ""}</span></div>
                 <div className="text-secondary small">{p.provider === "razorpay" ? "Paid by Razorpay. Refund it in the Razorpay dashboard." : "Paid to your UPI id. Send it back from your bank app."}{p.reference ? ` Reference ${p.reference}.` : ""}</div>
@@ -126,7 +123,7 @@ export default function LiveTab({ api, outletId, canSeePayments, canManage }: { 
             const look = paymentLook(p);
             const manual = p.provider === "manual_upi" && p.status === "awaiting_confirmation";
             return (
-              <div key={p.id} className="d-flex flex-wrap justify-content-between align-items-center gap-2 border-top py-2">
+              <div key={p.id} className="qc-job">
                 <div>
                   <div className="fw-semibold d-flex align-items-center gap-2"><FaMoneyBillWave className="text-secondary flex-shrink-0" />{formatRupees(p.amount_paise)} <span className="text-secondary fw-normal">from {p.guest ?? "a guest"}{p.table ? ` · ${p.table}` : p.kind === "pickup" ? " · pickup" : ""}</span></div>
                   <div className="text-secondary small">{p.waiting_seconds !== null ? `Waiting ${waitText(p.waiting_seconds)}. ` : ""}{p.note ? `Guest says: ${p.note}` : p.reference ? `Reference ${p.reference}` : ""}</div>
@@ -157,7 +154,7 @@ export default function LiveTab({ api, outletId, canSeePayments, canManage }: { 
           {calls.map((c) => {
             const lane = laneText(c.lane, c.distance_m);
             return (
-              <div key={c.id} className="d-flex flex-wrap justify-content-between align-items-center gap-2 border-top py-2">
+              <div key={c.id} className="qc-job">
                 <div>
                   <div className="fw-semibold d-flex align-items-center gap-2">{c.kind === "bill" ? <FaReceipt className="text-secondary flex-shrink-0" /> : c.kind === "waiter" ? <FaHandPaper className="text-secondary flex-shrink-0" /> : <FaBell className="text-secondary flex-shrink-0" />}{c.table.name} <span className="text-secondary fw-normal">· {KIND_LABEL[c.kind]}</span></div>
                   <div className="text-secondary small d-flex flex-wrap align-items-center gap-2">

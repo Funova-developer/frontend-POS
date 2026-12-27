@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../../lib/apiClient";
 import {
   GUEST_API_BASE_URL, guestApi, type Bill, type Cart, type CartLineIn, type GuestOrder, type GuestRequest, type GuestSession, type Menu, type MenuItem, type Track,
@@ -12,6 +12,12 @@ import { CustomiseSheet, RatingCard, Sheet } from "./GuestSheets";
 
 type Phase = "boot" | "fail" | "closed" | "ready";
 type Tab = "menu" | "orders" | "bill" | "help";
+const NAV: Array<[Tab, "tabMenu" | "tabOrders" | "tabBill" | "tabHelp", ReactNode]> = [
+  ["menu", "tabMenu", <><path d="M4 4v7a3 3 0 0 0 3 3v6" /><path d="M7 4v6" /><path d="M10 4v7a3 3 0 0 1-3 3" /><path d="M17 20V4c-2 1-3 4-3 7h3" /></>],
+  ["orders", "tabOrders", <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h3" /></>],
+  ["bill", "tabBill", <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></>],
+  ["help", "tabHelp", <><path d="M6 17a6 6 0 1 1 12 0" /><path d="M4 17h16M12 7V5" /></>],
+];
 type Open = null | { kind: "item"; item: MenuItem } | { kind: "basket" } | { kind: "me" };
 
 /** Every message the live stream can carry. The message only says "something changed", so any of them just reloads the page's data. */
@@ -55,6 +61,11 @@ export function GuestApp({ qr }: { qr: string }) {
   const tokenRef = useRef<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const tickRef = useRef(0);
+  const [callBusy, setCallBusy] = useState<string | null>(null);
+  // The order being written lives here, not in the sheet: closing the basket, a refresh from the server or a bad network never wipes the note,
+  // and the same client_ref is used again until the cart really changes, so a retry can never create two orders.
+  const [orderNote, setOrderNote] = useState("");
+  const sendRef = useRef<{ ref: string; sig: string; sending: boolean }>({ ref: "", sig: "", sending: false });
   const langSet = useRef(false);
 
   const t = tr(lang);
@@ -191,9 +202,28 @@ export function GuestApp({ qr }: { qr: string }) {
     }
     await addLine({ product_id: item.id, quantity: 1 });
   };
+  /** One place sends orders. The same cart keeps the same client_ref, so a retry after a bad network can never make a second order; a changed cart gets a new one. */
+  const sendOrder = async (sig: string, body: Omit<Parameters<typeof guestApi.send>[1], "client_ref">, ok: string): Promise<boolean> => {
+    const st = sendRef.current;
+    if (st.sending) return false; // a second tap while the first is still going
+    st.sending = true;
+    if (!st.ref || st.sig !== sig) { st.ref = newRef(); st.sig = sig; }
+    const ref = st.ref;
+    try {
+      const r = await act((tk) => guestApi.send(tk, { ...body, client_ref: ref }), ok);
+      if (r) { st.ref = ""; st.sig = ""; return true; }
+      return false;
+    } finally { st.sending = false; }
+  };
   const call = async (k: GuestRequest["kind"], note?: string) => {
-    const r = await act((tk) => guestApi.call(tk, { kind: k, ...(note ? { note } : {}) }), t("called"));
-    if (r) setRequests((p) => [r, ...p]);
+    const key = note ?? k;
+    if (callBusy) return; // double tap: the first one is still going
+    if (requests.some((r) => r.status !== "done" && (r.note ?? r.kind) === key)) { say(t("called")); return; }
+    setCallBusy(key);
+    try {
+      const r = await act((tk) => guestApi.call(tk, { kind: k, ...(note ? { note } : {}) }), t("called"));
+      if (r) setRequests((p) => [r, ...p]);
+    } finally { setCallBusy(null); }
   };
 
   // ---------------------------------------------------------------- screens
@@ -219,7 +249,7 @@ export function GuestApp({ qr }: { qr: string }) {
         <div className="g-bigicon" aria-hidden>👋</div>
         <h1 className="g-h1">{t("closedTitle")}</h1>
         <p className="g-muted" style={{ maxWidth: 320 }}>{t("scanAgain")}</p>
-        {tk && <div style={{ width: "100%", maxWidth: 420 }}><RatingCard token={tk} lang={lang} onError={say} /></div>}
+        {tk && <div style={{ width: "100%", maxWidth: 420 }}><RatingCard token={tk} qr={qr} lang={lang} onError={say} /></div>}
         {toast && <div className="g-notice bad">{toast}</div>}
       </div>,
     );
@@ -274,14 +304,6 @@ export function GuestApp({ qr }: { qr: string }) {
       <GuestHeader look={look} lang={lang} setLang={setLang} outletName={s.outlet.name} where={where} notice={notice} />
       {lane.needs_location && <button type="button" className="g-btn ghost" style={{ marginTop: 10 }} onClick={askLocation}>📍 {t("shareLocation")}</button>}
 
-      <nav className="g-tabs" role="tablist" style={{ marginTop: 12 }}>
-        {([["menu", t("tabMenu")], ["orders", t("tabOrders")], ["bill", t("tabBill")], ["help", t("tabHelp")]] as Array<[Tab, string]>).map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
-            {label}{id === "orders" && awaiting > 0 && <i className="dot" />}{id === "help" && pendingCalls > 0 && <i className="dot" />}
-          </button>
-        ))}
-      </nav>
-
       {tab === "menu" && (menu
         ? <GuestMenuView look={look} lang={lang} menu={menu} qtyOf={qtyOf} canOrder={canOrder} kitchenNote={kitchenNote}
             onPick={(i) => setOpen({ kind: "item", item: i })} onQuick={(i, d) => (needsChoice(i) && (d ?? 1) > 0 ? setOpen({ kind: "item", item: i }) : void quick(i, d))} />
@@ -291,25 +313,25 @@ export function GuestApp({ qr }: { qr: string }) {
         onCancel={async (id) => { const r = await act((tk) => guestApi.cancelOrder(tk, id), t("orderCancelled")); if (r) void refresh(false); }} />}
 
       {tab === "bill" && (
-        <div className="g-stack">
+        <div className="g-stack" style={{ marginTop: 16 }}>
           {bill && bill.items.length > 0 ? (
-            <div className="g-card" style={{ padding: 18 }}>
+            <div className="g-panel">
               <h2 className="g-h2">{t("bill")}{bill.order?.order_no ? ` #${bill.order.order_no}` : ""}</h2>
-              <div style={{ marginTop: 8 }}>
+              <div style={{ marginTop: 6 }}>
                 {bill.items.map((it, i) => (
                   <div className="g-line" key={i}><span>{it.quantity} × {it.name}{it.variant_name ? ` (${it.variant_name})` : ""}{it.by ? <span className="g-muted g-small"> · {it.by}</span> : null}</span><b>{rs(it.line_total_paise)}</b></div>
                 ))}
               </div>
-              <div className="g-line"><span className="g-muted">{t("subtotal")}</span><span>{rs(bill.subtotal_paise)}</span></div>
-              {bill.discount_paise > 0 && <div className="g-line"><span className="g-muted">{t("discount")}</span><span>−{rs(bill.discount_paise)}</span></div>}
+              <div className="g-line" style={{ borderTop: "1px dashed var(--g-line)", marginTop: 6 }}><span className="g-muted">{t("subtotal")}</span><span>{rs(bill.subtotal_paise)}</span></div>
+              {bill.discount_paise > 0 && <div className="g-line"><span className="g-muted">{t("discount")}</span><span style={{ color: "var(--g-green)" }}>−{rs(bill.discount_paise)}</span></div>}
               <div className="g-line"><span className="g-muted">{t("tax")}</span><span>{rs(bill.tax_paise)}</span></div>
               {bill.other_charges_paise !== 0 && <div className="g-line"><span className="g-muted">{t("charges")}</span><span>{rs(bill.other_charges_paise)}</span></div>}
               <div className="g-line total"><span>{bill.final ? t("youPay") : t("total")}</span><span>{rs(bill.total_paise)}</span></div>
               <p className="g-muted g-small" style={{ margin: "6px 0 0" }}>{bill.note || t("payAtCounter")}</p>
             </div>
-          ) : <div className="g-card" style={{ padding: 22, textAlign: "center" }} ><div className="g-muted">{t("emptyBill")}</div></div>}
+          ) : <div className="g-panel" style={{ textAlign: "center", padding: 28 }}><div className="g-bigicon" style={{ margin: "0 auto 10px" }} aria-hidden>🧾</div><div className="g-muted">{t("emptyBill")}</div></div>}
           {bill && bill.items.length > 0 && (
-            <div className="g-card" style={{ padding: 18 }}>
+            <div className="g-panel">
               <div className="g-row g-between"><b>{t("split")}</b>
                 <span className="g-qty"><button type="button" aria-label="−" onClick={() => setWays((w) => Math.max(1, w - 1))}>−</button><span>{ways}</span><button type="button" aria-label="+" onClick={() => setWays((w) => Math.min(20, w + 1))}>+</button></span>
               </div>
@@ -317,25 +339,28 @@ export function GuestApp({ qr }: { qr: string }) {
               {bill.by_guest.length > 1 && bill.by_guest.map((g, i) => <div key={i} className="g-line"><span>{g.is_me ? t("you") : g.nickname ?? "—"}</span><span>{rs(g.items_total_paise)}</span></div>)}
             </div>
           )}
-          {s.settings.bill_request_enabled && <button type="button" className="g-btn" onClick={() => void call("bill")}>🧾 {t("askBill")}</button>}
-          {token && <RatingCard token={token} lang={lang} onError={say} />}
+          {s.settings.bill_request_enabled && <button type="button" className="g-btn" disabled={callBusy === "bill"} onClick={() => void call("bill")}>🧾 {t("askBill")}</button>}
+          {token && <RatingCard token={token} qr={qr} lang={lang} onError={say} />}
         </div>
       )}
 
       {tab === "help" && (
-        <div className="g-stack">
-          <div className="g-card" style={{ padding: 16 }}>
-            <h2 className="g-h2" style={{ marginBottom: 10 }}>{t("tabHelp")}</h2>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-              {QUICK.filter((q) => (q.kind === "waiter" ? s.settings.waiter_call_enabled : q.kind === "bill" ? s.settings.bill_request_enabled : s.settings.waiter_call_enabled)).map((q) => (
-                <button type="button" key={q.en} className="g-opt" style={{ flexDirection: "column", textAlign: "center", padding: "14px 8px", gap: 4 }} onClick={() => void call(q.kind, q.note)}>
-                  <span style={{ fontSize: "1.5rem" }} aria-hidden>{q.icon}</span><span className="g-small" style={{ fontWeight: 700 }}>{lang === "hi" ? q.hi : q.en}</span>
+        <div className="g-stack" style={{ marginTop: 16 }}>
+          <div className="g-panel" style={{ paddingTop: 8, paddingBottom: 8 }}>
+            {QUICK.filter((q) => (q.kind === "waiter" ? s.settings.waiter_call_enabled : q.kind === "bill" ? s.settings.bill_request_enabled : s.settings.waiter_call_enabled)).map((q) => {
+              const key = q.note ?? q.kind;
+              const waiting = requests.some((r) => r.status !== "done" && (r.note ?? r.kind) === key);
+              return (
+                <button type="button" key={q.en} className="g-helprow" disabled={callBusy === key || waiting} aria-busy={callBusy === key} onClick={() => void call(q.kind, q.note)}>
+                  <span className="ic" aria-hidden>{q.icon}</span>
+                  <span><b>{lang === "hi" ? q.hi : q.en}</b><small>{waiting ? (lang === "hi" ? "स्टाफ को बता दिया गया" : "Staff has been told") : (lang === "hi" ? "एक टैप में बुलाएँ" : "One tap, staff comes to you")}</small></span>
+                  <span className="go" aria-hidden>{waiting ? "✓" : "›"}</span>
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
           {requests.filter((r) => r.status !== "done").map((r) => (
-            <div className="g-card g-row g-between" style={{ padding: 14 }} key={r.id}>
+            <div className="g-panel g-row g-between" style={{ padding: 14 }} key={r.id}>
               <span>{r.note ?? r.kind} · <span className="g-muted g-small">{r.status === "seen" ? "👀" : "⏳"}</span></span>
               <button type="button" className="g-btn ghost small" onClick={async () => { await act((tk) => guestApi.withdraw(tk, r.id)); void refresh(false); }}>{t("withdraw")}</button>
             </div>
@@ -350,20 +375,30 @@ export function GuestApp({ qr }: { qr: string }) {
 
       <div className="g-foot">{s.outlet.name}</div>
 
-      {tab === "menu" && count > 0 && (
-        <div className="g-bar">
+      <div className="g-bar">
+        {toast && <div className="g-toast" role="status" style={{ position: "static", transform: "none", margin: "0 auto 10px", width: "fit-content" }}>{toast}</div>}
+        {tab === "menu" && count > 0 && (
           <button type="button" className="g-basketbtn" onClick={() => setOpen({ kind: "basket" })}>
-            <span className="n">{count}</span><span className="g-grow" style={{ textAlign: "left" }}>{t("viewBasket")}</span>{menu?.show_prices !== false && <span>{rs(cart?.total_paise ?? 0)}</span>}
+            <span className="g-grow" style={{ textAlign: "left" }}>{count} {count === 1 ? t("item") : t("items")}{menu?.show_prices !== false && <small>{rs(cart?.total_paise ?? 0)}</small>}</span>
+            <span>{t("viewBasket")} ›</span>
           </button>
-        </div>
-      )}
+        )}
+        <nav className="g-nav" role="tablist" aria-label="Menu">
+          {NAV.map(([id, key, icon]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{icon}</svg>
+              {t(key)}
+              {id === "orders" && awaiting > 0 && <i className="dot" />}{id === "help" && pendingCalls > 0 && <i className="dot" />}
+            </button>
+          ))}
+        </nav>
+      </div>
 
       {open?.kind === "item" && <CustomiseSheet item={open.item} lang={lang} showPrice={menu?.show_prices !== false} maxQty={s.settings.max_qty_per_item} onAdd={addLine} onClose={() => setOpen(null)} />}
       {open?.kind === "basket" && cart && (
-        <BasketSheet lang={lang} session={s} cart={cart} onClose={() => setOpen(null)} act={act} setCart={setCart} onSent={() => { setOpen(null); setTab("orders"); void refresh(false); }} say={say} showPrice={menu?.show_prices !== false} />
+        <BasketSheet lang={lang} session={s} cart={cart} note={orderNote} setNote={setOrderNote} onSend={sendOrder} onClose={() => setOpen(null)} act={act} setCart={setCart} onSent={() => { setOpen(null); setOrderNote(""); setTab("orders"); void refresh(false); }} say={say} showPrice={menu?.show_prices !== false} />
       )}
       {open?.kind === "me" && <ProfileSheet lang={lang} session={s} onClose={() => setOpen(null)} act={act} onSaved={(x) => { setSession(x); say(t("saved")); setOpen(null); }} />}
-      {toast && <div className="g-bar" style={{ bottom: 78 }}><div className="g-notice info" style={{ justifyContent: "center", fontWeight: 700, background: "var(--g-sheet)", border: "1px solid var(--g-line)" }} role="status">{toast}</div></div>}
     </GuestFrame>
   );
 }
@@ -378,13 +413,12 @@ function OrdersTab({ lang, orders, track, show, onCancel }: { lang: Lang; orders
   const at = track ? stages.findIndex(([ids]) => ids.includes(track.stage)) : -1;
   const stageName = { queued: t("queued"), cooking: t("cooking"), ready: t("ready"), served: t("served"), cancelled: t("orderCancelled") } as const;
   return (
-    <div className="g-stack">
+    <div className="g-stack" style={{ marginTop: 16 }}>
       {track?.pickup_ready && <div className="g-notice good">{t("pickupReady")}</div>}
       {track && track.stage !== "nothing_ordered" && (
-        <div className="g-card" style={{ padding: 18 }}>
+        <div className="g-panel">
           <div className="g-row g-between"><h2 className="g-h2">{t("yourOrder")}{track.order?.order_no ? ` #${track.order.order_no}` : ""}</h2>{track.eta && <span className="g-tag">~{track.eta.minutes} {t("minutes")}</span>}</div>
-          <div className="g-steps" aria-hidden>{stages.map((_, i) => <i key={i} className={i <= at ? "on" : ""} />)}</div>
-          <div className="g-muted g-small">{at >= 0 ? stages[at][1] : ""}</div>
+          <ol className="g-timeline">{stages.map(([, label], i) => <li key={i} className={i < at ? "done" : i === at ? "now" : ""}>{label}</li>)}</ol>
           <div style={{ marginTop: 8 }}>
             {track.items.map((it) => (
               <div className="g-line" key={it.id}>
@@ -395,9 +429,9 @@ function OrdersTab({ lang, orders, track, show, onCancel }: { lang: Lang; orders
           </div>
         </div>
       )}
-      {orders.length === 0 && (!track || track.stage === "nothing_ordered") && <div className="g-card" style={{ padding: 22, textAlign: "center" }}><div className="g-muted">{t("noOrders")}</div></div>}
+      {orders.length === 0 && (!track || track.stage === "nothing_ordered") && <div className="g-panel" style={{ textAlign: "center", padding: 28 }}><div className="g-muted">{t("noOrders")}</div></div>}
       {orders.map((o) => (
-        <div className="g-card" style={{ padding: 16 }} key={o.id}>
+        <div className="g-panel" key={o.id}>
           <div className="g-row g-between">
             <b>{new Date(o.submitted_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</b>
             <span className="g-tag">{o.status === "pending" ? t("waiting") : o.status === "accepted" ? t("orderSent") : o.status === "rejected" ? t("orderRejected") : o.status === "cancelled" ? t("orderCancelled") : o.status}</span>
@@ -411,17 +445,15 @@ function OrdersTab({ lang, orders, track, show, onCancel }: { lang: Lang; orders
   );
 }
 
-function BasketSheet({ lang, session, cart, onClose, act, setCart, onSent, say, showPrice }: {
-  lang: Lang; session: GuestSession; cart: Cart; onClose: () => void; act: Act; setCart: (c: Cart) => void; onSent: () => void; say: (m: string) => void; showPrice: boolean;
+function BasketSheet({ lang, session, cart, note, setNote, onSend, onClose, act, setCart, onSent, say, showPrice }: {
+  lang: Lang; session: GuestSession; cart: Cart; note: string; setNote: (v: string) => void; onSend: (sig: string, body: Omit<Parameters<typeof guestApi.send>[1], "client_ref">, ok: string) => Promise<boolean>; onClose: () => void; act: Act; setCart: (c: Cart) => void; onSent: () => void; say: (m: string) => void; showPrice: boolean;
 }) {
   const t = tr(lang);
-  const [note, setNote] = useState("");
   const [name, setName] = useState(session.me.nickname ?? "");
   const [phone, setPhone] = useState(session.me.phone ?? "");
   const [codeIn, setCodeIn] = useState(session.coupon?.code ?? "");
   const [scope, setScope] = useState<"all" | "mine">("all");
   const [busy, setBusy] = useState(false);
-  const [ref] = useState(newRef);
   const mine = cart.lines.filter((l) => l.is_mine);
   const others = cart.lines.filter((l) => !l.is_mine);
   const pickup = session.kind === "pickup";
@@ -447,12 +479,13 @@ function BasketSheet({ lang, session, cart, onClose, act, setCart, onSent, say, 
 
   const send = async () => {
     setBusy(true);
-    const r = await act((tk) => guestApi.send(tk, {
-      client_ref: ref, expected_total_paise: cart.total_paise, scope: others.length ? scope : "all", ...(note.trim() ? { note: note.trim() } : {}),
+    const sig = `${scope}|${cart.total_paise}|${cart.lines.map((l) => `${l.id}:${l.quantity}`).join(",")}`;
+    const ok = await onSend(sig, {
+      expected_total_paise: cart.total_paise, scope: others.length ? scope : "all", ...(note.trim() ? { note: note.trim() } : {}),
       ...(pickup ? { name: name.trim(), phone: phone.replace(/\D/g, "").slice(-10) } : {}),
-    }), wait ? t("orderSentWait") : t("orderSent"));
+    }, wait ? t("orderSentWait") : t("orderSent"));
     setBusy(false);
-    if (r) onSent();
+    if (ok) onSent();
   };
 
   return (
