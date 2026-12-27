@@ -164,6 +164,7 @@ export function RatingCard({ token, qr, lang, onError }: { token: string; qr: st
 
   const useful = useMemo(() => mine?.enabled, [mine]);
   if (!mine || !useful) return null;
+  if (mine.given && !done) return null;   // one review per visit: once it is given the card does not come back
 
   const send = async () => {
     if (sending.current || rating < 1) return; // one tap, one rating: a second tap while it is going does nothing

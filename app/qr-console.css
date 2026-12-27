@@ -70,3 +70,7 @@
 .qc-danger p { margin: 0; font-size: 0.8rem; color: var(--text-secondary); max-width: 520px; }
 .qc-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 0.74rem; font-weight: 700; background: var(--bg-surface-muted); color: var(--text-secondary); }
 .qc-chip.good { background: rgba(28, 154, 82, 0.14); color: #1c7a48; } .qc-chip.warn { background: rgba(217, 138, 31, 0.16); color: #a8660f; } .qc-chip.bad { background: rgba(210, 59, 59, 0.13); color: #b32f2f; }
+
+.qc-seats { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.qc-seats i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--border-color); background: transparent; transition: background .2s, border-color .2s; }
+.qc-seats i.on { background: var(--accent); border-color: var(--accent); }

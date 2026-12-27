@@ -20,6 +20,18 @@ import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import { Choice, Section, usePolling } from "./shared";
 
 /** The QR of every table: print it, pause it, switch it off, retire it, and give a table its own range. */
+/** One dot per seat: filled for each person sitting and ordering, empty for a free seat. */
+function Seats({ seats, taken }: { seats: number; taken: number }) {
+  const n = Math.min(Math.max(seats, 0), 16);
+  const on = Math.min(taken, n);
+  return (
+    <div className="qc-seats" role="img" aria-label={`${on} of ${seats} seats taken`}>
+      {Array.from({ length: n }, (_, i) => <i key={i} className={i < on ? "on" : ""} />)}
+      {taken > seats ? <small>+{taken - seats}</small> : null}
+    </div>
+  );
+}
+
 export default function TablesTab({ api }: { api: QrApi }) {
   const [data, setData] = useState<{ site_url: string | null; rows: QrTable[] } | null>(null);
   const [rangeMeters, setRangeMeters] = useState<number | null>(null);
@@ -100,6 +112,7 @@ export default function TablesTab({ api }: { api: QrApi }) {
                       <b>{t.table_name}</b>
                       <StatusChip tone={look.tone}>{look.label}</StatusChip>
                     </div>
+                    <Seats seats={t.seats} taken={t.session_id ? t.guests_now ?? 0 : 0} />
                     <small>{t.seats} seats · {t.session_id ? `Guests ordering${t.session_opened_at ? ` · ${timeAgo(t.session_opened_at)}` : ""}` : "Empty"}{t.range_meters ? ` · range ${distanceText(t.range_meters)}` : ""}</small>
                     {t.pending_orders ? <span className="qc-chip warn">{t.pending_orders} to accept</span> : null}
                     {t.state_note ? <small>&ldquo;{t.state_note}&rdquo;</small> : null}

@@ -66,6 +66,8 @@ export interface QrTable {
   enabled: boolean; state: QrState; state_note: string | null; range_meters: number | null;
   version: number; rotated_at: string | null; token: string; url: string | null;
   session_id: string | null; session_opened_at: string | null; pending_orders: number;
+  /** Phones seen at this table in the last 15 minutes. */
+  guests_now?: number;
 }
 export interface QrTables { site_url: string | null; data: QrTable[] }
 export interface PickupQr { enabled: boolean; version: number; token: string; url: string | null }

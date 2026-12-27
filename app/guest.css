@@ -259,15 +259,22 @@ textarea.g-input { height: 76px; padding: 10px 14px; resize: none; }
 /* ---- offers */
 .g-offer-track { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 6px; scroll-snap-type: x proximity; }
 .g-offer-track::-webkit-scrollbar { display: none; }
-.g-offer { flex: 0 0 min(86%, 310px); scroll-snap-align: start; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--g-r-card); background: var(--g-card); border: 1px dashed rgba(var(--g-accent-rgb), 0.55); box-shadow: var(--g-card-shadow); position: relative; }
-.g-offer-ic { width: 44px; height: 44px; border-radius: 14px; background: var(--g-btn-bg); color: var(--g-on-accent); display: grid; place-items: center; font-weight: 900; font-size: 1.3rem; flex: none; }
-.g-offer-main { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
-.g-offer-main b { font-size: 1rem; }
-.g-offer-main small { font-size: 0.74rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.g-offer-code { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 10px; border-radius: 10px; background: rgba(var(--g-accent-rgb), 0.1); color: var(--g-accent-text); }
-.g-offer-code span { font-weight: 800; font-size: 0.78rem; letter-spacing: 0.06em; }
-.g-offer-code em { font-style: normal; font-weight: 800; font-size: 0.7rem; text-transform: uppercase; }
-.g-offer-code[aria-pressed="true"] { background: var(--g-green); color: #fff; }
+.g-offer { flex: 0 0 min(84%, 300px); scroll-snap-align: start; display: flex; flex-direction: column; border-radius: var(--g-r-card); background: var(--g-card); border: 1px solid var(--g-card-border); box-shadow: var(--g-card-shadow); position: relative; overflow: hidden; transition: border-color .2s, box-shadow .2s; }
+.g-offer-track.one .g-offer { flex-basis: 100%; }
+.g-offer.on { border-color: var(--g-green); box-shadow: 0 0 0 1px var(--g-green); }
+.g-offer-top { display: flex; align-items: flex-start; gap: 12px; padding: 14px 14px 12px; }
+.g-offer-ic { width: 42px; height: 42px; border-radius: 13px; background: var(--g-btn-bg); color: var(--g-on-accent); display: grid; place-items: center; font-weight: 900; font-size: 1.2rem; flex: none; }
+.g-offer-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.3; }
+.g-offer-main b { font-size: 1.05rem; letter-spacing: -0.01em; }
+.g-offer-main span { font-size: 0.82rem; overflow-wrap: anywhere; }
+.g-offer-main small { font-size: 0.72rem; color: var(--g-muted); }
+.g-offer-bot { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1.5px dashed var(--g-card-border); background: rgba(var(--g-accent-rgb), 0.06); }
+.g-offer-bot::before, .g-offer-bot::after { content: ""; position: absolute; top: -8px; width: 14px; height: 14px; border-radius: 50%; background: var(--g-bg); border: 1px solid var(--g-card-border); }
+.g-offer-bot::before { left: -8px; } .g-offer-bot::after { right: -8px; }
+.g-offer-bot code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; font-size: 0.8rem; letter-spacing: 0.05em; color: var(--g-accent-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.g-offer-apply { flex: none; border: 0; border-radius: 999px; padding: 7px 16px; font-weight: 800; font-size: 0.8rem; background: var(--g-btn-bg); color: var(--g-on-accent); transition: transform .12s, background .2s; }
+.g-offer-apply:active { transform: scale(0.95); }
+.g-offer-apply[aria-pressed="true"] { background: var(--g-green); color: #fff; }
 
 /* ---- dish cards with real pictures */
 .g-layout-grid .g-pic, .g-layout-cards .g-pic { object-fit: cover; }
@@ -282,3 +289,5 @@ textarea.g-input { height: 76px; padding: 10px 14px; resize: none; }
 .g-preview-wrap { position: relative; border-radius: 30px; overflow: hidden; }
 .g-preview-wrap > .g-welcome.inline { position: absolute; inset: 0; z-index: 60; }
 @media (prefers-reduced-motion: reduce) { .g-welcome { animation-duration: 0.7s !important; } }
+.g-empty { text-align: center; display: flex; flex-direction: column; align-items: center; padding: 28px 20px; }
+.g-empty .g-bigicon { width: 64px; height: 64px; font-size: 1.8rem; margin-bottom: 10px; }

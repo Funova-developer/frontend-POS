@@ -94,7 +94,7 @@ export function GuestApp({ qr }: { qr: string }) {
     const tk = tokenRef.current;
     if (!tk) return;
     const res = await Promise.allSettled([
-      guestApi.me(tk), guestApi.cart(tk), guestApi.orders(tk), guestApi.track(tk), guestApi.requests(tk), withMenu ? guestApi.menu(tk) : Promise.resolve(null), guestApi.offers(tk),
+      guestApi.me(tk), guestApi.cart(tk), guestApi.orders(tk), guestApi.track(tk), guestApi.requests(tk), withMenu ? guestApi.menu(tk) : Promise.resolve(null), withMenu ? guestApi.offers(tk) : Promise.resolve(null),
     ]);
     for (const r of res) {
       if (r.status === "rejected" && r.reason instanceof ApiError) {
@@ -108,7 +108,7 @@ export function GuestApp({ qr }: { qr: string }) {
     if (res[3].status === "fulfilled") setTrack(res[3].value);
     if (res[4].status === "fulfilled") setRequests(res[4].value.data);
     if (res[5].status === "fulfilled" && res[5].value) setMenu(res[5].value);
-    if (res[6].status === "fulfilled") setOffers(res[6].value.data);
+    if (res[6].status === "fulfilled" && res[6].value) setOffers(res[6].value.data);
   }, [authLost, closeIt]);
 
   // ---- open the visit from the QR code
@@ -372,8 +372,16 @@ export function GuestApp({ qr }: { qr: string }) {
               {bill.by_guest.length > 1 && bill.by_guest.map((g, i) => <div key={i} className="g-line"><span>{g.is_me ? t("you") : g.nickname ?? "—"}</span><span>{rs(g.items_total_paise)}</span></div>)}
             </div>
           )}
-          {s.settings.bill_request_enabled && <button type="button" className="g-btn" disabled={callBusy === "bill"} onClick={() => void call("bill")}>🧾 {t("askBill")}</button>}
-          {token && <RatingCard token={token} qr={qr} lang={lang} onError={say} />}
+          {!(bill && bill.items.length > 0) && (
+            <div className="g-panel g-empty">
+              <div className="g-bigicon" aria-hidden>🧾</div>
+              <b>{lang === "hi" ? "अभी कुछ ऑर्डर नहीं हुआ" : "Nothing ordered yet"}</b>
+              <p className="g-muted g-small" style={{ margin: "4px 0 0" }}>{lang === "hi" ? "ऑर्डर करते ही आपका बिल यहाँ दिखेगा।" : "Your bill appears here as soon as you order."}</p>
+              <button type="button" className="g-btn" style={{ marginTop: 12 }} onClick={() => setTab("menu")}>{t("seeMenu")}</button>
+            </div>
+          )}
+          {bill && bill.items.length > 0 && s.settings.bill_request_enabled && <button type="button" className="g-btn" disabled={callBusy === "bill"} onClick={() => void call("bill")}>🧾 {t("askBill")}</button>}
+          {token && bill?.final && <RatingCard token={token} qr={qr} lang={lang} onError={say} />}
         </div>
       )}
 
