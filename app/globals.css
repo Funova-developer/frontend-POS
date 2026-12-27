@@ -70,20 +70,20 @@
 
 :root[data-mode="dark"] {
   /* Funova default theme (Marine). The real theme comes from the server and is set on <html> by ThemeProvider. */
-  --bg-app: #0C0F16;
-  --bg-surface: #151A22;
-  --bg-surface-muted: #1E232D;
-  --bg-table-head: #1E232D;
-  --bg-header: #151A22;
+  --bg-app: #121315;
+  --bg-surface: #1A1C1F;
+  --bg-surface-muted: #232529;
+  --bg-table-head: #232529;
+  --bg-header: #1A1C1F;
   --header-text: #EEF1F5;
   --header-muted: #A3ADBA;
-  --header-input-bg: #1E232D;
-  --input-bg: #10141B;
+  --header-input-bg: #232529;
+  --input-bg: #0E0F11;
   --text-primary: #EEF1F5;
   --text-secondary: #A3ADBA;
-  --border-color: #303640;
-  --bg-sidebar: #0C1523;
-  --sidebar-fill: #0C1523;
+  --border-color: #2E3136;
+  --bg-sidebar: #16171A;
+  --sidebar-fill: #16171A;
   --text-sidebar: #FFFFFF;
   --text-sidebar-muted: #A9B4C6;
   --sidebar-border: rgba(255, 255, 255, 0.08);
