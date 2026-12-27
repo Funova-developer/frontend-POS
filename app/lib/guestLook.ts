@@ -7,6 +7,11 @@ export type LookPalette = "forest" | "royal" | "sunset" | "ocean" | "berry" | "c
 export type LookLayout = "list" | "grid" | "cards";
 export type LookCorners = "sharp" | "soft" | "round";
 
+export type WelcomeStyle = "off" | "curtain" | "fade" | "zoom";
+export type BannerTone = "accent" | "dark" | "light";
+/** A banner or post at the top of the menu. `image_rev` is the version of its picture (null = no picture); it only comes from the server. */
+export interface Banner { id: string; title: string | null; text: string | null; button_label: string | null; button_url: string | null; tone: BannerTone; image_rev?: string | null }
+
 export interface GuestLook {
   style: LookStyle; mode: LookMode; palette: LookPalette; accent_color: string | null;
   background: "gradient" | "solid"; layout: LookLayout; corners: LookCorners;
@@ -14,6 +19,7 @@ export interface GuestLook {
   show_logo: boolean; show_item_photos: boolean; show_diet_marks: boolean; show_popular: boolean; show_search: boolean; show_wait_time: boolean;
   default_language: "en" | "hi"; allow_language_switch: boolean;
   review_url: string | null; instagram_url: string | null; website_url: string | null;
+  welcome_style: WelcomeStyle; welcome_seconds: number; banners: Banner[]; show_offers: boolean; offer_codes: string[];
   accent: string;
 }
 
@@ -30,7 +36,8 @@ export const DEFAULT_LOOK: GuestLook = {
   style: "glass", mode: "auto", palette: "forest", accent_color: null, background: "gradient", layout: "cards", corners: "round",
   welcome_title: null, welcome_message: null, tagline: null, logo_url: null,
   show_logo: true, show_item_photos: true, show_diet_marks: true, show_popular: true, show_search: true, show_wait_time: true,
-  default_language: "en", allow_language_switch: true, review_url: null, instagram_url: null, website_url: null, accent: "#1F7A4D",
+  default_language: "en", allow_language_switch: true, review_url: null, instagram_url: null, website_url: null,
+  welcome_style: "curtain", welcome_seconds: 3, banners: [], show_offers: true, offer_codes: [], accent: "#1F7A4D",
 };
 
 /** Ready-made looks the owner can start from. Each one only fills the look fields; the owner can still change anything after. */
@@ -77,3 +84,6 @@ export function lookVars(look: GuestLook, dark: boolean): CSSProperties {
 
 export const guestClass = (look: GuestLook, dark: boolean) =>
   `g-root g-style-${look.style} ${dark ? "g-dark" : "g-light"} g-bg-${look.background} g-layout-${look.layout}`;
+
+/** A new banner id: the server wants 8 to 40 letters, digits or dashes. */
+export const newBannerId = (): string => `b-${Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, "0")).join("")}`;

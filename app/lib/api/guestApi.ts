@@ -18,7 +18,9 @@ export interface MenuItem {
   item_type: string; diet: Diet; tags: string[]; allergens: string[]; spice_level: number | null; prep_time_min: number | null; sort_order: number;
   price_paise: number | null; tax_inclusive: boolean; available_now: boolean; unavailable_reason: string | null;
   variants: Variant[]; modifier_groups: ModifierGroup[]; combo: unknown | null;
-  /** Not sent by the server yet. When it is, the guest page shows it without another change. */
+  /** Version of the dish picture (null = no picture). The picture itself comes from `pictureUrl("menu-image", ...)`. */
+  image_rev?: string | null;
+  /** Only used by the Look studio preview, which has no server to ask. */
   image_url?: string | null;
 }
 export interface MenuCategory { id: string; parent_id: string | null; name: string; name_local: string | null; sort_order: number; available_now: boolean }
@@ -42,6 +44,10 @@ export interface GuestSession {
   settings: GuestSettings; look: GuestLook; coupon: { code: string } | null;
   customer_link: { remembered: boolean; offers_ok: boolean; language: "en" | "hi" | null };
 }
+export interface GuestOffer { code: string; name: string; description: string | null; kind: "percent" | "amount"; value: number; max_discount_paise: number | null; min_bill_paise: number; ends_at: string | null }
+/** The address of a picture (dish or banner). An image tag cannot send a header, so the visit token goes in the address. */
+export const pictureUrl = (kind: "menu-image" | "banner-image", id: string, token: string, rev?: string | null): string =>
+  `${GUEST_API_BASE_URL}/${kind}/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}${rev ? `&v=${rev}` : ""}`;
 export interface CouponPreview { code: string; applies: boolean; discount_paise: number; reason: string | null; min_bill_paise: number | null }
 export interface CartLine {
   id: string; participant_id: string; nickname: string | null; is_mine: boolean; product_id: string; name: string | null; variant_id: string | null; variant_name: string | null;
@@ -97,6 +103,7 @@ export const guestApi = {
   profile: (t: string, b: { nickname?: string; phone?: string | null; covers?: number; language?: "en" | "hi"; remember_me?: boolean; offers_ok?: boolean }) => call<GuestSession>("PATCH", "/profile", t, b),
   location: (t: string, b: { lat: number; lng: number; accuracy_m?: number }) => call<{ lane: Lane }>("PUT", "/location", t, b),
   menu: (t: string) => call<Menu>("GET", "/menu", t),
+  offers: (t: string) => call<{ data: GuestOffer[] }>("GET", "/offers", t),
   cart: (t: string) => call<Cart>("GET", "/cart", t),
   addLine: (t: string, b: CartLineIn) => call<Cart>("POST", "/cart/lines", t, b),
   setLine: (t: string, id: string, b: { quantity?: number; note?: string | null }) => call<Cart>("PATCH", `/cart/lines/${id}`, t, b),

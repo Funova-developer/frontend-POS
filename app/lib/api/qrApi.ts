@@ -1,4 +1,4 @@
-import { coreBlob, coreRequest } from "../coreApiClient";
+import { coreBlob, coreRequest, coreUpload } from "../coreApiClient";
 import type { GuestLook, LookPalette } from "../guestLook";
 
 /**
@@ -145,6 +145,10 @@ export const makeQrApi = (outletId: string | null) => ({
   requestDone: (id: string) => coreRequest<unknown>(`/qr/requests/${id}/done`, { outletId, method: "POST" }),
 
   look: () => coreRequest<LookSaved>("/qr/look", { outletId }),
+  lookCoupons: () => coreRequest<{ data: Array<{ code: string; name: string; kind: "percent" | "amount"; value: number; min_bill_paise: number; ends_at: string | null }> }>("/qr/look/coupons", { outletId }),
+  putBannerImage: (id: string, file: Blob) => coreUpload<{ banner_id: string; image_rev: string | null }>(`/qr/look/banners/${id}/image`, file, { name: "banner", outletId, method: "PUT" }),
+  deleteBannerImage: (id: string) => coreRequest<{ banner_id: string; image_rev: string | null }>(`/qr/look/banners/${id}/image`, { outletId, method: "DELETE" }),
+  bannerImage: async (id: string) => (await coreBlob(`/qr/look/banners/${id}/image`, { outletId })).blob,
   /** The logo printed on the bill (Bill and receipt page), as a picture. 404 when the owner has not set one. */
   brandLogo: async () => (await coreBlob("/qr/look/logo", { outletId })).blob,
   saveLook: (patch: LookPatch, expected_version: number) => coreRequest<LookSaved>("/qr/look", { outletId, method: "PATCH", body: { ...patch, expected_version } }),

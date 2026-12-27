@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "../../guest.css";
 import type { Menu, MenuItem } from "../../lib/api/guestApi";
 import { guestClass, lookVars, type GuestLook } from "../../lib/guestLook";
+import { Logo } from "./GuestExtras";
 import { fromPrice, itemDesc, itemName, rs, tr, type Lang } from "../../lib/guestText";
 
 /** The look of the guest page without any logic: the real page and the Look studio preview both draw through this.
@@ -36,13 +37,7 @@ export function GuestHeader({ look, lang, setLang, outletName, where, notice, lo
   return (
     <header>
       <div className="g-topbar">
-        {look.show_logo && (look.logo_url || logoSrc ? (
-          // The logo of Bill and receipt (or a link the owner pasted): a normal img tag is right for a picture from another address.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="g-logo" src={look.logo_url || logoSrc || ""} alt={outletName} />
-        ) : (
-          <div className="g-logo g-logo-mono" aria-hidden>{outletName.trim().charAt(0).toUpperCase() || "F"}</div>
-        ))}
+        {look.show_logo && <Logo src={look.logo_url || logoSrc || null} name={outletName} />}
         <div className="g-where">{where ?? outletName}{where && <small>{outletName}</small>}</div>
         {setLang && look.allow_language_switch && (
           <div className="g-lang" role="group" aria-label={t("language")}>
@@ -61,17 +56,22 @@ export function GuestHeader({ look, lang, setLang, outletName, where, notice, lo
   );
 }
 
-function Dish({ item, look, lang, qty, showPrice, canOrder, best, onPick, onQuick }: {
-  item: MenuItem; look: GuestLook; lang: Lang; qty: number; showPrice: boolean; canOrder: boolean; best: boolean; onPick: (i: MenuItem) => void; onQuick: (i: MenuItem, delta?: number) => void;
+function Dish({ item, look, lang, qty, showPrice, canOrder, best, onPick, onQuick, picSrc, ph }: {
+  picSrc: string | null; ph: boolean; item: MenuItem; look: GuestLook; lang: Lang; qty: number; showPrice: boolean; canOrder: boolean; best: boolean; onPick: (i: MenuItem) => void; onQuick: (i: MenuItem, delta?: number) => void;
 }) {
   const t = tr(lang);
   const off = !item.available_now;
   const price = fromPrice(item);
   const desc = itemDesc(item, lang);
-  const pic = look.show_item_photos && !!item.image_url;
+  const pic = look.show_item_photos && !!picSrc;
+  const topPic = look.layout === "grid" && look.show_item_photos;
   const choose = needsChoice(item);
   return (
     <div className={`g-dish${off ? " off" : ""}`} role="group">
+      {topPic && (picSrc
+        // eslint-disable-next-line @next/next/no-img-element
+        ? <img className="g-pic-top" src={picSrc} alt="" loading="lazy" />
+        : ph ? <div className="g-pic-top g-pic-ph" aria-hidden>{itemName(item, lang).charAt(0).toUpperCase()}</div> : null)}
       <div className="g-dish-main">
         <div className="g-row" style={{ gap: 7 }}>
           {look.show_diet_marks && <DietMark diet={item.diet} />}
@@ -83,9 +83,9 @@ function Dish({ item, look, lang, qty, showPrice, canOrder, best, onPick, onQuic
         {item.prep_time_min != null && <div className="g-small g-muted" style={{ marginTop: 4 }}>{item.prep_time_min} {t("minutes")}</div>}
       </div>
       <div className="g-dish-side">
-        {pic && (
+        {pic && !topPic && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="g-pic" src={item.image_url!} alt="" loading="lazy" />
+          <img className="g-pic" src={picSrc!} alt="" loading="lazy" />
         )}
         {off ? (
           <div className="g-sold">{t("soldOut")}</div>
@@ -112,8 +112,8 @@ function Dish({ item, look, lang, qty, showPrice, canOrder, best, onPick, onQuic
   );
 }
 
-export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQuick, kitchenNote, raised }: {
-  raised?: boolean; look: GuestLook; lang: Lang; menu: Menu; qtyOf: (productId: string) => number; canOrder: boolean;
+export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQuick, kitchenNote, raised, top, picOf }: {
+  top?: ReactNode; picOf?: (i: MenuItem) => string | null; raised?: boolean; look: GuestLook; lang: Lang; menu: Menu; qtyOf: (productId: string) => number; canOrder: boolean;
   onPick: (i: MenuItem) => void; onQuick: (i: MenuItem, delta?: number) => void; kitchenNote?: string | null;
 }) {
   const t = tr(lang);
@@ -126,6 +126,8 @@ export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQui
   const cats = useMemo(() => [...menu.categories].filter((c) => c.available_now !== false).sort((a, b) => a.sort_order - b.sort_order), [menu.categories]);
   const needle = q.trim().toLowerCase();
   const hasDiet = useMemo(() => menu.items.some((i) => !!i.diet), [menu.items]);
+  const pic = useMemo(() => picOf ?? ((i: MenuItem) => i.image_url ?? null), [picOf]);
+  const anyPic = useMemo(() => menu.items.some((i) => !!pic(i)), [menu.items, pic]);
 
   const sections = useMemo(() => {
     const match = (i: MenuItem) =>
@@ -174,6 +176,7 @@ export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQui
   return (
     <div ref={holder}>
       {kitchenNote && look.show_wait_time && <div className="g-notice info">{kitchenNote}</div>}
+      {top}
       {(look.show_search || hasDiet) && (
         <div className="g-tools">
           {look.show_search && (
@@ -201,7 +204,7 @@ export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQui
           <h2 className="g-section-title">{s.title} <small>{s.items.length}</small></h2>
           <div className="g-items">
             {s.items.map((i) => (
-              <Dish key={i.id} item={i} look={look} lang={lang} qty={qtyOf(i.id)} showPrice={menu.show_prices} canOrder={canOrder} best={popularIds.has(i.id)} onPick={onPick} onQuick={onQuick} />
+              <Dish key={i.id} item={i} look={look} lang={lang} qty={qtyOf(i.id)} showPrice={menu.show_prices} canOrder={canOrder} best={popularIds.has(i.id)} onPick={onPick} onQuick={onQuick} picSrc={pic(i)} ph={anyPic} />
             ))}
           </div>
         </section>

@@ -23,6 +23,9 @@ const EN = {
   needLocation: "Share your location so we know you are at the restaurant", shareLocation: "Share location", orderRejected: "The staff could not take this order", orderCancelled: "Cancelled", pickupReady: "Your order is ready. Please collect it.",
   by: "by", split: "Split the bill", splitWays: "People", eachPays: "Each pays", spice: "Spice", prep: "Prep time", allergens: "Allergens", clearBasket: "Clear my items", fromOthers: "From others at the table",
   item: "item", items: "items", orderAgain: "Order again", bestseller: "Bestseller", rest: "Other", emptyBill: "Nothing to bill yet. Your bill appears after your order is accepted.", noOrders: "You have not ordered yet.", pickupName: "Your name", pickupPhone: "Phone number (10 digits)", poweredBy: "Powered by", visitSite: "Website", follow: "Instagram",
+  offersTitle: "Offers for you", tapSkip: "Tap to skip", upTo: "up to", minBill: "Min bill", offerOff: "off",
+  qrReplacedTitle: "This QR code was replaced", qrReplacedText: "Please scan the new QR code on your table, or ask the staff.",
+  qrGoneTitle: "This QR code is not in use", qrGoneText: "Please ask the staff for help.", seeMenu: "See the menu",
 } as const;
 export type TextKey = keyof typeof EN;
 
@@ -45,6 +48,9 @@ const HI: Record<TextKey, string> = {
   needLocation: "लोकेशन शेयर करें ताकि पता चले आप रेस्टोरेंट में हैं", shareLocation: "लोकेशन शेयर करें", orderRejected: "स्टाफ यह ऑर्डर नहीं ले सका", orderCancelled: "रद्द", pickupReady: "आपका ऑर्डर तैयार है। कृपया ले जाएँ।",
   by: "द्वारा", split: "बिल बाँटें", splitWays: "लोग", eachPays: "हर एक देगा", spice: "तीखापन", prep: "बनने में समय", allergens: "एलर्जी", clearBasket: "मेरी चीज़ें हटाएँ", fromOthers: "टेबल पर बाकी लोगों से",
   item: "आइटम", items: "आइटम", orderAgain: "फिर से ऑर्डर करें", bestseller: "बेस्टसेलर", rest: "अन्य", emptyBill: "अभी बिल में कुछ नहीं। ऑर्डर मंज़ूर होने पर बिल दिखेगा।", noOrders: "आपने अभी ऑर्डर नहीं किया।", pickupName: "आपका नाम", pickupPhone: "फ़ोन नंबर (10 अंक)", poweredBy: "द्वारा संचालित", visitSite: "वेबसाइट", follow: "इंस्टाग्राम",
+  offersTitle: "आपके लिए ऑफ़र", tapSkip: "छोड़ने के लिए टैप करें", upTo: "अधिकतम", minBill: "न्यूनतम बिल", offerOff: "छूट",
+  qrReplacedTitle: "यह QR कोड बदल दिया गया है", qrReplacedText: "कृपया अपनी टेबल का नया QR कोड स्कैन करें, या स्टाफ से पूछें।",
+  qrGoneTitle: "यह QR कोड अब चालू नहीं है", qrGoneText: "कृपया स्टाफ से मदद लें।", seeMenu: "मेन्यू देखें",
 };
 
 export const TEXT: Record<Lang, Record<TextKey, string>> = { en: EN, hi: HI };

@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../../lib/apiClient";
 import {
-  GUEST_API_BASE_URL, guestApi, type Bill, type Cart, type CartLineIn, type GuestOrder, type GuestRequest, type GuestSession, type Menu, type MenuItem, type Track,
+  GUEST_API_BASE_URL, guestApi, pictureUrl, type GuestOffer, type Bill, type Cart, type CartLineIn, type GuestOrder, type GuestRequest, type GuestSession, type Menu, type MenuItem, type Track,
 } from "../../lib/api/guestApi";
 import { DEFAULT_LOOK } from "../../lib/guestLook";
 import { guestStore, rs, tr, type Lang } from "../../lib/guestText";
+import { GuestBanners, GuestOffers, GuestWelcome } from "./GuestExtras";
 import { GuestFrame, GuestHeader, GuestMenuView, needsChoice } from "./GuestMenu";
 import { CustomiseSheet, RatingCard, Sheet } from "./GuestSheets";
 
@@ -49,6 +50,9 @@ export function GuestApp({ qr }: { qr: string }) {
   const [orders, setOrders] = useState<GuestOrder[]>([]);
   const [track, setTrack] = useState<Track | null>(null);
   const [requests, setRequests] = useState<GuestRequest[]>([]);
+  const [offers, setOffers] = useState<GuestOffer[]>([]);
+  const [welcome, setWelcome] = useState(false);
+  const [closedWhy, setClosedWhy] = useState<string | null>(null);
   const [bill, setBill] = useState<Bill | null>(null);
   const [ways, setWays] = useState(1);
   const [tab, setTab] = useState<Tab>("menu");
@@ -90,7 +94,7 @@ export function GuestApp({ qr }: { qr: string }) {
     const tk = tokenRef.current;
     if (!tk) return;
     const res = await Promise.allSettled([
-      guestApi.me(tk), guestApi.cart(tk), guestApi.orders(tk), guestApi.track(tk), guestApi.requests(tk), withMenu ? guestApi.menu(tk) : Promise.resolve(null),
+      guestApi.me(tk), guestApi.cart(tk), guestApi.orders(tk), guestApi.track(tk), guestApi.requests(tk), withMenu ? guestApi.menu(tk) : Promise.resolve(null), guestApi.offers(tk),
     ]);
     for (const r of res) {
       if (r.status === "rejected" && r.reason instanceof ApiError) {
@@ -104,6 +108,7 @@ export function GuestApp({ qr }: { qr: string }) {
     if (res[3].status === "fulfilled") setTrack(res[3].value);
     if (res[4].status === "fulfilled") setRequests(res[4].value.data);
     if (res[5].status === "fulfilled" && res[5].value) setMenu(res[5].value);
+    if (res[6].status === "fulfilled") setOffers(res[6].value.data);
   }, [authLost, closeIt]);
 
   // ---- open the visit from the QR code
@@ -128,10 +133,16 @@ export function GuestApp({ qr }: { qr: string }) {
           langSet.current = true;
           setLangState(guestStore.lang() ?? r.session.customer_link.language ?? r.session.look.default_language);
         }
+        setClosedWhy(null);
         setPhase(r.session.status === "closed" ? "closed" : "ready");
+        if (r.session.status !== "closed" && r.session.look.welcome_style !== "off") {
+          let seen = false;
+          try { seen = sessionStorage.getItem(`g-welcome-${qr.slice(-24)}`) === "1"; } catch { /* private mode: it just plays again */ }
+          if (!seen) setWelcome(true);
+        }
       } catch (e) {
         if (off) return;
-        if (e instanceof ApiError && e.status === 410) { setPhase("closed"); return; }
+        if (e instanceof ApiError && e.status === 410) { setClosedWhy(e.code ?? "SESSION_CLOSED"); setPhase("closed"); return; }
         const msg = errText(e);
         setFail(e instanceof ApiError && e.status === 404 ? { title: "This QR code is not valid", text: "Ask the staff for a new QR code." } : { title: "We could not open the menu", text: msg });
         setPhase("fail");
@@ -247,19 +258,29 @@ export function GuestApp({ qr }: { qr: string }) {
   }
   if (phase === "closed") {
     const tk = token;
+    const replaced = closedWhy === "QR_RENEWED"; const gone = closedWhy === "QR_DISCONTINUED";
     return frame(
       <div className="g-center">
-        <div className="g-bigicon" aria-hidden>👋</div>
-        <h1 className="g-h1">{t("closedTitle")}</h1>
-        <p className="g-muted" style={{ maxWidth: 320 }}>{t("scanAgain")}</p>
-        <button type="button" className="g-btn" style={{ maxWidth: 260 }} onClick={() => { guestStore.del(qr); tokenRef.current = null; setToken(null); setSession(null); setAttempt((n) => n + 1); }}>{t("orderAgain")}</button>
-        {tk && <div style={{ width: "100%", maxWidth: 420 }}><RatingCard token={tk} qr={qr} lang={lang} onError={say} /></div>}
+        <div className="g-bigicon" aria-hidden>{replaced || gone ? "🔄" : "👋"}</div>
+        <h1 className="g-h1">{replaced ? t("qrReplacedTitle") : gone ? t("qrGoneTitle") : t("closedTitle")}</h1>
+        <p className="g-muted" style={{ maxWidth: 320 }}>{replaced ? t("qrReplacedText") : gone ? t("qrGoneText") : t("scanAgain")}</p>
+        {!replaced && !gone && <button type="button" className="g-btn" style={{ maxWidth: 260 }} onClick={() => { guestStore.del(qr); tokenRef.current = null; setToken(null); setSession(null); setClosedWhy(null); setAttempt((n) => n + 1); }}>{t("orderAgain")}</button>}
+        {tk && !replaced && !gone && <div style={{ width: "100%", maxWidth: 420 }}><RatingCard token={tk} qr={qr} lang={lang} onError={say} /></div>}
         {toast && <div className="g-notice bad">{toast}</div>}
+        {closedWhy && <div className="g-small g-muted" style={{ opacity: 0.6 }}>{closedWhy}</div>}
       </div>,
     );
   }
   const s = session!;
   const logoSrc = s.outlet.has_logo && token ? `${GUEST_API_BASE_URL}/brand-logo?token=${encodeURIComponent(token)}` : null;
+  const bannerSrc = (b: { id: string; image_rev?: string | null }) => (b.image_rev && token ? pictureUrl("banner-image", b.id, token, b.image_rev) : null);
+  const picOf = (i: MenuItem) => (i.image_rev && token ? pictureUrl("menu-image", i.id, token, i.image_rev) : null);
+  const applyOffer = async (code: string) => {
+    const r = await act((tk) => guestApi.coupon(tk, code));
+    if (!r) return;
+    say(r.applies ? `${r.code} · ${t("couponGood")} ${rs(r.discount_paise)}` : r.reason || t("couponSoon"));
+    void refresh(false);
+  };
   const where = s.kind === "pickup" ? t("pickup") : s.table ? `${t("tableLabel")} ${s.table.name}${s.table.floor_name ? ` · ${s.table.floor_name}` : ""}` : null;
 
   if (s.needs_code) {
@@ -306,11 +327,18 @@ export function GuestApp({ qr }: { qr: string }) {
 
   return (
     <GuestFrame look={look} dark={dark} lang={lang}>
+      {welcome && (
+        <GuestWelcome look={look} name={s.outlet.name} logoSrc={logoSrc} where={where} lang={lang}
+          onDone={() => { setWelcome(false); try { sessionStorage.setItem(`g-welcome-${qr.slice(-24)}`, "1"); } catch { /* ignore */ } }} />
+      )}
       <GuestHeader look={look} lang={lang} setLang={setLang} outletName={s.outlet.name} where={where} notice={notice} logoSrc={logoSrc} />
       {lane.needs_location && <button type="button" className="g-btn ghost" style={{ marginTop: 10 }} onClick={askLocation}>📍 {t("shareLocation")}</button>}
 
       {tab === "menu" && (menu
-        ? <GuestMenuView raised={count > 0} look={look} lang={lang} menu={menu} qtyOf={qtyOf} canOrder={canOrder} kitchenNote={kitchenNote}
+        ? <GuestMenuView picOf={picOf} top={<>
+            {look.banners.length > 0 && <GuestBanners banners={look.banners} srcOf={bannerSrc} />}
+            {look.show_offers && <GuestOffers offers={offers} lang={lang} onApply={(c) => void applyOffer(c)} applied={cart?.coupon?.code ?? s.coupon?.code ?? null} />}
+          </>} raised={count > 0} look={look} lang={lang} menu={menu} qtyOf={qtyOf} canOrder={canOrder} kitchenNote={kitchenNote}
             onPick={(i) => setOpen({ kind: "item", item: i })} onQuick={(i, d) => (needsChoice(i) && (d ?? 1) > 0 ? setOpen({ kind: "item", item: i }) : void quick(i, d))} />
         : <div className="g-stack"><div className="g-skel" /><div className="g-skel" /><div className="g-skel" /></div>)}
 
