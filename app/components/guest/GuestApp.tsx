@@ -93,12 +93,12 @@ export function GuestApp({ qr }: { qr: string }) {
   const closeIt = useCallback((why?: string) => { if (why) { setClosedWhy(why); console.warn("[guest] the visit looks closed:", why); } setPhase("closed"); }, []);
   const authLost = useCallback(() => { guestStore.del(qr); tokenRef.current = null; setToken(null); setAttempt((n) => n + 1); }, [qr]);
 
-  /** Reloads everything the page shows. `withMenu` also reloads the menu (it is the biggest call, so it is not done on every tick). */
+  /** Reloads everything the page shows. `withMenu` also reloads the menu (it is the biggest call, so it is not done on every tick). Offers are small, so they come with every tick: an offer the owner switches off disappears within seconds. */
   const refresh = useCallback(async (withMenu: boolean) => {
     const tk = tokenRef.current;
     if (!tk) return;
     const res = await Promise.allSettled([
-      guestApi.me(tk), guestApi.cart(tk), guestApi.orders(tk), guestApi.track(tk), guestApi.requests(tk), withMenu ? guestApi.menu(tk) : Promise.resolve(null), withMenu ? guestApi.offers(tk) : Promise.resolve(null),
+      guestApi.me(tk), guestApi.cart(tk), guestApi.orders(tk), guestApi.track(tk), guestApi.requests(tk), withMenu ? guestApi.menu(tk) : Promise.resolve(null), guestApi.offers(tk),
     ]);
     for (const r of res) {
       if (r.status === "rejected" && r.reason instanceof ApiError) {
@@ -367,7 +367,7 @@ export function GuestApp({ qr }: { qr: string }) {
               {bill.discount_paise > 0 && <div className="g-saved">🎉 {t("youSaved")} {rs(bill.discount_paise)}</div>}
               <p className="g-muted g-small" style={{ margin: "6px 0 0" }}>{bill.note || t("payAtCounter")}</p>
             </div>
-          ) : <div className="g-panel" style={{ textAlign: "center", padding: 28 }}><div className="g-bigicon" style={{ margin: "0 auto 10px" }} aria-hidden>🧾</div><div className="g-muted">{t("emptyBill")}</div></div>}
+          ) : null}
           {bill && (bill.items?.length ?? 0) > 0 && (
             <div className="g-panel">
               <div className="g-row g-between"><b>{t("split")}</b>

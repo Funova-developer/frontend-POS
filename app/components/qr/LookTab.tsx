@@ -6,7 +6,7 @@ import type { LookPatch, LookSaved, QrApi } from "../../lib/api/qrApi";
 import { ApiError } from "../../lib/apiClient";
 import { useToast } from "../../context/ToastContext";
 import { prepareBannerPhoto } from "../../lib/bannerImage";
-import { accentOf, DEFAULT_LOOK, LOOK_PRESETS, newBannerId, PALETTES, type Banner, type GuestLook } from "../../lib/guestLook";
+import { accentOf, DEFAULT_LOOK, guestClass, LOOK_PRESETS, lookVars, newBannerId, PALETTES, type Banner, type GuestLook } from "../../lib/guestLook";
 import { SAMPLE_MENU } from "../../lib/guestSample";
 import { formatRupees } from "../../lib/money.ts";
 import { useAction } from "../../lib/useAction";
@@ -353,8 +353,13 @@ export default function LookTab({ api, outletName }: { api: QrApi; outletName: s
                 <GuestMenuView top={<>
                   <GuestBanners banners={draft.banners} srcOf={(b) => pics[b.id] ?? null} lang={previewLang} offers={draft.show_offers ? previewOffers : []} onApply={() => undefined} />
                 </>} look={draft} lang={previewLang} menu={SAMPLE_MENU} qtyOf={(id) => (id === "i1" ? 1 : 0)} raised canOrder onPick={() => undefined} onQuick={() => undefined} kitchenNote="Ready in about 15 min" />
-                <div className="g-bar"><div className="g-basketbtn"><span className="g-grow">1 {previewLang === "hi" ? "आइटम" : "item"}<small>₹240</small></span><span>{previewLang === "hi" ? "टोकरी देखें" : "View basket"} ›</span></div></div>
               </GuestFrame>
+            </div>
+            <div className={`${guestClass(draft, resolvedDark)} g-preview-dock`} style={lookVars(draft, resolvedDark)} aria-hidden>
+              <div className="g-bar">
+                <div className="g-basketbtn"><span className="g-bk-count">1</span><span className="g-grow">1 {previewLang === "hi" ? "आइटम" : "item"}<small>₹240</small></span><span className="g-bk-go">{previewLang === "hi" ? "टोकरी देखें" : "View basket"} ›</span></div>
+                <nav className="g-nav">{(["🍴", "🧾", "💳", "🛎️"] as const).map((e, i) => <button type="button" role="tab" tabIndex={-1} key={e} aria-selected={i === 0}><span style={{ fontSize: "1.15rem" }}>{e}</span>{["Menu", "Orders", "Bill", "Help"][i]}</button>)}</nav>
+              </div>
             </div>
             </div>
           </div>

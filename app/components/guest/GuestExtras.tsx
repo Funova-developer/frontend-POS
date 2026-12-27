@@ -59,25 +59,26 @@ export function GuestWelcome({ look, name, logoSrc, where, lang, inline, onDone 
 
 type Slide = { kind: "banner"; id: string; b: Banner } | { kind: "offer"; id: string; o: GuestOffer };
 
-const FLAVOURS: Array<[RegExp, string, string]> = [
-  [/birth ?day|b-?day|जन्मदिन/i, "🎂", "birthday"],
-  [/anniversar|सालगिरह/i, "💞", "love"],
-  [/diwali|deepavali|dhanteras|दिवाली|दीवाली/i, "🪔", "gold"],
-  [/holi|होली/i, "🎨", "holi"],
-  [/\beid\b|ramzan|ramadan|ईद/i, "🌙", "night"],
-  [/christmas|xmas|new ?year|nye|क्रिसमस/i, "🎄", "cool"],
-  [/navratri|dussehra|दशहरा|नवरात्र|raksha|rakhi|राखी/i, "🎉", "gold"],
-  [/festiv|festival|त्योहार|उत्सव|mega|bumper/i, "🎉", "party"],
-  [/breakfast|brunch|नाश्ता/i, "🥐", "sun"],
-  [/lunch|लंच/i, "🍱", "sun"],
-  [/dinner|डिनर/i, "🍽️", "night"],
-  [/weekend|sunday|saturday|happy ?hour|वीकेंड/i, "🍹", "party"],
+export type OfferGroup = "festival" | "birthday" | "anniversary" | "meals" | "general";
+const FLAVOURS: Array<[RegExp, string, string, OfferGroup]> = [
+  [/birth ?day|b-?day|जन्मदिन/i, "🎂", "birthday", "birthday"],
+  [/anniversar|सालगिरह/i, "💞", "love", "anniversary"],
+  [/diwali|deepavali|dhanteras|दिवाली|दीवाली/i, "🪔", "gold", "festival"],
+  [/holi|होली/i, "🎨", "holi", "festival"],
+  [/\beid\b|ramzan|ramadan|ईद/i, "🌙", "night", "festival"],
+  [/christmas|xmas|new ?year|nye|क्रिसमस/i, "🎄", "cool", "festival"],
+  [/navratri|dussehra|दशहरा|नवरात्र|raksha|rakhi|राखी/i, "🎉", "gold", "festival"],
+  [/festiv|festival|त्योहार|उत्सव|mega|bumper/i, "🎉", "party", "festival"],
+  [/breakfast|brunch|नाश्ता/i, "🥐", "sun", "meals"],
+  [/lunch|लंच/i, "🍱", "sun", "meals"],
+  [/dinner|डिनर/i, "🍽️", "night", "meals"],
+  [/weekend|sunday|saturday|happy ?hour|वीकेंड/i, "🍹", "party", "meals"],
 ];
 /** A festival, birthday or anniversary offer gets its own colours and picture from the words the owner used; every other offer wears the restaurant's colour. */
-export const offerFlavour = (o: Pick<GuestOffer, "name" | "description" | "code">): { emoji: string; tone: string } => {
+export const offerFlavour = (o: Pick<GuestOffer, "name" | "description" | "code">): { emoji: string; tone: string; group: OfferGroup } => {
   const text = `${o.name} ${o.description ?? ""} ${o.code}`;
-  for (const [re, emoji, tone] of FLAVOURS) if (re.test(text)) return { emoji, tone };
-  return { emoji: "%", tone: "brand" };
+  for (const [re, emoji, tone, group] of FLAVOURS) if (re.test(text)) return { emoji, tone, group };
+  return { emoji: "%", tone: "brand", group: "general" };
 };
 
 const offerBig = (o: GuestOffer) => (o.kind === "percent" ? `${o.value / 100}%` : rs(o.value));
@@ -87,9 +88,10 @@ export function GuestBanners({ banners, srcOf, offers = [], lang = "en", onApply
   banners: Banner[]; srcOf: (b: Banner) => string | null; offers?: GuestOffer[]; lang?: Lang; onApply?: (code: string) => void; applied?: string | null;
 }) {
   const t = tr(lang);
-  const slides = useMemo<Slide[]>(() => [...banners.map((b): Slide => ({ kind: "banner", id: b.id, b })), ...offers.slice(0, 8).map((o): Slide => ({ kind: "offer", id: `o-${o.code}`, o }))], [banners, offers]);
+  const slides = useMemo<Slide[]>(() => [...banners.map((b): Slide => ({ kind: "banner", id: b.id, b })), ...offers.slice(0, 4).map((o): Slide => ({ kind: "offer", id: `o-${o.code}`, o }))], [banners, offers]);
   const n = slides.length;
   const [idx, setIdx] = useState(0);
+  const [all, setAll] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const paused = useRef(false);
   const many = n > 1;
@@ -106,7 +108,7 @@ export function GuestBanners({ banners, srcOf, offers = [], lang = "en", onApply
     }, 5200);
     return () => window.clearInterval(id);
   }, [many, n]);
-  if (!n) return null;
+  if (!n && !offers.length) return null;
   const onScroll = () => {
     const el = box.current;
     if (el) setIdx(Math.min(n - 1, Math.round(el.scrollLeft / (el.scrollWidth / n))));
@@ -141,7 +143,6 @@ export function GuestBanners({ banners, srcOf, offers = [], lang = "en", onApply
               <div className="g-banner-copy">
                 <span className="g-bn-name">{o.name}</span>
                 <h3 className="g-bn-value"><b>{offerBig(o)}</b> <span>{t("offerOff")}</span></h3>
-                {o.description && o.description !== o.name ? <p>{o.description}</p> : null}
                 {fine ? <small>{fine}</small> : null}
               </div>
               <div className="g-bn-stub">
@@ -153,7 +154,61 @@ export function GuestBanners({ banners, srcOf, offers = [], lang = "en", onApply
         })}
       </div>
       {many && <div className="g-dots" aria-hidden>{slides.map((sl, i) => <i key={sl.id} className={i === idx ? "on" : ""} />)}</div>}
+      {offers.length > 0 && <button type="button" className="g-alloffers" onClick={() => setAll(true)}><span>🏷️ {t("allOffers")} ({offers.length})</span><span aria-hidden>›</span></button>}
+      {all && <AllOffers offers={offers} lang={lang} applied={applied} onApply={(c) => { onApply?.(c); }} onClose={() => setAll(false)} />}
     </div>
+  );
+}
+
+const GROUPS: Array<[OfferGroup, "grpFestival" | "grpBirthday" | "grpAnniversary" | "grpMeals" | "grpGeneral"]> = [
+  ["festival", "grpFestival"], ["birthday", "grpBirthday"], ["anniversary", "grpAnniversary"], ["meals", "grpMeals"], ["general", "grpGeneral"],
+];
+
+/** Every offer on its own page: "All" first, then a tab for each kind the restaurant really has (festival, birthday, anniversary, meal-time deals, the rest). */
+function AllOffers({ offers, lang, applied, onApply, onClose }: { offers: GuestOffer[]; lang: Lang; applied?: string | null; onApply: (code: string) => void; onClose: () => void }) {
+  const t = tr(lang);
+  const [tab, setTab] = useState<"all" | OfferGroup>("all");
+  const rows = useMemo(() => offers.map((o) => ({ o, f: offerFlavour(o) })), [offers]);
+  const tabs = GROUPS.filter(([g]) => rows.some((r) => r.f.group === g));
+  const shown = tab === "all" ? rows : rows.filter((r) => r.f.group === tab);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [onClose]);
+  return (
+    <>
+      <div className="g-scrim" onClick={onClose} />
+      <div className="g-sheet g-offers-sheet" role="dialog" aria-modal="true" aria-label={t("allOffers")}>
+        <div className="g-sheet-grip" />
+        <div className="g-sheet-head"><h2 className="g-h2 g-grow">{t("allOffers")}</h2><button type="button" className="g-x" onClick={onClose} aria-label={t("close")}>×</button></div>
+        {tabs.length > 1 && (
+          <div className="g-offer-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={tab === "all"} onClick={() => setTab("all")}>{t("grpAll")} <small>{rows.length}</small></button>
+            {tabs.map(([g, key]) => <button key={g} type="button" role="tab" aria-selected={tab === g} onClick={() => setTab(g)}>{t(key)} <small>{rows.filter((r) => r.f.group === g).length}</small></button>)}
+          </div>
+        )}
+        <div className="g-sheet-body g-offer-list">
+          {shown.map(({ o, f }) => {
+            const on = applied === o.code;
+            const fine = [o.kind === "percent" && o.max_discount_paise ? `${t("upTo")} ${rs(o.max_discount_paise)}` : "", o.min_bill_paise ? `${t("minBill")} ${rs(o.min_bill_paise)}` : ""].filter(Boolean).join(" · ");
+            return (
+              <div key={o.code} className={`g-offer-row o-${f.tone}${on ? " on" : ""}`}>
+                <i className="g-offer-badge" aria-hidden>{f.emoji}</i>
+                <div className="g-grow">
+                  <b>{offerBig(o)} {t("offerOff")}</b>
+                  <div className="g-small">{o.description || o.name}</div>
+                  <div className="g-small g-muted">{fine}{fine ? " · " : ""}<code>{o.code}</code></div>
+                </div>
+                <button type="button" className="g-offer-apply" aria-pressed={on} onClick={() => onApply(o.code)}>{on ? `✓ ${t("applied")}` : t("apply")}</button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </>
   );
 }
 

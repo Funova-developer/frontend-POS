@@ -118,21 +118,29 @@ export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQui
 }) {
   const t = tr(lang);
   const [q, setQ] = useState("");
-  const [vegOnly, setVegOnly] = useState(false);
+  const [diet, setDiet] = useState<"all" | "veg" | "non_veg" | "egg" | "vegan">("all");
   const [active, setActive] = useState<string>("");
   const [jump, setJump] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
   const lock = useRef(0);
   const cats = useMemo(() => [...menu.categories].filter((c) => c.available_now !== false).sort((a, b) => a.sort_order - b.sort_order), [menu.categories]);
   const needle = q.trim().toLowerCase();
-  const hasDiet = useMemo(() => menu.items.some((i) => !!i.diet), [menu.items]);
+  const kinds = useMemo(() => {
+    const has = (d: string) => menu.items.some((i) => i.diet === d);
+    const out: Array<["veg" | "non_veg" | "egg" | "vegan", string]> = [];
+    if (has("veg") || has("vegan")) out.push(["veg", t("dietVeg")]);
+    if (has("non_veg")) out.push(["non_veg", t("dietNonVeg")]);
+    if (has("egg")) out.push(["egg", t("dietEgg")]);
+    if (has("vegan")) out.push(["vegan", t("dietVegan")]);
+    return out;
+  }, [menu.items, t]);
   const pic = useMemo(() => picOf ?? ((i: MenuItem) => i.image_url ?? null), [picOf]);
   const anyPic = useMemo(() => menu.items.some((i) => !!pic(i)), [menu.items, pic]);
 
   const sections = useMemo(() => {
     const match = (i: MenuItem) =>
       (!needle || `${i.name} ${i.name_local ?? ""} ${i.description ?? ""}`.toLowerCase().includes(needle)) &&
-      (!vegOnly || i.diet === "veg" || i.diet === "vegan");
+      (diet === "all" || (diet === "veg" ? i.diet === "veg" || i.diet === "vegan" : i.diet === diet));
     const byCat = new Map<string | null, MenuItem[]>();
     for (const i of menu.items) {
       if (!match(i)) continue;
@@ -147,7 +155,7 @@ export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQui
     const rest = byCat.get(null);
     if (rest?.length) out.push({ id: "_", title: t("rest"), items: rest });
     return out;
-  }, [menu.items, cats, needle, vegOnly, lang, t]);
+  }, [menu.items, cats, needle, diet, lang, t]);
 
   const popularIds = useMemo(() => new Set(look.show_popular ? menu.popular_ids.slice(0, 6) : []), [look.show_popular, menu.popular_ids]);
 
@@ -177,19 +185,20 @@ export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQui
     <div ref={holder}>
       {kitchenNote && look.show_wait_time && <div className="g-notice info">{kitchenNote}</div>}
       {top}
-      {(look.show_search || hasDiet) && (
+      {look.show_search && (
         <div className="g-tools">
-          {look.show_search && (
-            <label className="g-search">
-              <span aria-hidden>⌕</span>
-              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search")} aria-label={t("search")} />
-            </label>
-          )}
-          {hasDiet && (
-            <button type="button" className="g-veg" aria-pressed={vegOnly} onClick={() => setVegOnly((v) => !v)}>
-              <span className="g-diet veg" aria-hidden /> Veg <i aria-hidden />
-            </button>
-          )}
+          <label className="g-search">
+            <span aria-hidden>⌕</span>
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search")} aria-label={t("search")} />
+          </label>
+        </div>
+      )}
+      {kinds.length > 0 && (
+        <div className="g-diets" role="group" aria-label="Food type">
+          <button type="button" className="g-dietchip" aria-pressed={diet === "all"} onClick={() => setDiet("all")}>{t("dietAll")}</button>
+          {kinds.map(([k, label]) => (
+            <button key={k} type="button" className="g-dietchip" aria-pressed={diet === k} onClick={() => setDiet(diet === k ? "all" : k)}><span className={`g-diet ${k}`} aria-hidden />{label}</button>
+          ))}
         </div>
       )}
       {sections.length > 1 && (
