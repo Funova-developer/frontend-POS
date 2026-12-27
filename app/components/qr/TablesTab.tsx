@@ -105,9 +105,6 @@ export default function TablesTab({ api }: { api: QrApi }) {
         <Section title="Pickup QR" subtitle="Put it at the counter or on a poster. Guests order takeaway with their name and phone.">
           <div className="qc-pickup">
             <span className={`qc-chip ${pickup.enabled ? "good" : "warn"}`}>{pickup.enabled ? "Taking pickup orders" : "Pickup is switched off in Rules"}</span>
-            <Button variant="secondary" leftIcon={<FaQrcode size={12} />} disabled={!pickup.url} onClick={() => setShowQr("pickup")}>Show QR</Button>
-          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <StatusChip tone={pickup.enabled ? "success" : "neutral"}>{pickup.enabled ? "On" : "Off in the rules"}</StatusChip>
             <Button variant="secondary" leftIcon={<FaQrcode size={12} />} disabled={!qrLink(pickup.url, pickup.token)} onClick={() => setShowQr("pickup")}>Show QR</Button>
           </div>
         </Section>
