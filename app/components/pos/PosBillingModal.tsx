@@ -21,7 +21,7 @@ import {
   PosOrder,
   rupeesToPaise,
 } from "../../lib/api/posTypes";
-import { ApiError, tokenStorage } from "../../lib/apiClient";
+import { ApiError } from "../../lib/apiClient";
 import { crmApi, type LoyaltySettings } from "../../lib/api/crmApi";
 import { useFeatures } from "../../lib/useFeatures";
 import { checkRows, equalRows, newRow, toPayments, type PayRow } from "../../lib/paymentRows";
@@ -238,30 +238,6 @@ export default function PosBillingModal({
     }
   };
 
-  const handleViewPrintBill = async () => {
-    const url = posCoreApi.getBillDocumentUrl(currentOrder.id, "html", "en");
-    const token = tokenStorage.getAccessToken();
-    try {
-      const res = await fetch(url, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => null) as { error?: string; message?: string } | null;
-        throw new Error(errBody?.error || errBody?.message || `Failed to load bill (${res.status})`);
-      }
-      const html = await res.text();
-      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-      const blobUrl = URL.createObjectURL(blob);
-      const win = window.open(blobUrl, "_blank", "noopener,noreferrer");
-      if (!win) {
-        toast.error("Pop-up blocked. Please allow pop-ups to view the bill.");
-      }
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not open bill.");
-    }
-  };
-
   return (
     <div
       className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
@@ -377,18 +353,13 @@ export default function PosBillingModal({
                 <button
                   type="button"
                   onClick={() => setShowNewCust((v) => !v)}
-                  className="btn btn-sm btn-link p-0 text-decoration-none small d-inline-flex align-items-center gap-1 fw-semibold"
-                  style={{ color: "var(--accent)" }}
+                  className="btn btn-sm btn-link p-0 text-decoration-none small"
                 >
-                  <FaUserPlus size={12} />
-                  <span>New</span>
+                  <FaUserPlus size={11} className="me-1" /> New
                 </button>
               </div>
               {selectedCustomer ? (
-                <div
-                  className="d-flex justify-content-between align-items-center p-2 rounded border small"
-                  style={{ backgroundColor: "var(--bg-surface)", borderColor: "var(--border-color)" }}
-                >
+                <div className="d-flex justify-content-between align-items-center bg-white p-2 rounded border small">
                   <span>
                     <strong>{selectedCustomer.name}</strong> ({selectedCustomer.phone}){hasLoyalty ? ` · ${selectedCustomer.loyalty_points ?? 0} pts` : ""}
                   </span>
@@ -425,25 +396,18 @@ export default function PosBillingModal({
                   </button>
                 </div>
               ) : (
-                <div className="d-flex gap-2 align-items-stretch">
+                <div className="input-group input-group-sm">
                   <input
                     type="text"
-                    className="pos-input flex-grow-1 px-2 py-1 small"
-                    style={{ minWidth: 0 }}
+                    className="form-control"
                     placeholder="Search name or phone..."
                     value={custQuery}
                     onChange={(e) => setCustQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        void handleSearchCustomers();
-                      }
-                    }}
                   />
                   <button
                     type="button"
                     onClick={() => void handleSearchCustomers()}
-                    className="pos-btn-icon px-3 py-1 small fw-semibold flex-shrink-0"
+                    className="btn btn-outline-secondary"
                   >
                     Find
                   </button>
@@ -459,7 +423,7 @@ export default function PosBillingModal({
                         setSelectedCustomer(c);
                         setCustomers([]);
                       }}
-                      className="pos-btn-icon px-2 py-1 small text-start"
+                      className="btn btn-sm btn-light text-start border"
                     >
                       {c.name} · {c.phone}
                     </button>
@@ -670,18 +634,19 @@ export default function PosBillingModal({
                 {currentOrder.status === "completed"
                   ? "Paid in Full"
                   : check.covers
-                    ? (currentOrder.status === "open" ? "Settle & Pay Now" : "Take payment")
-                    : "Record part payment"}
+                  ? (currentOrder.status === "open" ? "Settle & Pay Now" : "Take payment")
+                  : "Record part payment"}
               </button>
 
               {currentOrder.id && (
-                <button
-                  type="button"
-                  onClick={() => void handleViewPrintBill()}
-                  className="pos-btn-icon w-100 py-2 text-center small d-flex align-items-center justify-content-center gap-2"
+                <a
+                  href={posCoreApi.getBillDocumentUrl(currentOrder.id, "html", "en")}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="pos-btn-icon w-100 py-2 text-center text-decoration-none small d-flex align-items-center justify-content-center gap-2"
                 >
                   <FaPrint size={12} /> View / Print Bill
-                </button>
+                </a>
               )}
             </form>
           </div>

@@ -68,20 +68,8 @@ export default function TablesTab({ api }: { api: QrApi }) {
   if (!data) return <LoadingState label="Loading tables..." />;
   if (data.rows.length === 0) return <EmptyState title="No tables yet" description="Add your floors and tables first (the Tables page). Each table then gets its own QR here." />;
 
-  const qrLink = (url: string | null, token?: string | null) => {
-    if (url) return url;
-    if (!token) return null;
-    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
-    return `${origin}/qr/${token}`;
-  };
-
   const shown: QrTable | "pickup" | null = showQr ?? (!wantedClosed && wanted ? data.rows.find((r) => r.table_id === wanted) ?? null : null);
-  const printable: PrintItem[] = data.rows
-    .filter((t) => t.state !== "discontinued")
-    .flatMap((t) => {
-      const url = qrLink(t.url, t.token);
-      return url ? [{ title: t.table_name, subtitle: t.floor_name, url }] : [];
-    });
+  const printable: PrintItem[] = data.rows.filter((t) => t.url && t.state !== "discontinued").map((t) => ({ title: t.table_name, subtitle: t.floor_name, url: t.url as string }));
   const doPrint = (items: PrintItem[]) => { if (!printSheet(items, "Table QR codes")) toast.warning("Your browser blocked the print window. Allow pop-ups for this site and try again.", "Could not open"); };
 
   return (
@@ -146,7 +134,7 @@ export default function TablesTab({ api }: { api: QrApi }) {
       </div>
 
       {shown && (
-        <QrModal who={shown === "pickup" ? { name: "Pickup", url: qrLink(pickup?.url ?? null, pickup?.token), floor: "Takeaway", state: pickup?.enabled ? "on" : "off" } : { name: shown.table_name, url: qrLink(shown.url, shown.token), floor: shown.floor_name, state: shown.state }}
+        <QrModal who={shown === "pickup" ? { name: "Pickup", url: pickup?.url ?? null, floor: "Takeaway", state: pickup?.enabled ? "on" : "off" } : { name: shown.table_name, url: shown.url, floor: shown.floor_name, state: shown.state }}
           onClose={() => { setShowQr(null); setWantedClosed(true); }} onPrint={(i) => doPrint([i])}
           onRenew={async () => {
             const ok = await run(() => (shown === "pickup" ? api.renewPickup() : api.renewTable(shown.table_id)), { success: "The old printed QR no longer works.", successTitle: "New QR made" });

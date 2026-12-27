@@ -171,8 +171,8 @@ function DonutProgress({ percent }: { percent: number }) {
       <svg width="104" height="104" viewBox="0 0 104 104">
         <defs>
           <linearGradient id="mfaDonutGrad" x1="0" y1="0" x2="104" y2="104" gradientUnits="userSpaceOnUse">
-            <stop stopColor="var(--fv-green-500)" />
-            <stop offset="1" stopColor="var(--accent)" />
+            <stop style={{ stopColor: "var(--hero-from)" }} />
+            <stop offset="1" style={{ stopColor: "var(--hero-to)" }} />
           </linearGradient>
         </defs>
         <circle
@@ -423,12 +423,13 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
 
   return (
     <div className="d-flex flex-column gap-4">
-      {/* Theme Gradient Welcome Hero Banner */}
+      {/* Purple Gradient Welcome Hero Banner */}
       <div
         className="rounded-4 p-4 p-md-4 position-relative overflow-hidden text-white"
         style={{
-          background: "var(--hero-gradient)",
-          boxShadow: "var(--shadow-md)",
+          background: "var(--hero-fill)",
+          color: "var(--hero-text)",
+          boxShadow: "0 12px 30px color-mix(in srgb, var(--hero-to) 35%, transparent)",
         }}
       >
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -464,7 +465,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                   className="btn btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 border-0"
                   style={{
                     backgroundColor: "#ffffff",
-                    color: "var(--accent)",
+                    color: "var(--hero-to)",
                     borderRadius: 10,
                   }}
                 >
@@ -479,7 +480,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                   className="btn btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 border-0"
                   style={{
                     backgroundColor: "#ffffff",
-                    color: "var(--accent)",
+                    color: "var(--hero-to)",
                     borderRadius: 10,
                   }}
                 >
@@ -540,8 +541,8 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                       style={{
                         width: 46,
                         height: 46,
-                        backgroundColor: "var(--fv-green-100)",
-                        color: "var(--fv-green-800)",
+                        backgroundColor: "var(--brand-soft)",
+                        color: "var(--brand-ink)",
                       }}
                     >
                       <FaUsers size={19} />
@@ -554,8 +555,8 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                         <span
                           className="badge rounded-pill px-2 py-1"
                           style={{
-                            backgroundColor: "var(--fv-green-100)",
-                            color: "var(--fv-green-800)",
+                            backgroundColor: "rgba(16, 185, 129, 0.12)",
+                            color: "#059669",
                             fontSize: "0.68rem",
                           }}
                         >
@@ -594,8 +595,8 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                       style={{
                         width: 46,
                         height: 46,
-                        backgroundColor: "var(--fv-amber-soft)",
-                        color: "var(--fv-amber)",
+                        backgroundColor: "rgba(245, 158, 11, 0.14)",
+                        color: "#d97706",
                       }}
                     >
                       <FaEnvelopeOpenText size={18} />
@@ -608,8 +609,8 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                         <span
                           className="badge rounded-pill px-2 py-1"
                           style={{
-                            backgroundColor: "var(--fv-amber-soft)",
-                            color: "var(--fv-amber)",
+                            backgroundColor: "rgba(245, 158, 11, 0.14)",
+                            color: "#b45309",
                             fontSize: "0.68rem",
                           }}
                         >
@@ -648,8 +649,8 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                       style={{
                         width: 46,
                         height: 46,
-                        backgroundColor: "var(--fv-blue-soft)",
-                        color: "var(--fv-blue)",
+                        backgroundColor: "rgba(59, 130, 246, 0.12)",
+                        color: "#2563eb",
                       }}
                     >
                       <FaDesktop size={18} />
@@ -662,8 +663,8 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                         <span
                           className="badge rounded-pill px-2 py-1"
                           style={{
-                            backgroundColor: "var(--fv-blue-soft)",
-                            color: "var(--fv-blue)",
+                            backgroundColor: "rgba(59, 130, 246, 0.12)",
+                            color: "#2563eb",
                             fontSize: "0.68rem",
                           }}
                         >
@@ -702,8 +703,8 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                       style={{
                         width: 46,
                         height: 46,
-                        backgroundColor: "var(--fv-green-100)",
-                        color: "var(--fv-green-800)",
+                        backgroundColor: "rgba(16, 185, 129, 0.12)",
+                        color: "#059669",
                       }}
                     >
                       <FaShieldAlt size={18} />
@@ -717,9 +718,9 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                           className="badge rounded-pill px-2 py-1"
                           style={{
                             backgroundColor: auditCheckFailed
-                              ? "var(--fv-red-soft)"
-                              : "var(--fv-green-100)",
-                            color: auditCheckFailed ? "var(--fv-red)" : "var(--fv-green-800)",
+                              ? "rgba(220, 53, 69, 0.12)"
+                              : "rgba(16, 185, 129, 0.12)",
+                            color: auditCheckFailed ? "#dc3545" : "#059669",
                             fontSize: "0.68rem",
                           }}
                         >
@@ -888,8 +889,7 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                 style={{
                   background: auditCheckFailed
                     ? "linear-gradient(155deg, #450a0a 0%, #7f1d1d 100%)"
-                    : "var(--hero-gradient)",
-                  border: "1px solid var(--border-color)",
+                    : "var(--hero-fill)",
                   boxShadow: "var(--shadow-md)",
                 }}
               >
@@ -938,10 +938,10 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
                   onClick={() => onNavigate("security")}
                   className="btn w-100 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-2 border-0 mt-2"
                   style={{
-                    backgroundColor: "rgba(255,255,255,0.18)",
-                    color: "#ffffff",
+                    background: "var(--btn-primary-fill)",
+                    color: "var(--btn-primary-text)",
                     borderRadius: 10,
-                    backdropFilter: "blur(6px)",
+                    fontSize: "0.84rem",
                   }}
                 >
                   <span>Open audit log</span>

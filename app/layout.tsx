@@ -32,18 +32,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      data-theme="green"
-      data-mode="light"
       data-bs-theme="light"
       className={`${inter.variable} ${jakarta.variable} ${manrope.variable} ${poppins.variable} ${nunito.variable} ${dmsans.variable} ${deva.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var r=localStorage.getItem("dineflow_preferences_v1");if(!r)return;var p=JSON.parse(r);var d=document.documentElement;if(p.themeId)d.setAttribute("data-theme",p.themeId);if(p.mode){d.setAttribute("data-mode",p.mode);d.setAttribute("data-bs-theme",p.mode);}}catch(e){}})();`,
-          }}
-        />
+        {/* Paints the saved theme before the first frame, so there is no flash of the old colours. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-full d-flex flex-column">
         <PreferencesProvider>

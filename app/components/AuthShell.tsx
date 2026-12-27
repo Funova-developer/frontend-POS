@@ -19,28 +19,14 @@ const POINTS = [
  */
 export default function AuthShell({ children, width = 420 }: { children: ReactNode; width?: number }) {
   return (
-    <div
-      className="d-flex min-vh-100 w-100"
-      style={
-        {
-          background: "var(--bg-body)",
-          "--accent": "#104e3b",
-          "--accent-hover": "#0b3a2c",
-          "--accent-soft": "rgba(16, 78, 59, 0.1)",
-          "--btn-primary-bg": "#104e3b",
-          "--btn-primary-hover": "#0b3a2c",
-          "--btn-primary-text": "#ffffff",
-          "--hero-gradient": "linear-gradient(150deg, #06241b 0%, #0b3a2c 48%, #16795a 100%)",
-        } as React.CSSProperties
-      }
-    >
+    <div className="d-flex min-vh-100 w-100" style={{ background: "var(--bg-body)" }}>
       <aside
         className="d-none d-lg-flex flex-column justify-content-between position-relative overflow-hidden text-white"
         style={{
           flex: "0 0 44%",
-          maxWidth: '100%',
+          maxWidth: 720,
           padding: "48px 56px",
-          background: "var(--hero-gradient)",
+          background: "var(--hero-fill)",
         }}
       >
         <div

@@ -204,17 +204,7 @@ export default function ExpenseForm({ api, outletId, outletName, open, onClose, 
                 <FormField label="Category" required error={shown("category_id")}>
                   {(p) => <Select id={p.id} value={categoryId} onValueChange={setCategoryId} options={catOptions} placeholder={catOptions.length ? "Choose a category" : "No category yet"} aria-label="Category" aria-invalid={p["aria-invalid"]} aria-describedby={p["aria-describedby"]} />}
                 </FormField>
-                {canManageCategories && (
-                  <button
-                    type="button"
-                    className="btn btn-link p-0 mt-1 d-inline-flex align-items-center gap-1 text-decoration-none fw-semibold"
-                    style={{ fontSize: "0.82rem", color: "var(--accent)" }}
-                    onClick={() => setNewCat(true)}
-                  >
-                    <FaPlus size={10} aria-hidden="true" />
-                    <span>Make a new category</span>
-                  </button>
-                )}
+                {canManageCategories && <button type="button" className="btn btn-link p-0 mt-1 d-inline-flex align-items-center gap-1" style={{ fontSize: "0.82rem" }} onClick={() => setNewCat(true)}><FaPlus size={10} aria-hidden="true" />Make a new category</button>}
                 {!catOptions.length && !canManageCategories && <div className="text-secondary mt-1" style={{ fontSize: "0.8rem" }}>Ask your manager to add categories first.</div>}
               </div>
               <div className="col-12">

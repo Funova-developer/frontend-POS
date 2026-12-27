@@ -489,60 +489,10 @@ const DRAWER_LINKS: Array<{ label: string; path: string }> = [
 function DrawerSheet({ onClose, onGo, name, onSignOut }: { onClose: () => void; onGo: (p: string) => void; name: string; onSignOut: () => void }) {
   return (
     <div className="cp-ov" style={{ justifyContent: "flex-start", alignItems: "stretch", padding: 0 }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div
-        className="cp-sheet pos-sidebar"
-        style={{
-          width: 300,
-          borderRadius: 0,
-          maxHeight: "none",
-          background: "var(--bg-sidebar)",
-          color: "var(--text-sidebar)",
-          borderRight: "1px solid var(--sidebar-border)",
-        }}
-      >
-        <div
-          className="cp-sheet-h"
-          style={{ borderBottomColor: "var(--sidebar-border)" }}
-        >
-          <h3 style={{ color: "var(--text-sidebar)" }}>{name}</h3>
-          <button
-            className="cp-x"
-            style={{ color: "var(--text-sidebar-muted)" }}
-            onClick={onClose}
-            aria-label="Close"
-          >
-            ×
-          </button>
-        </div>
-        <div className="cp-sheet-b" style={{ gap: 6 }}>
-          {DRAWER_LINKS.map((l) => (
-            <button
-              key={l.path}
-              type="button"
-              className="pos-nav-btn"
-              onClick={() => onGo(l.path)}
-            >
-              <span>{l.label}</span>
-            </button>
-          ))}
-        </div>
-        <div
-          className="cp-sheet-f"
-          style={{ borderTopColor: "var(--sidebar-border)" }}
-        >
-          <button
-            type="button"
-            className="cp-btn w-100"
-            style={{
-              background: "rgba(248, 113, 113, 0.16)",
-              borderColor: "rgba(248, 113, 113, 0.35)",
-              color: "#fecaca",
-            }}
-            onClick={onSignOut}
-          >
-            Sign out
-          </button>
-        </div>
+      <div className="cp-sheet" style={{ width: 320, borderRadius: 0, maxHeight: "none" }}>
+        <div className="cp-sheet-h"><h3>{name}</h3><button className="cp-x" onClick={onClose} aria-label="Close">×</button></div>
+        <div className="cp-sheet-b">{DRAWER_LINKS.map((l) => <button key={l.path} className="cp-opt" onClick={() => onGo(l.path)}>{l.label}</button>)}</div>
+        <div className="cp-sheet-f"><button className="cp-btn red" onClick={onSignOut}>Sign out</button></div>
       </div>
     </div>
   );

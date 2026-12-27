@@ -49,154 +49,80 @@ export default function Sidebar({ activePage, locked = false, mobileOpen, onClos
     .map((s) => ({ ...s, items: s.items.filter((id) => visible(id, s.platformOnly)) }))
     .filter((s) => s.items.length > 0);
 
+  const initials = (user?.name || "U").split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
-  const renderSidebarContent = (isCollapsed: boolean) => (
-    <div className="d-flex flex-column h-100">
-      {/* Brand + Collapse Toggle (fixed at top) */}
-      <div
-        className={`d-flex align-items-center flex-shrink-0 px-3 pt-3 pb-3 border-bottom ${isCollapsed ? "justify-content-center" : "justify-content-between"
-          }`}
-        style={{ borderColor: "var(--sidebar-border)" }}
-      >
-        <div className="d-flex align-items-center gap-2 overflow-hidden">
-          <BrandMark size={34} />
-          {!isCollapsed && (
-            <div className="text-nowrap">
-              <div className="fw-bold lh-1" style={{ fontSize: "1rem" }}>
-                {BRAND_NAME}
-              </div>
-              <div
-                className="mt-1"
-                style={{
-                  fontSize: "0.68rem",
-                  color: "var(--text-sidebar-muted)",
-                }}
-              >
-                POS &amp; Management
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Mobile Close Button */}
-        <button
-          type="button"
-          className="btn btn-sm d-lg-none border-0 p-1"
-          style={{ color: "var(--text-sidebar)" }}
-          onClick={onCloseMobile}
-          aria-label="Close navigation menu"
-        >
-          <FaTimes size={18} />
+  const content = (isCollapsed: boolean) => (
+    <div className="df-side">
+      <div className={`df-side-brand ${isCollapsed ? "is-collapsed" : ""}`}>
+        <BrandMark size={34} />
+        {!isCollapsed && (
+          <div className="text-nowrap">
+            <div className="df-side-name">{BRAND_NAME}</div>
+            <div className="df-side-tag">POS &amp; Management</div>
+          </div>
+        )}
+        <button type="button" className="df-side-close d-lg-none" onClick={onCloseMobile} aria-label="Close navigation menu">
+          <FaTimes size={16} />
         </button>
       </div>
 
-      {/* Scrollable Navigation + Status Card */}
-      <div
-        className="flex-grow-1 overflow-y-auto px-3 py-3 d-flex flex-column"
-        style={{ overscrollBehavior: "contain" }}
-      >
-        {sections.map((section) => (
-          <div key={section.title} className="mb-3">
-            {!isCollapsed && (
-              <div
-                className="text-uppercase fw-semibold px-2 mb-2"
-                style={{
-                  fontSize: "0.68rem",
-                  letterSpacing: "0.06em",
-                  color: "var(--text-sidebar-muted)",
-                }}
-              >
-                {section.title}
-              </div>
-            )}
-            <nav className="d-flex flex-column gap-1">
-              {section.items.map((id) => {
-                const label = PAGE_TITLE[id] ?? id;
-                const badge = id === "appearance" && hasUnseenNew ? "New" : null;
-                return (
-                  <Link
-                    key={id}
-                    href={PAGE_PATH[id]}
-                    title={isCollapsed ? label : undefined}
-                    aria-current={activePage === id ? "page" : undefined}
-                    aria-disabled={locked && id !== "profile" ? true : undefined}
-                    className={`pos-nav-btn ${activePage === id ? "active" : ""} ${isCollapsed ? "justify-content-center px-2" : ""} ${locked && id !== "profile" ? "opacity-50" : ""}`}
-                    style={{ textDecoration: "none" }}
-                    onClick={(e) => {
-                      if (locked && id !== "profile") e.preventDefault();
-                      else onCloseMobile();
-                    }}
-                  >
-                    <span className="d-flex align-items-center gap-2 min-w-0">
-                      {ICON[id] ?? <FaThLarge />}
-                      {!isCollapsed && <span className="text-truncate">{label}</span>}
-                    </span>
-                    {!isCollapsed && badge && (
-                      <span className="badge rounded-pill" style={{ fontSize: "0.65rem", background: "rgba(255,255,255,0.2)", color: "#fff" }}>
-                        {badge}
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
-            </nav>
+      <nav className="df-side-nav fv-scroll-y" aria-label="Main">
+        {sections.map((section, si) => (
+          <div key={section.title} className="df-side-section">
+            {isCollapsed ? (si > 0 ? <div className="df-side-rule" aria-hidden="true" /> : null) : <div className="df-side-label">{section.title}</div>}
+            {section.items.map((id) => {
+              const isActive = activePage === id;
+              const blocked = locked && id !== "profile";
+              return (
+                <Link
+                  key={id}
+                  href={PAGE_PATH[id]}
+                  title={isCollapsed ? PAGE_TITLE[id] : undefined}
+                  aria-label={isCollapsed ? PAGE_TITLE[id] : undefined}
+                  aria-current={isActive ? "page" : undefined}
+                  aria-disabled={blocked ? true : undefined}
+                  className={`df-nav ${isActive ? "is-active" : ""} ${isCollapsed ? "is-collapsed" : ""} ${blocked ? "is-blocked" : ""}`}
+                  onClick={(e) => {
+                    if (blocked) e.preventDefault();
+                    else onCloseMobile();
+                  }}
+                >
+                  <span className="df-nav-icon">{ICON[id]}</span>
+                  {!isCollapsed && <span className="df-nav-text">{PAGE_TITLE[id]}</span>}
+                  {id === "appearance" && hasUnseenNew && <span className="df-nav-dot" role="img" aria-label="New themes" title="New themes" />}
+                </Link>
+              );
+            })}
           </div>
         ))}
+      </nav>
 
-        {/* Live Status Card */}
+      <div className={`df-side-foot ${isCollapsed ? "is-collapsed" : ""}`} title={isCollapsed ? `${user?.name ?? ""}` : undefined}>
+        <div className="df-side-avatar" aria-hidden="true">{initials}</div>
         {!isCollapsed && (
-          <div
-            className="p-3 rounded-3 mt-auto"
-            style={{
-              background: "rgba(255, 255, 255, 0.08)",
-              border: "1px solid rgba(255, 255, 255, 0.14)",
-            }}
-          >
-            <div className="d-flex align-items-center gap-2 mb-1">
-              <span
-                className="rounded-circle d-inline-block"
-                style={{ width: 8, height: 8, background: backendReachable ? "#4ade80" : "#f87171" }}
-              />
-              <span className="fw-semibold" style={{ fontSize: "0.8rem" }}>
-                {backendReachable ? "Service Connected" : "Offline"}
-              </span>
-            </div>
-            <div style={{ fontSize: "0.71rem", color: "var(--text-sidebar-muted)" }}>
-              {user?.realm === "platform" ? "Platform Console" : "Outlet-Managed Session"}
+          <div className="min-w-0">
+            <div className="df-side-user text-truncate">{user?.name || "Signed in"}</div>
+            <div className="df-side-status">
+              <span className={`df-dot ${backendReachable ? "is-on" : "is-off"}`} aria-hidden="true" />
+              {backendReachable ? "Connected" : "No connection"}
             </div>
           </div>
         )}
+        {isCollapsed && <span className={`df-dot df-dot-corner ${backendReachable ? "is-on" : "is-off"}`} aria-label={backendReachable ? "Connected" : "No connection"} />}
       </div>
     </div>
   );
 
   return (
     <>
-      <aside
-        className="pos-sidebar d-none d-lg-block flex-shrink-0"
-        style={{ width: collapsed ? 72 : 268, minHeight: "100vh" }}
-      >
-        <div className="sticky-top" style={{ height: "100vh", overflow: "hidden" }}>
-          {renderSidebarContent(collapsed)}
-        </div>
+      <aside className="pos-sidebar d-none d-lg-block flex-shrink-0" style={{ width: collapsed ? 76 : 244 }}>
+        <div className="sticky-top" style={{ height: "100vh" }}>{content(collapsed)}</div>
       </aside>
 
       {mobileOpen && (
-        <div
-          className="d-lg-none position-fixed top-0 start-0 w-100 h-100"
-          style={{ zIndex: 1050 }}
-        >
-          <div
-            className="position-absolute top-0 start-0 w-100 h-100"
-            style={{ background: "rgba(0, 0, 0, 0.45)" }}
-            onClick={onCloseMobile}
-          />
-          <aside
-            className="pos-sidebar position-relative h-100 overflow-hidden"
-            style={{ width: 280, zIndex: 1051 }}
-          >
-            {renderSidebarContent(false)}
-          </aside>
+        <div className="d-lg-none position-fixed top-0 start-0 w-100 h-100" style={{ zIndex: 1050 }}>
+          <div className="position-absolute top-0 start-0 w-100 h-100" style={{ background: "rgba(0, 0, 0, 0.5)" }} onClick={onCloseMobile} />
+          <aside className="pos-sidebar position-relative h-100" style={{ width: 272, zIndex: 1051 }}>{content(false)}</aside>
         </div>
       )}
     </>

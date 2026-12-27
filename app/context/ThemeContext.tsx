@@ -124,10 +124,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refresh]);
 
-  // Let PreferencesProvider + globals.css own data-theme and color tokens (Green default, 6 themes + custom).
+  // Paint. Light/Dark is the device's own choice and is applied here from the saved pair.
   useEffect(() => {
-    apply({});
-  }, []);
+    const vars = cache ? cache[prefs.mode] : deriveTheme({ id: DEFAULT_THEME_ID, finish: "matte", mode: prefs.mode }).vars;
+    apply(vars);
+    document.documentElement.setAttribute("data-theme", cache?.input.id ?? DEFAULT_THEME_ID);
+  }, [cache, prefs.mode]);
 
   const markNewSeen = useCallback(() => {
     try {

@@ -95,7 +95,6 @@ export function PagedControls({
   onLimitChange?: (nextLimit: number) => void;
 }) {
   const safePages = Math.max(1, pages || 1);
-  if (total <= 10 && safePages <= 1) return null;
   return (
     <div
       className="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top"
