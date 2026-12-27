@@ -18,6 +18,7 @@ export function CouponTicket({ coupon, bigText, scope, copied, onCopy, children 
   const pct = usagePercent(coupon);
   const cap = offerCap(coupon);
   return (
+    <div className="of-ticket">
     <div className="of-card" data-state={state}>
       <div className="of-stub">
         <div className="big">{bigText ?? offerBig(coupon)}</div>
@@ -47,6 +48,7 @@ export function CouponTicket({ coupon, bigText, scope, copied, onCopy, children 
         </div>
         {children}
       </div>
+    </div>
     </div>
   );
 }

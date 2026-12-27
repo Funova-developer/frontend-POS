@@ -32,45 +32,60 @@
 
 /* coupon ticket */
 .of-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 14px; }
-.of-card { --tone: var(--accent); display: flex; background: var(--bg-surface); border: 0; border-radius: var(--radius-card); box-shadow: var(--shadow-sm); overflow: hidden; position: relative; transition: box-shadow 0.15s ease; }
-.of-card:hover { box-shadow: var(--shadow-md); }
+.of-ticket { --stub: 104px; filter: drop-shadow(0 1px 2px rgba(16, 24, 40, 0.10)) drop-shadow(0 2px 8px rgba(16, 24, 40, 0.06)); transition: filter 0.15s ease; }
+.of-ticket:hover { filter: drop-shadow(0 2px 4px rgba(16, 24, 40, 0.14)) drop-shadow(0 8px 18px rgba(16, 24, 40, 0.12)); }
+:root[data-mode="dark"] .of-ticket { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5)) drop-shadow(0 2px 8px rgba(0, 0, 0, 0.3)); }
+/* the two round notches are real cut-outs, so whatever is behind the ticket shows through (no ring, no colour mismatch) */
+.of-card { --tone: var(--accent); display: flex; background: var(--bg-surface); border: 0; border-radius: var(--radius-card); overflow: hidden; position: relative;
+  -webkit-mask: radial-gradient(circle at calc(var(--stub) + 1px) 0, transparent 7px, #000 7.5px), radial-gradient(circle at calc(var(--stub) + 1px) 100%, transparent 7px, #000 7.5px);
+  -webkit-mask-composite: source-in;
+  mask: radial-gradient(circle at calc(var(--stub) + 1px) 0, transparent 7px, #000 7.5px), radial-gradient(circle at calc(var(--stub) + 1px) 100%, transparent 7px, #000 7.5px);
+  mask-composite: intersect; }
 .of-card[data-state="off"] { --tone: #7C8594; }
 .of-card[data-state="ended"] { --tone: #C2574F; }
 .of-card[data-state="later"], .of-card[data-state="used_up"] { --tone: #C98A14; }
 .of-card[data-state="off"] .of-body, .of-card[data-state="ended"] .of-body { opacity: 0.86; }
-.of-stub { flex: none; width: 124px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 18px 10px; color: #fff;
+.of-stub { flex: none; width: var(--stub); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 10px 8px; color: #fff;
   background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 88%, #fff), color-mix(in srgb, var(--tone) 70%, #000)); }
-.of-stub .big { font-size: 1.95rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
-.of-stub .off { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.18em; margin-top: 6px; opacity: 0.92; }
-.of-stub .cap { font-size: 0.8rem; margin-top: 8px; opacity: 0.92; font-weight: 600; }
+.of-stub .big { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.of-stub .off { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.18em; margin-top: 4px; opacity: 0.92; }
+.of-stub .cap { font-size: 0.76rem; margin-top: 5px; opacity: 0.92; font-weight: 600; }
 :root[data-mode="dark"] .of-stub { filter: saturate(0.92) brightness(0.9); }
-.of-perf { flex: none; width: 0; border-left: 2px dashed var(--border-color); position: relative; margin: 12px 0; }
+.of-perf { flex: none; width: 0; border-left: 2px dashed var(--border-color); position: relative; margin: 10px 0; }
+.of-body { opacity: 0.86; }
+.of-stub { flex: none; width: var(--stub); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 10px 8px; color: #fff;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 88%, #fff), color-mix(in srgb, var(--tone) 70%, #000)); }
+.of-stub .big { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.of-stub .off { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.18em; margin-top: 4px; opacity: 0.92; }
+.of-stub .cap { font-size: 0.76rem; margin-top: 5px; opacity: 0.92; font-weight: 600; }
+:root[data-mode="dark"] .of-stub { filter: saturate(0.92) brightness(0.9); }
+.of-perf { flex: none; width: 0; border-left: 2px dashed var(--border-color); position: relative; margin: 10px 0; }
 .of-perf::before, .of-perf::after { content: ""; position: absolute; left: -9px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg-app); }
 .of-perf::before { top: -21px; }
 .of-perf::after { bottom: -21px; }
-.of-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
+.of-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; }
 .of-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.of-code { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 10px; border-radius: 8px; border: 1px dashed var(--border-color); background: var(--bg-surface-muted); color: var(--text-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 800; font-size: 0.95rem; letter-spacing: 0.04em; cursor: pointer; }
+.of-code { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 2px 9px; border-radius: 7px; border: 1px dashed var(--border-color); background: var(--bg-surface-muted); color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 800; font-size: 0.88rem; letter-spacing: 0.04em; cursor: pointer; }
 .of-code span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .of-code svg { color: var(--text-secondary); flex: none; }
 .of-code:hover { border-color: var(--accent); }
 .of-code.done { border-color: #2E9E6B; color: #2E9E6B; }
 .of-code:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.of-name { color: var(--text-secondary); font-size: 0.92rem; margin-top: -4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.of-rules { display: flex; flex-wrap: wrap; gap: 6px; }
-.of-rule { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--bg-surface-muted); color: var(--text-secondary); font-size: 0.82rem; font-weight: 600; }
+.of-name { color: var(--text-secondary); font-size: 0.86rem; margin-top: -2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.of-rules { display: flex; flex-wrap: wrap; gap: 4px 5px; }
+.of-rule { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; background: var(--bg-surface-muted); color: var(--text-secondary); font-size: 0.78rem; font-weight: 600; }
 .of-rule svg { font-size: 0.72rem; opacity: 0.85; }
-.of-use { font-size: 0.85rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 5px; }
+.of-use { font-size: 0.8rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px; }
 .of-use b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
-.of-meter { height: 6px; border-radius: 999px; background: var(--bg-surface-muted); overflow: hidden; }
+.of-meter { height: 5px; border-radius: 999px; background: var(--bg-surface-muted); overflow: hidden; }
 .of-meter > i { display: block; height: 100%; border-radius: 999px; background: var(--tone); }
-.of-foot { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 2px; }
+.of-foot { display: flex; align-items: center; gap: 8px; margin-top: auto; }
 .of-foot .sp { flex: 1; }
-.of-state { flex: none; font-size: 0.78rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: var(--tone); background: color-mix(in srgb, var(--tone) 15%, transparent); white-space: nowrap; }
+.of-state { flex: none; font-size: 0.74rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: var(--tone); background: color-mix(in srgb, var(--tone) 15%, transparent); white-space: nowrap; }
 
 /* switch */
-.of-switch { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 4px 0; font-weight: 600; font-size: 0.88rem; color: var(--text-secondary); cursor: pointer; }
+.of-switch { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0; font-weight: 600; font-size: 0.88rem; color: var(--text-secondary); cursor: pointer; }
 .of-switch i { position: relative; width: 38px; height: 22px; border-radius: 999px; background: var(--border-color); transition: background 0.15s ease; flex: none; }
 .of-switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); transition: transform 0.15s ease; }
 .of-switch[aria-checked="true"] i { background: #2E9E6B; }
@@ -152,8 +167,8 @@
 .of-lock p { color: var(--text-secondary); max-width: 420px; margin: 0 auto; }
 
 @media (max-width: 520px) {
-  .of-stub { width: 100px; }
-  .of-stub .big { font-size: 1.6rem; }
+  .of-ticket { --stub: 88px; }
+  .of-stub .big { font-size: 1.45rem; }
 }
 
 /* where it works (outlets) */
