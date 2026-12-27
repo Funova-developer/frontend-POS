@@ -9,6 +9,7 @@ import { appliesAt, endsSoon, lockedReason, scopeLabel, shareText, stateOf, type
 import { useAction } from "../../lib/useAction";
 import { useOfferOutlets } from "../../lib/useOfferOutlets";
 import Button from "../ui/Button";
+import Select from "../ui/Select";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import { CouponTicket } from "./CouponCard";
 import CouponModal, { type CouponDraft } from "./CouponModal";
@@ -93,10 +94,14 @@ export default function CouponsTab() {
           ))}
         </div>
         {manyOutlets && (
-          <select className="fv-select fv-select-sm of-outlet-pick" value={outlet} onChange={(e) => setOutlet(e.target.value)} aria-label="Show coupons that work at">
-            <option value="">All outlets</option>
-            {outlets.map((o) => <option key={o.id} value={o.id}>Works at {o.name}</option>)}
-          </select>
+          <Select
+            size="sm"
+            className="of-outlet-pick"
+            value={outlet || "all"}
+            onValueChange={(v) => setOutlet(v === "all" ? "" : v)}
+            aria-label="Show coupons that work at"
+            options={[{ value: "all", label: "All outlets" }, ...outlets.map((o) => ({ value: o.id, label: `Works at ${o.name}` }))]}
+          />
         )}
         <div className="ms-auto"><Button leftIcon={<FaPlus size={11} />} onClick={() => setEditing({ coupon: null })}>New coupon</Button></div>
       </div>

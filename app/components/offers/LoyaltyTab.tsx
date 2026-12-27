@@ -10,6 +10,7 @@ import { maxSpend, pointsFor, tierTone } from "../../lib/offerText";
 import { useAction } from "../../lib/useAction";
 import { useOfferOutlets } from "../../lib/useOfferOutlets";
 import Button from "../ui/Button";
+import Select from "../ui/Select";
 import FormField from "../ui/FormField";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import "../../offers.css";
@@ -108,11 +109,18 @@ export default function LoyaltyTab() {
       {showPicker && (
         <div className="of-scope-bar">
           <label htmlFor="of-loy-scope"><FaStore className="me-2" size={13} />Rules for</label>
-          <select id="of-loy-scope" className="fv-select" value={scopeId} disabled={dirty || busy} title={dirty ? "Save or discard your changes first" : undefined}
-            onChange={(e) => { setScopeId(e.target.value); setS(null); setFormError(null); }}>
-            <option value="">Every outlet (business-wide rules)</option>
-            {choices.map((o) => <option key={o.id} value={o.id}>{o.name}{own.has(o.id) ? " (own rules)" : " (follows the business rules)"}</option>)}
-          </select>
+          <Select
+            id="of-loy-scope"
+            className="of-scope-pick"
+            value={scopeId || "all"}
+            disabled={dirty || busy}
+            aria-label="Whose loyalty rules"
+            onValueChange={(v) => { setScopeId(v === "all" ? "" : v); setS(null); setFormError(null); }}
+            options={[
+              { value: "all", label: "Every outlet (business-wide rules)" },
+              ...choices.map((o) => ({ value: o.id, label: own.has(o.id) ? `${o.name} · own rules` : o.name })),
+            ]}
+          />
         </div>
       )}
       {!scopeId && !s.can_edit && (
