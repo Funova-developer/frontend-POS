@@ -43,9 +43,9 @@
 
 /* ---------- the hero row: banners and offers ---------- */
 .g-root .g-banners { margin: 18px calc(var(--g-pad) * -1) 0; }
-.g-root .g-banner-track { gap: 12px; padding: 4px var(--g-pad) 10px; scroll-padding: 0 var(--g-pad); }
+.g-root .g-banner-track { gap: calc(var(--g-pad) * 2); padding: 4px var(--g-pad) 10px; scroll-padding: 0 var(--g-pad); }
 .g-root .g-banner { min-height: 176px; border-radius: calc(var(--g-r-card) + 2px); box-shadow: var(--g-shadow-2); }
-.g-root .g-banner.many { flex-basis: 88%; }
+.g-root .g-banner.many { flex: 0 0 100%; scroll-snap-align: center; }
 .g-root .g-banner.has-pic::after { background: linear-gradient(0deg, rgba(8, 10, 14, 0.78) 0, rgba(8, 10, 14, 0.2) 58%, rgba(8, 10, 14, 0.04)); }
 .g-root .g-banner-copy { padding: 18px 20px 20px; gap: 5px; }
 .g-root .g-banner-copy h3 { font-family: var(--g-display); font-size: 1.6rem; line-height: 1.08; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
