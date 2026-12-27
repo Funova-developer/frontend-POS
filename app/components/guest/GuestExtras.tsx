@@ -147,7 +147,7 @@ export function GuestBanners({ banners, srcOf, offers = [], lang = "en", onApply
               </div>
               <div className="g-bn-stub">
                 <code>{o.code}</code>
-                <button type="button" className="g-bn-apply" onClick={() => onApply?.(o.code)} aria-pressed={on}>{on ? `✓ ${t("applied")}` : t("apply")}</button>
+                <button type="button" className="g-bn-apply" onClick={() => onApply?.(o.code)} aria-pressed={on} title={on ? t("remove") : undefined}>{on ? `✓ ${t("applied")}` : t("apply")}</button>
               </div>
             </article>
           );
@@ -201,6 +201,7 @@ function AllOffers({ offers, lang, applied, onApply, onClose }: { offers: GuestO
                   <b>{offerBig(o)} {t("offerOff")}</b>
                   <div className="g-small">{o.description || o.name}</div>
                   <div className="g-small g-muted">{fine}{fine ? " · " : ""}<code>{o.code}</code></div>
+                  {on && <div className="g-small" style={{ color: "var(--g-green)", fontWeight: 700 }}>{t("applied")} · {t("remove")}?</div>}
                 </div>
                 <button type="button" className="g-offer-apply" aria-pressed={on} onClick={() => onApply(o.code)}>{on ? `✓ ${t("applied")}` : t("apply")}</button>
               </div>

@@ -281,6 +281,13 @@ export function GuestApp({ qr }: { qr: string }) {
   const bannerSrc = (b: { id: string; image_rev?: string | null }) => (b.image_rev && token ? pictureUrl("banner-image", b.id, token, b.image_rev) : null);
   const picOf = (i: MenuItem) => (i.image_rev && token ? pictureUrl("menu-image", i.id, token, i.image_rev) : null);
   const applyOffer = async (code: string) => {
+    // a tap on an offer that is already on the basket takes it off again
+    if (cart?.coupon?.applies !== false && (cart?.coupon?.code ?? s.coupon?.code) === code) {
+      await act((tk) => guestApi.clearCoupon(tk));
+      say(`${code} · ${t("remove")}`);
+      void refresh(false);
+      return;
+    }
     const r = await act((tk) => guestApi.coupon(tk, code));
     if (!r) return;
     say(r.applies ? `${r.code} · ${t("couponGood")} ${rs(r.discount_paise)}` : r.reason || t("couponSoon"));
@@ -341,7 +348,7 @@ export function GuestApp({ qr }: { qr: string }) {
 
       {tab === "menu" && (menu
         ? <GuestMenuView picOf={picOf} top={<>
-            <GuestBanners banners={look.banners} srcOf={bannerSrc} lang={lang} offers={look.show_offers ? offers : []} onApply={(c) => void applyOffer(c)} applied={cart?.coupon?.code ?? s.coupon?.code ?? null} />
+            <GuestBanners banners={look.banners} srcOf={bannerSrc} lang={lang} offers={look.show_offers ? offers : []} onApply={(c) => void applyOffer(c)} applied={cart?.coupon && cart.coupon.applies === false ? null : cart?.coupon?.code ?? s.coupon?.code ?? null} />
           </>} raised={count > 0} look={look} lang={lang} menu={menu} qtyOf={qtyOf} canOrder={canOrder} kitchenNote={kitchenNote}
             onPick={(i) => setOpen({ kind: "item", item: i })} onQuick={(i, d) => (needsChoice(i) && (d ?? 1) > 0 ? setOpen({ kind: "item", item: i }) : void quick(i, d))} />
         : <div className="g-stack"><div className="g-skel" /><div className="g-skel" /><div className="g-skel" /></div>)}
