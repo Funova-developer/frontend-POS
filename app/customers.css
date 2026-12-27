@@ -80,15 +80,35 @@ button.cu-stat:hover { border-color: var(--accent); }
 }
 
 /* Profile. */
-.cu-hero { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-card); box-shadow: var(--shadow-sm); overflow: hidden; }
-.cu-hero-band { height: 64px; background: linear-gradient(120deg, var(--accent-soft), var(--bg-surface-muted)); border-bottom: 1px solid var(--border-color); }
-.cu-hero-body { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: flex-start; padding: 0 24px 22px; }
-.cu-hero-id { margin-top: -36px; }
-.cu-hero-main { flex: 1 1 260px; min-width: 240px; padding-top: 16px; display: flex; flex-direction: column; gap: 8px; }
-.cu-hero-actions { padding-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
-.cu-hero .cu-avatar { width: 72px; height: 72px; font-size: 1.5rem; border: 4px solid var(--bg-surface); }
-.cu-hero-title { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
-.cu-tier { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 3px 11px; font-size: 0.78rem; font-weight: 700; background: var(--accent-soft); color: var(--accent); }
+.cu-hero { position: relative; overflow: hidden; border-radius: var(--radius-card); border: 1px solid color-mix(in srgb, var(--ring) 45%, var(--border-color)); box-shadow: var(--shadow-sm);
+  background: linear-gradient(105deg, var(--hsoft) 0%, var(--bg-surface) 62%); --hb1: #cfe0ff; --hb2: #7da4ee; --hb3: #3b6fd8; --ring: #7da4ee; --hsoft: var(--accent-soft); --av-fg: #12327a; --pill-bg: var(--accent-soft); --pill-fg: var(--accent); }
+.cu-hero::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: linear-gradient(180deg, var(--hb1), var(--hb2) 50%, var(--hb3)); }
+.cu-hero::after { content: ""; position: absolute; right: -70px; top: -90px; width: 300px; height: 300px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--ring) 22%, transparent), transparent 68%); pointer-events: none; }
+.cu-hero > * { position: relative; z-index: 1; }
+.cu-hero.tone-vip { --hb1: #f8dc84; --hb2: #e3a92d; --hb3: #a96b0b; --ring: #e3a92d; --hsoft: rgba(227, 169, 45, 0.2); --av-fg: #4a2c00; --pill-bg: #fff1c7; --pill-fg: #7a4a00; }
+.cu-hero.tone-gold { --hb1: #f6e3a6; --hb2: #e0b24f; --hb3: #b98324; --ring: #e0b24f; --hsoft: rgba(224, 178, 79, 0.17); --av-fg: #5a3d00; --pill-bg: #fdf0c8; --pill-fg: #7a5200; }
+.cu-hero.tone-silver { --hb1: #eef2f7; --hb2: #b4bfcf; --hb3: #8391a8; --ring: #9aa7bb; --hsoft: rgba(131, 145, 168, 0.18); --av-fg: #2f3a4d; --pill-bg: #e8edf4; --pill-fg: #3f4b60; }
+.cu-hero.tone-platinum { --hb1: #d9d4fb; --hb2: #9a90e6; --hb3: #5f53c9; --ring: #9a90e6; --hsoft: rgba(154, 144, 230, 0.18); --av-fg: #2b2470; --pill-bg: #e6e2fd; --pill-fg: #3d3391; }
+.cu-hero.tone-bronze { --hb1: #f3d6b8; --hb2: #d3935a; --hb3: #9c5a2a; --ring: #d3935a; --hsoft: rgba(211, 147, 90, 0.17); --av-fg: #5a2e0e; --pill-bg: #f9e4d0; --pill-fg: #7a4219; }
+:root[data-mode="dark"] .cu-hero { --hb1: #2a5bc0; --hb2: #1f48a0; --hb3: #16306a; --ring: #3b6fd8; --hsoft: rgba(59, 111, 216, 0.2); --av-fg: #dbe7ff; }
+:root[data-mode="dark"] .cu-hero.tone-vip { --hb1: #d9a032; --hb2: #a97514; --hb3: #5c4010; --ring: #d9a032; --hsoft: rgba(217, 160, 50, 0.2); --av-fg: #fff2c4; --pill-bg: rgba(240, 190, 70, 0.18); --pill-fg: #fcd34d; }
+:root[data-mode="dark"] .cu-hero.tone-gold { --hb1: #c9a03a; --hb2: #8f6a1e; --hb3: #55400f; --ring: #c9a03a; --hsoft: rgba(201, 160, 58, 0.18); --av-fg: #fbe9ae; --pill-bg: rgba(224, 178, 79, 0.18); --pill-fg: #f3d27a; }
+:root[data-mode="dark"] .cu-hero.tone-silver { --hb1: #8e9bb2; --hb2: #5b687e; --hb3: #343d4d; --ring: #8e9bb2; --hsoft: rgba(142, 155, 178, 0.17); --av-fg: #eef2f8; --pill-bg: rgba(180, 191, 207, 0.16); --pill-fg: #d3dbe8; }
+:root[data-mode="dark"] .cu-hero.tone-platinum { --hb1: #8a7fe0; --hb2: #5148b0; --hb3: #2d2970; --ring: #8a7fe0; --hsoft: rgba(138, 127, 224, 0.2); --av-fg: #ece9ff; --pill-bg: rgba(154, 144, 230, 0.2); --pill-fg: #c9c3f7; }
+:root[data-mode="dark"] .cu-hero.tone-bronze { --hb1: #c98550; --hb2: #8c5328; --hb3: #4a2c15; --ring: #c98550; --hsoft: rgba(201, 133, 80, 0.18); --av-fg: #ffe6d0; --pill-bg: rgba(211, 147, 90, 0.2); --pill-fg: #f0c29b; }
+.cu-hero-body { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; padding: 24px 26px 24px 32px; }
+.cu-hero-id .cu-avatar { width: 84px; height: 84px; font-size: 1.8rem; font-weight: 800; letter-spacing: 0.02em; background: linear-gradient(145deg, var(--hb1), var(--hb2) 55%, var(--hb3)); color: var(--av-fg); box-shadow: 0 0 0 3px var(--bg-surface), 0 0 0 5px var(--ring), 0 10px 22px rgba(16, 24, 40, 0.2); }
+.cu-hero-main { flex: 1 1 300px; min-width: 240px; display: flex; flex-direction: column; gap: 10px; }
+.cu-hero-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+.cu-hero-title { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.cu-hero-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cu-facts { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.cu-facts span { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 500; color: var(--text-primary); background: color-mix(in srgb, var(--bg-surface) 75%, transparent); border: 1px solid var(--border-color); }
+.cu-facts svg { color: var(--ring); }
+@media (max-width: 575.98px) { .cu-hero-body { padding: 20px 16px 20px 22px; } .cu-hero-id .cu-avatar { width: 68px; height: 68px; font-size: 1.4rem; } .cu-hero-title { font-size: 1.3rem; } .cu-hero-actions { margin-left: 0; } }
+.cu-tier { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 13px; font-size: 0.8rem; font-weight: 700; background: var(--pill-bg, var(--accent-soft)); color: var(--pill-fg, var(--accent)); border: 1px solid color-mix(in srgb, var(--pill-fg, var(--accent)) 30%, transparent); }
+.cu-hero .cu-tag.vip { background: linear-gradient(120deg, #f8dc84, #e3a92d); color: #5a3500; border-color: #c98a14; font-weight: 800; box-shadow: 0 2px 8px rgba(201, 138, 20, 0.35); padding: 4px 13px; font-size: 0.8rem; }
+:root[data-mode="dark"] .cu-hero .cu-tag.vip { background: linear-gradient(120deg, #7a5710, #b8861b); color: #fff2c4; border-color: #d9a032; }
 .cu-facts { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 0.88rem; color: var(--text-secondary); }
 .cu-facts span { display: inline-flex; align-items: center; gap: 7px; }
 
@@ -118,7 +138,7 @@ button.cu-stat:hover { border-color: var(--accent); }
 .cu-bar:hover .fill { background: var(--accent); }
 .cu-bar .top { position: absolute; left: 50%; transform: translateX(-50%); font-size: 0.72rem; color: var(--text-secondary); font-weight: 700; white-space: nowrap; }
 .cu-bar .m { text-align: center; font-size: 0.78rem; color: var(--text-secondary); font-weight: 600; }
-@media (max-width: 575.98px) { .cu-bar .top { display: none; } .cu-chart { gap: 4px; height: 200px; } .cu-hero-id { margin-top: -40px; } .cu-hero .cu-avatar { width: 76px; height: 76px; font-size: 1.7rem; } }
+@media (max-width: 575.98px) { .cu-bar .top { display: none; } .cu-chart { gap: 4px; height: 200px; } }
 
 .cu-meter { height: 12px; border-radius: 999px; background: var(--bg-surface-muted); overflow: hidden; display: flex; }
 .cu-meter > i { display: block; height: 100%; background: var(--accent); }

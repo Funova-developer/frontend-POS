@@ -113,3 +113,15 @@ export function couponWhat(c: { kind: "percent" | "amount"; value: number; max_d
 }
 
 export const CONSENT_CHANNELS = [["whatsapp", "WhatsApp"], ["sms", "SMS"], ["email", "Email"]] as const;
+
+export type HeroTone = "vip" | "platinum" | "gold" | "silver" | "bronze" | "plain";
+/** The look of a guest's header: VIP first, else the loyalty tier by its name, else plain. */
+export function heroTone(tags: string[], tier?: string | null): HeroTone {
+  if (tags.includes("vip")) return "vip";
+  const t = (tier ?? "").toLowerCase();
+  if (t.includes("platinum") || t.includes("diamond")) return "platinum";
+  if (t.includes("gold")) return "gold";
+  if (t.includes("silver")) return "silver";
+  if (t.includes("bronze") || t.includes("copper")) return "bronze";
+  return "plain";
+}

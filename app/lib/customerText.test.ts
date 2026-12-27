@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { addTag, barHeights, birthdaySoon, cleanTag, couponWhat, initialsOf, isQuiet, lastVisitText, mixPercents, monthName, shortRupees, toneOf } from "./customerText.ts";
+import { heroTone, addTag, barHeights, birthdaySoon, cleanTag, couponWhat, initialsOf, isQuiet, lastVisitText, mixPercents, monthName, shortRupees, toneOf } from "./customerText.ts";
 
 const NOW = Date.parse("2026-12-27T10:00:00Z");
 const ago = (d: number) => new Date(NOW - d * 86_400_000).toISOString();
@@ -53,5 +53,12 @@ describe("customerText", () => {
   it("describes a coupon", () => {
     assert.equal(couponWhat({ kind: "percent", value: 1000, max_discount_paise: 20000 }), "10% off, up to ₹200");
     assert.equal(couponWhat({ kind: "amount", value: 10000, max_discount_paise: null }), "₹100 off");
+  });
+  it("picks the header look: VIP first, then tier", () => {
+    assert.equal(heroTone(["vip"], "Silver"), "vip");
+    assert.equal(heroTone([], "Gold member"), "gold");
+    assert.equal(heroTone(["family"], "SILVER"), "silver");
+    assert.equal(heroTone([], "Platinum"), "platinum");
+    assert.equal(heroTone([], null), "plain");
   });
 });
