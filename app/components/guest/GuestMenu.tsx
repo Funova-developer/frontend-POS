@@ -28,18 +28,18 @@ export function GuestFrame({ look, dark, lang, children, wide }: { look: GuestLo
   );
 }
 
-export function GuestHeader({ look, lang, setLang, outletName, where, notice }: {
-  look: GuestLook; lang: Lang; setLang?: (l: Lang) => void; outletName: string; where: string | null; notice?: { tone: "warn" | "bad" | "good" | "info"; text: string } | null;
+export function GuestHeader({ look, lang, setLang, outletName, where, notice, logoSrc }: {
+  logoSrc?: string | null; look: GuestLook; lang: Lang; setLang?: (l: Lang) => void; outletName: string; where: string | null; notice?: { tone: "warn" | "bad" | "good" | "info"; text: string } | null;
 }) {
   const t = tr(lang);
   const title = look.welcome_title?.trim() || outletName;
   return (
     <header>
       <div className="g-topbar">
-        {look.show_logo && (look.logo_url ? (
-          // The logo is a plain https address the owner pasted, so a normal img tag is right here.
+        {look.show_logo && (look.logo_url || logoSrc ? (
+          // The logo of Bill and receipt (or a link the owner pasted): a normal img tag is right for a picture from another address.
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="g-logo" src={look.logo_url} alt={outletName} />
+          <img className="g-logo" src={look.logo_url || logoSrc || ""} alt={outletName} />
         ) : (
           <div className="g-logo g-logo-mono" aria-hidden>{outletName.trim().charAt(0).toUpperCase() || "F"}</div>
         ))}
@@ -112,14 +112,15 @@ function Dish({ item, look, lang, qty, showPrice, canOrder, best, onPick, onQuic
   );
 }
 
-export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQuick, kitchenNote }: {
-  look: GuestLook; lang: Lang; menu: Menu; qtyOf: (productId: string) => number; canOrder: boolean;
+export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQuick, kitchenNote, raised }: {
+  raised?: boolean; look: GuestLook; lang: Lang; menu: Menu; qtyOf: (productId: string) => number; canOrder: boolean;
   onPick: (i: MenuItem) => void; onQuick: (i: MenuItem, delta?: number) => void; kitchenNote?: string | null;
 }) {
   const t = tr(lang);
   const [q, setQ] = useState("");
   const [vegOnly, setVegOnly] = useState(false);
   const [active, setActive] = useState<string>("");
+  const [jump, setJump] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
   const lock = useRef(0);
   const cats = useMemo(() => [...menu.categories].filter((c) => c.available_now !== false).sort((a, b) => a.sort_order - b.sort_order), [menu.categories]);
@@ -165,7 +166,7 @@ export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQui
 
   const go = (id: string) => {
     lock.current = nowMs() + 700;
-    setActive(id);
+    setActive(id); setJump(false);
     holder.current?.querySelector<HTMLElement>(`[data-sec="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const current = sections.some((s) => s.id === active) ? active : sections[0]?.id;
@@ -205,6 +206,19 @@ export function GuestMenuView({ look, lang, menu, qtyOf, canOrder, onPick, onQui
           </div>
         </section>
       ))}
+      {sections.length > 1 && (
+        <>
+          {jump && <button type="button" className="g-scrim" aria-label="Close" onClick={() => setJump(false)} style={{ zIndex: 30, background: "rgba(8,10,14,0.35)" }} />}
+          <div className={`g-fab-wrap${raised ? " up" : ""}`}>
+            {jump && (
+              <div className="g-jump" role="menu">
+                {sections.map((x) => <button key={x.id} type="button" role="menuitem" onClick={() => go(x.id)}><span>{x.title}</span><b>{x.items.length}</b></button>)}
+              </div>
+            )}
+            <button type="button" className="g-fab" aria-expanded={jump} onClick={() => setJump((v) => !v)}>☰ {t("tabMenu")}</button>
+          </div>
+        </>
+      )}
       {sections.length === 0 && <div className="g-center" style={{ minHeight: 200 }}><div className="g-muted">{t("noItems")}</div></div>}
     </div>
   );

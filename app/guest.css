@@ -143,6 +143,15 @@ textarea.g-input { height: 76px; padding: 10px 14px; resize: none; }
 .g-nav svg { width: 22px; height: 22px; }
 .g-nav .dot { position: absolute; top: 4px; left: calc(50% + 6px); width: 9px; height: 9px; border-radius: 50%; background: var(--g-red); border: 2px solid var(--g-nav); }
 
+/* the round "Menu" button: jump to any category from anywhere in a long menu */
+.g-fab-wrap { position: fixed; right: 14px; bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 31; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.g-fab-wrap.up { bottom: calc(146px + env(safe-area-inset-bottom)); }
+.g-fab { height: 42px; padding: 0 18px; border-radius: 99px; background: #17181b; color: #fff; font-weight: 800; font-size: 0.86rem; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35); }
+.g-dark .g-fab { background: #f2f3f5; color: #111; }
+.g-jump { min-width: 220px; max-height: 52dvh; overflow-y: auto; border-radius: var(--g-r-card); background: var(--g-sheet); border: 1px solid var(--g-line); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3); padding: 6px 0; animation: g-rise 0.18s; }
+.g-jump button { display: flex; justify-content: space-between; width: 100%; padding: 12px 18px; text-align: left; font-weight: 600; }
+.g-jump button b { color: var(--g-ink-soft); font-weight: 600; }
+.g-preview-screen .g-fab-wrap { position: sticky; margin-left: auto; width: fit-content; }
 /* ---- sheets */
 .g-scrim { position: fixed; inset: 0; z-index: 40; background: rgba(8, 10, 14, 0.5); animation: g-fade 0.18s; }
 .g-sheet { position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; max-height: 92dvh; display: flex; flex-direction: column; margin: 0 auto; max-width: 640px; color: var(--g-ink); background: var(--g-sheet);

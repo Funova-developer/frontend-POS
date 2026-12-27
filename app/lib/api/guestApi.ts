@@ -33,7 +33,7 @@ export interface GuestSettings {
 }
 export interface GuestSession {
   id: string; kind: "table" | "pickup"; status: "active" | "closed"; close_reason: string | null; opened_at: string; expires_at: string; covers: number | null;
-  outlet: { id: string; name: string }; table: { id: string; name: string; floor_name: string; seats: number } | null;
+  outlet: { id: string; name: string; has_logo: boolean; phone: string | null; address: string | null }; table: { id: string; name: string; floor_name: string; seats: number } | null;
   needs_code: boolean; code_locked_until: string | null; ordering: { open: boolean; reason: string | null; message: string | null };
   lane: Lane; qr: { state: "on" | "paused" | "off" | "discontinued"; note: string | null };
   order: { order_no: number | null; status: string; order_type: string } | null;

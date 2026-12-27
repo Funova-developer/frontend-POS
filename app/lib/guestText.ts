@@ -22,7 +22,7 @@ const EN = {
   veg: "Veg", nonVeg: "Non-veg", egg: "Egg", people: "people at this table", you: "You", language: "Language", tableCovers: "How many are you?", cancel: "Cancel", close: "Close", back: "Back",
   needLocation: "Share your location so we know you are at the restaurant", shareLocation: "Share location", orderRejected: "The staff could not take this order", orderCancelled: "Cancelled", pickupReady: "Your order is ready. Please collect it.",
   by: "by", split: "Split the bill", splitWays: "People", eachPays: "Each pays", spice: "Spice", prep: "Prep time", allergens: "Allergens", clearBasket: "Clear my items", fromOthers: "From others at the table",
-  item: "item", items: "items", bestseller: "Bestseller", rest: "Other", emptyBill: "Nothing to bill yet. Your bill appears after your order is accepted.", noOrders: "You have not ordered yet.", pickupName: "Your name", pickupPhone: "Phone number (10 digits)", poweredBy: "Powered by", visitSite: "Website", follow: "Instagram",
+  item: "item", items: "items", orderAgain: "Order again", bestseller: "Bestseller", rest: "Other", emptyBill: "Nothing to bill yet. Your bill appears after your order is accepted.", noOrders: "You have not ordered yet.", pickupName: "Your name", pickupPhone: "Phone number (10 digits)", poweredBy: "Powered by", visitSite: "Website", follow: "Instagram",
 } as const;
 export type TextKey = keyof typeof EN;
 
@@ -44,7 +44,7 @@ const HI: Record<TextKey, string> = {
   veg: "शाकाहारी", nonVeg: "मांसाहारी", egg: "अंडा", people: "लोग इस टेबल पर", you: "आप", language: "भाषा", tableCovers: "आप कितने लोग हैं?", cancel: "रद्द करें", close: "बंद करें", back: "वापस",
   needLocation: "लोकेशन शेयर करें ताकि पता चले आप रेस्टोरेंट में हैं", shareLocation: "लोकेशन शेयर करें", orderRejected: "स्टाफ यह ऑर्डर नहीं ले सका", orderCancelled: "रद्द", pickupReady: "आपका ऑर्डर तैयार है। कृपया ले जाएँ।",
   by: "द्वारा", split: "बिल बाँटें", splitWays: "लोग", eachPays: "हर एक देगा", spice: "तीखापन", prep: "बनने में समय", allergens: "एलर्जी", clearBasket: "मेरी चीज़ें हटाएँ", fromOthers: "टेबल पर बाकी लोगों से",
-  item: "आइटम", items: "आइटम", bestseller: "बेस्टसेलर", rest: "अन्य", emptyBill: "अभी बिल में कुछ नहीं। ऑर्डर मंज़ूर होने पर बिल दिखेगा।", noOrders: "आपने अभी ऑर्डर नहीं किया।", pickupName: "आपका नाम", pickupPhone: "फ़ोन नंबर (10 अंक)", poweredBy: "द्वारा संचालित", visitSite: "वेबसाइट", follow: "इंस्टाग्राम",
+  item: "आइटम", items: "आइटम", orderAgain: "फिर से ऑर्डर करें", bestseller: "बेस्टसेलर", rest: "अन्य", emptyBill: "अभी बिल में कुछ नहीं। ऑर्डर मंज़ूर होने पर बिल दिखेगा।", noOrders: "आपने अभी ऑर्डर नहीं किया।", pickupName: "आपका नाम", pickupPhone: "फ़ोन नंबर (10 अंक)", poweredBy: "द्वारा संचालित", visitSite: "वेबसाइट", follow: "इंस्टाग्राम",
 };
 
 export const TEXT: Record<Lang, Record<TextKey, string>> = { en: EN, hi: HI };

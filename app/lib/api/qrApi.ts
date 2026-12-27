@@ -1,4 +1,4 @@
-import { coreRequest } from "../coreApiClient";
+import { coreBlob, coreRequest } from "../coreApiClient";
 import type { GuestLook, LookPalette } from "../guestLook";
 
 /**
@@ -52,7 +52,7 @@ export interface QrSettings {
 export type QrSettingsPatch = Partial<Omit<QrSettings, "version" | "updated_at" | "pickup_qr_version">>;
 
 /** The look of the guest page as the owner saved it, plus the version to send back and the colour presets. */
-export type LookSaved = Omit<GuestLook, "accent"> & { accent: string; version: number; updated_at: string; presets: Array<{ id: Exclude<LookPalette, "custom">; name: string; accent: string; ink: string }> };
+export type LookSaved = Omit<GuestLook, "accent"> & { accent: string; brand_logo: "outlet" | "business" | "none"; version: number; updated_at: string; presets: Array<{ id: Exclude<LookPalette, "custom">; name: string; accent: string; ink: string }> };
 export type LookPatch = Partial<Omit<GuestLook, "accent">>;
 export interface GuestCard { id: string; name: string | null; visits: number; spend_paise: number; last_visit_at: string | null; points: number; tags: string[]; returning: boolean }
 export interface FeedbackRow {
@@ -145,6 +145,8 @@ export const makeQrApi = (outletId: string | null) => ({
   requestDone: (id: string) => coreRequest<unknown>(`/qr/requests/${id}/done`, { outletId, method: "POST" }),
 
   look: () => coreRequest<LookSaved>("/qr/look", { outletId }),
+  /** The logo printed on the bill (Bill and receipt page), as a picture. 404 when the owner has not set one. */
+  brandLogo: async () => (await coreBlob("/qr/look/logo", { outletId })).blob,
   saveLook: (patch: LookPatch, expected_version: number) => coreRequest<LookSaved>("/qr/look", { outletId, method: "PATCH", body: { ...patch, expected_version } }),
   feedback: (status: "new" | "seen" | "all", max_rating?: number) =>
     coreRequest<{ data: FeedbackRow[]; next_before: string | null }>("/qr/feedback", { outletId, query: { status, limit: 50, ...(max_rating ? { max_rating } : {}) } }),

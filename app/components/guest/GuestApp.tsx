@@ -113,7 +113,13 @@ export function GuestApp({ qr }: { qr: string }) {
     (async () => {
       try {
         const stored = guestStore.get(qr);
-        const r = await guestApi.scan({ qr, ...(stored ? { access_token: stored } : {}) });
+        let r;
+        try { r = await guestApi.scan({ qr, ...(stored ? { access_token: stored } : {}) }); }
+        catch (first) {
+          // An old visit of this phone has ended: that is no reason to show "closed". Scan again as a new guest and start a fresh visit.
+          if (stored && first instanceof ApiError && (first.status === 410 || first.status === 401)) { guestStore.del(qr); r = await guestApi.scan({ qr }); }
+          else throw first;
+        }
         if (off) return;
         guestStore.set(qr, r.access_token);
         tokenRef.current = r.access_token; setToken(r.access_token);
@@ -125,10 +131,7 @@ export function GuestApp({ qr }: { qr: string }) {
         setPhase(r.session.status === "closed" ? "closed" : "ready");
       } catch (e) {
         if (off) return;
-        if (e instanceof ApiError && e.status === 410) {
-          const stored = guestStore.get(qr);
-          if (stored) { tokenRef.current = stored; setToken(stored); setPhase("closed"); return; }
-        }
+        if (e instanceof ApiError && e.status === 410) { setPhase("closed"); return; }
         const msg = errText(e);
         setFail(e instanceof ApiError && e.status === 404 ? { title: "This QR code is not valid", text: "Ask the staff for a new QR code." } : { title: "We could not open the menu", text: msg });
         setPhase("fail");
@@ -249,18 +252,20 @@ export function GuestApp({ qr }: { qr: string }) {
         <div className="g-bigicon" aria-hidden>👋</div>
         <h1 className="g-h1">{t("closedTitle")}</h1>
         <p className="g-muted" style={{ maxWidth: 320 }}>{t("scanAgain")}</p>
+        <button type="button" className="g-btn" style={{ maxWidth: 260 }} onClick={() => { guestStore.del(qr); tokenRef.current = null; setToken(null); setSession(null); setAttempt((n) => n + 1); }}>{t("orderAgain")}</button>
         {tk && <div style={{ width: "100%", maxWidth: 420 }}><RatingCard token={tk} qr={qr} lang={lang} onError={say} /></div>}
         {toast && <div className="g-notice bad">{toast}</div>}
       </div>,
     );
   }
   const s = session!;
+  const logoSrc = s.outlet.has_logo && token ? `${GUEST_API_BASE_URL}/brand-logo?token=${encodeURIComponent(token)}` : null;
   const where = s.kind === "pickup" ? t("pickup") : s.table ? `${t("tableLabel")} ${s.table.name}${s.table.floor_name ? ` · ${s.table.floor_name}` : ""}` : null;
 
   if (s.needs_code) {
     return frame(
       <>
-        <GuestHeader look={look} lang={lang} setLang={setLang} outletName={s.outlet.name} where={where} />
+        <GuestHeader look={look} lang={lang} setLang={setLang} outletName={s.outlet.name} where={where} logoSrc={logoSrc} />
         <div className="g-card" style={{ padding: 22, marginTop: 24 }}>
           <h2 className="g-h2">{t("codeTitle")}</h2>
           <p className="g-muted g-small">{t("codeHelp")}</p>
@@ -301,11 +306,11 @@ export function GuestApp({ qr }: { qr: string }) {
 
   return (
     <GuestFrame look={look} dark={dark} lang={lang}>
-      <GuestHeader look={look} lang={lang} setLang={setLang} outletName={s.outlet.name} where={where} notice={notice} />
+      <GuestHeader look={look} lang={lang} setLang={setLang} outletName={s.outlet.name} where={where} notice={notice} logoSrc={logoSrc} />
       {lane.needs_location && <button type="button" className="g-btn ghost" style={{ marginTop: 10 }} onClick={askLocation}>📍 {t("shareLocation")}</button>}
 
       {tab === "menu" && (menu
-        ? <GuestMenuView look={look} lang={lang} menu={menu} qtyOf={qtyOf} canOrder={canOrder} kitchenNote={kitchenNote}
+        ? <GuestMenuView raised={count > 0} look={look} lang={lang} menu={menu} qtyOf={qtyOf} canOrder={canOrder} kitchenNote={kitchenNote}
             onPick={(i) => setOpen({ kind: "item", item: i })} onQuick={(i, d) => (needsChoice(i) && (d ?? 1) > 0 ? setOpen({ kind: "item", item: i }) : void quick(i, d))} />
         : <div className="g-stack"><div className="g-skel" /><div className="g-skel" /><div className="g-skel" /></div>)}
 
@@ -365,6 +370,12 @@ export function GuestApp({ qr }: { qr: string }) {
               <button type="button" className="g-btn ghost small" onClick={async () => { await act((tk) => guestApi.withdraw(tk, r.id)); void refresh(false); }}>{t("withdraw")}</button>
             </div>
           ))}
+          {(s.outlet.phone || s.outlet.address) && (
+            <div className="g-panel">
+              {s.outlet.address && <div className="g-line" style={{ justifyContent: "flex-start", gap: 10 }}><span aria-hidden>📍</span><span>{s.outlet.address}</span></div>}
+              {s.outlet.phone && <a className="g-line" style={{ justifyContent: "flex-start", gap: 10, color: "inherit", textDecoration: "none" }} href={`tel:${s.outlet.phone}`}><span aria-hidden>📞</span><b>{s.outlet.phone}</b></a>}
+            </div>
+          )}
           <button type="button" className="g-btn ghost" onClick={() => setOpen({ kind: "me" })}>👤 {t("name")} · {t("phone")}</button>
           <div className="g-row" style={{ justifyContent: "center", gap: 14 }}>
             {look.instagram_url && <a className="g-muted g-small" href={look.instagram_url} target="_blank" rel="noopener noreferrer">{t("follow")}</a>}
