@@ -20,6 +20,18 @@ import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import { Choice, Section, usePolling } from "./shared";
 
 /** The QR of every table: print it, pause it, switch it off, retire it, and give a table its own range. */
+/** One dot per seat: filled for each person sitting and ordering, empty for a free seat. */
+function Seats({ seats, taken }: { seats: number; taken: number }) {
+  const n = Math.min(Math.max(seats, 0), 16);
+  const on = Math.min(taken, n);
+  return (
+    <div className="qc-seats" role="img" aria-label={`${on} of ${seats} seats taken`}>
+      {Array.from({ length: n }, (_, i) => <i key={i} className={i < on ? "on" : ""} />)}
+      {taken > seats ? <small>+{taken - seats}</small> : null}
+    </div>
+  );
+}
+
 export default function TablesTab({ api }: { api: QrApi }) {
   const [data, setData] = useState<{ site_url: string | null; rows: QrTable[] } | null>(null);
   const [rangeMeters, setRangeMeters] = useState<number | null>(null);
@@ -28,6 +40,8 @@ export default function TablesTab({ api }: { api: QrApi }) {
   const [showQr, setShowQr] = useState<QrTable | "pickup" | null>(null);
   const [manage, setManage] = useState<QrTable | null>(null);
   const [renewAll, setRenewAll] = useState(false);
+  const [q, setQ] = useState("");
+  const [floor, setFloor] = useState("all");
   // Coming from a table card on the Tables page (?table=<id>): open that table's QR straight away.
   const wanted = useSearchParams().get("table");
   const [wantedClosed, setWantedClosed] = useState(false);
@@ -47,6 +61,8 @@ export default function TablesTab({ api }: { api: QrApi }) {
     for (const t of data?.rows ?? []) m.set(t.floor_name, [...(m.get(t.floor_name) ?? []), t]);
     return [...m.entries()];
   }, [data]);
+
+  const needle = q.trim().toLowerCase();
 
   if (error && !data) return <ErrorState message={error} onRetry={() => void load()} />;
   if (!data) return <LoadingState label="Loading tables..." />;
@@ -75,16 +91,21 @@ export default function TablesTab({ api }: { api: QrApi }) {
           The address of the guest page is not set on the server yet, so QR links cannot be made. Ask Funova to set it up. Everything else here still works.
         </div>
       )}
-      <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-        <div className="text-secondary small">{data.rows.length} tables · {data.rows.filter((t) => t.state === "on").length} taking orders</div>
-        <div className="d-flex gap-2">
+      <div className="qc-filters">
+        <input className="qc-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a table" aria-label="Search a table" />
+        <button type="button" className={`pos-pill ${floor === "all" ? "active" : ""}`} aria-pressed={floor === "all"} onClick={() => setFloor("all")}>All floors</button>
+        {floors.map(([f]) => <button key={f} type="button" className={`pos-pill ${floor === f ? "active" : ""}`} aria-pressed={floor === f} onClick={() => setFloor(f)}>{f}</button>)}
+        <span className="ms-auto d-flex align-items-center gap-2">
+          <span className="text-secondary small">{data.rows.length} tables · {data.rows.filter((t) => t.state === "on").length} taking orders</span>
           <Button variant="secondary" leftIcon={<FaPrint size={12} />} disabled={printable.length === 0} onClick={() => doPrint(printable)}>Print all</Button>
-          <Button variant="warning-soft" onClick={() => setRenewAll(true)}>Make all new</Button>
-        </div>
+        </span>
       </div>
 
       {pickup && (
         <Section title="Pickup QR" subtitle="Put it at the counter or on a poster. Guests order takeaway with their name and phone.">
+          <div className="qc-pickup">
+            <span className={`qc-chip ${pickup.enabled ? "good" : "warn"}`}>{pickup.enabled ? "Taking pickup orders" : "Pickup is switched off in Rules"}</span>
+            <Button variant="secondary" leftIcon={<FaQrcode size={12} />} disabled={!pickup.url} onClick={() => setShowQr("pickup")}>Show QR</Button>
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
             <StatusChip tone={pickup.enabled ? "success" : "neutral"}>{pickup.enabled ? "On" : "Off in the rules"}</StatusChip>
             <Button variant="secondary" leftIcon={<FaQrcode size={12} />} disabled={!qrLink(pickup.url, pickup.token)} onClick={() => setShowQr("pickup")}>Show QR</Button>
@@ -92,6 +113,40 @@ export default function TablesTab({ api }: { api: QrApi }) {
         </Section>
       )}
 
+      {floors.filter(([f]) => floor === "all" || f === floor).map(([f, rows]) => {
+        const list = rows.filter((t) => !needle || t.table_name.toLowerCase().includes(needle));
+        if (!list.length) return null;
+        return (
+          <Section key={f} title={f} subtitle={`${list.length} ${list.length === 1 ? "table" : "tables"}`}>
+            <div className="qc-tiles">
+              {list.map((t) => {
+                const look = STATE_LOOK[t.state];
+                return (
+                  <div key={t.table_id} className={`qc-tile${t.session_id ? " busy" : ""}`}>
+                    <div className="d-flex justify-content-between align-items-start gap-2">
+                      <b>{t.table_name}</b>
+                      <StatusChip tone={look.tone}>{look.label}</StatusChip>
+                    </div>
+                    <Seats seats={t.seats} taken={t.session_id ? t.guests_now ?? 0 : 0} />
+                    <small>{t.seats} seats · {t.session_id ? `Guests ordering${t.session_opened_at ? ` · ${timeAgo(t.session_opened_at)}` : ""}` : "Empty"}{t.range_meters ? ` · range ${distanceText(t.range_meters)}` : ""}</small>
+                    {t.pending_orders ? <span className="qc-chip warn">{t.pending_orders} to accept</span> : null}
+                    {t.state_note ? <small>&ldquo;{t.state_note}&rdquo;</small> : null}
+                    <div className="d-flex flex-wrap gap-2 mt-auto">
+                      <Button size="sm" variant="secondary" leftIcon={<FaQrcode size={11} />} disabled={!t.url || t.state === "discontinued"} onClick={() => setShowQr(t)}>QR</Button>
+                      <Button size="sm" variant="soft" leftIcon={<FaSlidersH size={11} />} onClick={() => setManage(t)}>Manage</Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Section>
+        );
+      })}
+
+      <div className="qc-danger">
+        <p><b>Replace every QR at once.</b> Use this only if QR codes were leaked or shared online. Every printed table QR stops working and all of them must be printed and stuck again.</p>
+        <Button variant="warning-soft" onClick={() => setRenewAll(true)}>Make all QR codes new</Button>
+      </div>
       {floors.map(([floor, rows]) => (
         <Section key={floor} title={floor}>
           <div className="table-responsive">

@@ -28,7 +28,7 @@ export default function VisitsTab({ api, outletId }: { api: QrApi; outletId: str
     try { setRows((await api.visits()).data.filter((v) => v.status === "active")); setError(null); }
     catch (e) { setError(e instanceof ApiError ? e.message : "Could not load the tables."); }
   }, [api]);
-  usePolling(load, 20000);
+  usePolling(load, 10000);
 
   const act = async (fn: () => Promise<unknown>, success: string) => { const ok = await run(fn, { success, successTitle: "Saved" }); if (ok !== undefined) await load(); };
 
@@ -45,7 +45,7 @@ export default function VisitsTab({ api, outletId }: { api: QrApi; outletId: str
         <div className="row g-3">
           {rows.map((v) => (
             <div key={v.id} className="col-12 col-lg-6">
-              <div className="pos-surface p-3 h-100">
+              <div className="qc-card h-100 mb-0">
                 <div className="d-flex justify-content-between align-items-start gap-2">
                   <div>
                     <div className="fw-bold">{v.kind === "pickup" ? "Pickup" : v.table.name} <span className="text-secondary fw-normal small">{v.kind === "pickup" ? "" : v.table.floor_name}</span></div>
@@ -62,6 +62,7 @@ export default function VisitsTab({ api, outletId }: { api: QrApi; outletId: str
                     <Button size="sm" variant="secondary" className="ms-auto" leftIcon={<FaKey size={11} />} disabled={busy} onClick={() => void act(() => api.newCode(v.id), "A new code is ready. The old one stops working.")}>New code</Button>
                   </div>
                 )}
+                <Progress items={v.items ?? []} />
                 <div className="d-flex flex-wrap gap-2 mb-3">
                   {v.participants.length === 0 ? <span className="text-secondary small">No phone joined yet.</span> : v.participants.map((p) => (
                     <span key={p.id} className="d-inline-flex align-items-center gap-2 rounded-pill border px-2 py-1" style={{ fontSize: "0.8rem", opacity: p.banned ? 0.6 : 1 }}>
@@ -83,6 +84,35 @@ export default function VisitsTab({ api, outletId }: { api: QrApi; outletId: str
       <ConfirmDialog open={closing !== null} title="End phone ordering here?" description="Guests can no longer send orders from their phones. Orders already accepted stay on the bill." confirmLabel="End it" danger submitting={busy}
         onCancel={() => setClosing(null)} onConfirm={async () => { const v = closing; if (!v) return; const ok = await run(() => api.closeVisit(v.id), { success: "Phone ordering ended.", successTitle: "Done" }); if (ok) { setClosing(null); await load(); } }} />
       {opening && <OpenModal api={api} outletId={outletId} onClose={() => setOpening(false)} onOpened={async () => { setOpening(false); await load(); }} />}
+    </div>
+  );
+}
+
+const STAGE: Record<string, { label: string; tone: "neutral" | "info" | "warning" | "success" }> = {
+  pending: { label: "Not sent", tone: "neutral" }, sent: { label: "Waiting", tone: "info" }, preparing: { label: "Cooking", tone: "warning" }, ready: { label: "Ready", tone: "success" }, served: { label: "Served", tone: "neutral" },
+};
+
+/** What the table ordered and how far each dish is: waiting, cooking, ready or served. */
+function Progress({ items }: { items: NonNullable<Visit["items"]> }) {
+  if (items.length === 0) return <div className="text-secondary small mb-3">Nothing ordered yet.</div>;
+  const count = (st: string) => items.filter((i) => i.status === st).reduce((n, i) => n + i.quantity, 0);
+  const summary = (["sent", "preparing", "ready", "served"] as const).map((st) => ({ st, n: count(st) })).filter((x) => x.n > 0);
+  return (
+    <div className="mb-3">
+      <div className="d-flex flex-wrap gap-2 mb-2">
+        {summary.map(({ st, n }) => <StatusChip key={st} tone={STAGE[st].tone}>{n} {STAGE[st].label.toLowerCase()}</StatusChip>)}
+      </div>
+      <ul className="list-unstyled m-0 small">
+        {items.map((i, k) => {
+          const st = STAGE[i.status] ?? { label: i.status, tone: "neutral" as const };
+          return (
+            <li key={k} className="d-flex justify-content-between align-items-center gap-2 py-1 border-bottom">
+              <span className="text-truncate">{i.quantity} × {i.name}{i.variant_name ? ` (${i.variant_name})` : ""}</span>
+              <StatusChip tone={st.tone}>{st.label}</StatusChip>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

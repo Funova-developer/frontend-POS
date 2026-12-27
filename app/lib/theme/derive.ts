@@ -52,10 +52,11 @@ export function deriveTheme(input: ThemeInput): DerivedTheme {
 
   // ---- neutrals
   const warm = !!def.warm;
-  const bgApp = dark ? fromOklch(0.17, 0.016, hue) : mix(seed, warm ? "#F8F6F2" : "#F7F8FA", 0.022);
-  const surface = dark ? fromOklch(0.215, 0.018, hue) : WHITE;
-  const surfaceMuted = dark ? fromOklch(0.255, 0.02, hue) : mix(seed, warm ? "#F4F1EB" : "#F2F4F7", 0.05);
-  const border = dark ? fromOklch(0.33, 0.02, hue) : warm ? "#E6E0D6" : "#E2E6EC";
+  // Dark mode is one neutral charcoal for every theme (the theme colour lives in the accent, buttons and menu bar, not in the page).
+  const bgApp = dark ? "#121315" : mix(seed, warm ? "#F8F6F2" : "#F7F8FA", 0.022);
+  const surface = dark ? "#1A1C1F" : WHITE;
+  const surfaceMuted = dark ? "#232529" : mix(seed, warm ? "#F4F1EB" : "#F2F4F7", 0.05);
+  const border = dark ? "#2E3136" : warm ? "#E6E0D6" : "#E2E6EC";
   const text = dark ? "#EEF1F5" : warm ? "#1C1917" : "#14181F";
   const textMuted = dark ? "#A3ADBA" : warm ? "#5F5850" : "#556070";
 
@@ -105,6 +106,11 @@ export function deriveTheme(input: ThemeInput): DerivedTheme {
     bar = custom ? (lightSidebar ? accentLight : lightenUntil(accentLight, sb[0], 3.2)) : def.highlight;
     if (dark && !def.lightSidebar) sb = [mix(sb[0], "#000000", 0.78), mix(sb[1], "#000000", 0.78)];
   }
+  if (dark) {
+    // Same charcoal menu bar for every theme; keep the highlight bar readable on it.
+    sb = ["#16171A", "#0E0F11"];
+    bar = lightenUntil(bar, sb[0], 3.2);
+  }
   const sbBorder = lightSidebar ? border : rgba("#FFFFFF", 0.08);
   const navHover = lightSidebar ? rgba(seed, 0.06) : rgba("#FFFFFF", 0.08);
   const navActive = lightSidebar ? rgba(seed, 0.1) : rgba("#FFFFFF", 0.14);
@@ -145,7 +151,7 @@ export function deriveTheme(input: ThemeInput): DerivedTheme {
     "--header-text": text,
     "--header-muted": textMuted,
     "--header-input-bg": surfaceMuted,
-    "--input-bg": dark ? fromOklch(0.19, 0.016, hue) : WHITE,
+    "--input-bg": dark ? "#0E0F11" : WHITE,
     "--text-primary": text,
     "--text-secondary": textMuted,
     "--border-color": border,

@@ -1,7 +1,7 @@
 "use client";
 
 import { channelLabel, orderStatusLabel } from "../../lib/orderLabels";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   FaBell,
   FaCashRegister,
@@ -39,9 +39,10 @@ import {
 } from "../../lib/api/posTypes";
 import { Outlet } from "../../lib/api/types";
 import { ApiError } from "../../lib/apiClient";
-import { CORE_API_BASE_URL, outletStorage } from "../../lib/coreApiClient";
+import { outletStorage } from "../../lib/coreApiClient";
 import { posSyncQueue } from "../../lib/posSyncQueue";
 import { terminalStorage } from "../../lib/terminalCrypto";
+import { ATTENTION_EVENTS, beep, useLiveStream } from "../../lib/useLiveStream";
 import PageHeader from "../PageHeader";
 import PosBillingModal from "./PosBillingModal";
 import OrderToolsModal from "./OrderToolsModal";
@@ -241,48 +242,8 @@ export default function PosCounterView({ initialTab = "tables" }: { initialTab?:
     return () => clearTimeout(id);
   }, [loadPosState]);
 
-  // Live SSE Stream (Section 9) with 5-10s polling fallback
-  const eventSourceRef = useRef<EventSource | null>(null);
-  useEffect(() => {
-    if (!activeOutletId) return;
-    let cancelled = false;
-    let fallbackTimer: ReturnType<typeof setInterval> | null = null;
-
-    const connectStream = async () => {
-      try {
-        const { ticket } = await posCoreApi.createStreamTicket();
-        if (cancelled || !ticket) return;
-        const url = `${CORE_API_BASE_URL}/kds/stream?ticket=${encodeURIComponent(ticket)}`;
-        const es = new EventSource(url);
-        eventSourceRef.current = es;
-        es.onmessage = () => {
-          void loadPosState();
-        };
-        es.addEventListener("bye", () => {
-          es.close();
-          if (!cancelled) void connectStream();
-        });
-        es.onerror = () => {
-          es.close();
-          if (!fallbackTimer && !cancelled) {
-            fallbackTimer = setInterval(() => void loadPosState(), 8000);
-          }
-        };
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 403) return;
-        if (!fallbackTimer && !cancelled) {
-          fallbackTimer = setInterval(() => void loadPosState(), 8000);
-        }
-      }
-    };
-
-    void connectStream();
-    return () => {
-      cancelled = true;
-      eventSourceRef.current?.close();
-      if (fallbackTimer) clearInterval(fallbackTimer);
-    };
-  }, [activeOutletId, loadPosState]);
+  // Live messages from the server (kitchen and guest QR). They are named events, so each name is listened to inside the hook.
+  useLiveStream({ outletId: activeOutletId || null, onChange: () => void loadPosState(), onEvent: (t) => { if (ATTENTION_EVENTS.has(t)) beep(); }, pollSeconds: 10 });
 
   // Poll pending approvals every 5s (Section 7) if permitted
   useEffect(() => {

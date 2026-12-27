@@ -1,6 +1,9 @@
 /* Menu page and item pictures. Colours come from the app theme (light and dark). */
 .ip { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 10px; display: flex; align-items: center; justify-content: center; container-type: size; }
 .ip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Items without a photo get a soft pastel tile; in dark mode the same tile is toned down so it does not glare. */
+:root[data-mode="dark"] .ip { background-image: linear-gradient(rgba(18, 19, 21, 0.6), rgba(18, 19, 21, 0.6)) !important; }
+:root[data-mode="dark"] .ip-letters { color: rgba(255, 255, 255, 0.55); }
 .ip-letters { font-weight: 800; font-size: clamp(0.9rem, 16cqmin, 1.9rem); letter-spacing: 0.06em; color: rgba(20, 24, 31, 0.38); }
 
 .mn-page { display: flex; flex-direction: column; gap: 14px; }

@@ -1,4 +1,5 @@
-import { coreRequest } from "../coreApiClient";
+import { coreBlob, coreRequest, coreUpload } from "../coreApiClient";
+import type { GuestLook, LookPalette } from "../guestLook";
 
 /**
  * QR ordering, the staff side: the rules of the outlet, the QR of every table, the orders and calls
@@ -40,17 +41,33 @@ export interface QrSettings {
   pay_upi_id: string | null;
   pay_payee_name: string | null;
   pay_policy: PayPolicy;
+  coupons_enabled: boolean;
+  feedback_enabled: boolean;
+  remember_enabled: boolean;
+  low_rating_at: number;
   pickup_qr_version: number;
   version: number;
   updated_at: string;
 }
 export type QrSettingsPatch = Partial<Omit<QrSettings, "version" | "updated_at" | "pickup_qr_version">>;
 
+/** The look of the guest page as the owner saved it, plus the version to send back and the colour presets. */
+export type LookSaved = Omit<GuestLook, "accent"> & { accent: string; brand_logo: "outlet" | "business" | "none"; version: number; updated_at: string; presets: Array<{ id: Exclude<LookPalette, "custom">; name: string; accent: string; ink: string }> };
+export type LookPatch = Partial<Omit<GuestLook, "accent">>;
+export interface GuestCard { id: string; name: string | null; visits: number; spend_paise: number; last_visit_at: string | null; points: number; tags: string[]; returning: boolean }
+export interface FeedbackRow {
+  id: string; rating: number; comment: string | null; tags: string[]; status: "new" | "seen"; created_at: string; table: string | null; kind: "table" | "pickup"; nickname: string | null;
+  phone?: string | null; customer?: GuestCard | null; seen_by: string | null; seen_at: string | null; staff_note: string | null; low: boolean;
+}
+export interface FeedbackSummary { days: number; total: number; average: number | null; stars: number[]; new_count: number; low_count: number; unseen_low: number; visits: number; answered_percent: number | null; low_rating_at: number }
+
 export interface QrTable {
   table_id: string; table_name: string; floor_name: string; seats: number;
   enabled: boolean; state: QrState; state_note: string | null; range_meters: number | null;
   version: number; rotated_at: string | null; token: string; url: string | null;
   session_id: string | null; session_opened_at: string | null; pending_orders: number;
+  /** Phones seen at this table in the last 15 minutes. */
+  guests_now?: number;
 }
 export interface QrTables { site_url: string | null; data: QrTable[] }
 export interface PickupQr { enabled: boolean; version: number; token: string; url: string | null }
@@ -95,6 +112,8 @@ export interface Visit {
   table: { id: string; name: string; floor_name: string; seats: number };
   order_no: number | null; order_status: string | null; table_code: string | null; covers: number | null;
   opened_at: string; expires_at: string; last_seen_at: string; pending_orders: number;
+  /** What the table ordered and how far the kitchen is (pending = not sent yet). */
+  items?: Array<{ name: string; variant_name: string | null; quantity: number; status: "pending" | "sent" | "preparing" | "ready" | "served" | string }>;
   participants: Array<{ id: string; nickname: string | null; phone: string | null; verified: boolean; banned: boolean; last_seen_at: string }>;
 }
 export interface QrStats {
@@ -128,6 +147,19 @@ export const makeQrApi = (outletId: string | null) => ({
   requests: () => coreRequest<{ data: GuestRequest[] }>("/qr/requests", { outletId, query: { status: "active", limit: 100 } }),
   requestSeen: (id: string) => coreRequest<unknown>(`/qr/requests/${id}/seen`, { outletId, method: "POST" }),
   requestDone: (id: string) => coreRequest<unknown>(`/qr/requests/${id}/done`, { outletId, method: "POST" }),
+
+  look: () => coreRequest<LookSaved>("/qr/look", { outletId }),
+  lookCoupons: () => coreRequest<{ data: Array<{ code: string; name: string; kind: "percent" | "amount"; value: number; min_bill_paise: number; ends_at: string | null }> }>("/qr/look/coupons", { outletId }),
+  putBannerImage: (id: string, file: Blob) => coreUpload<{ banner_id: string; image_rev: string | null }>(`/qr/look/banners/${id}/image`, file, { name: "banner", outletId, method: "PUT" }),
+  deleteBannerImage: (id: string) => coreRequest<{ banner_id: string; image_rev: string | null }>(`/qr/look/banners/${id}/image`, { outletId, method: "DELETE" }),
+  bannerImage: async (id: string) => (await coreBlob(`/qr/look/banners/${id}/image`, { outletId })).blob,
+  /** The logo printed on the bill (Bill and receipt page), as a picture. 404 when the owner has not set one. */
+  brandLogo: async () => (await coreBlob("/qr/look/logo", { outletId })).blob,
+  saveLook: (patch: LookPatch, expected_version: number) => coreRequest<LookSaved>("/qr/look", { outletId, method: "PATCH", body: { ...patch, expected_version } }),
+  feedback: (status: "new" | "seen" | "all", max_rating?: number) =>
+    coreRequest<{ data: FeedbackRow[]; next_before: string | null }>("/qr/feedback", { outletId, query: { status, limit: 50, ...(max_rating ? { max_rating } : {}) } }),
+  feedbackSummary: (days: number) => coreRequest<FeedbackSummary>("/qr/feedback/summary", { outletId, query: { days } }),
+  feedbackSeen: (id: string, note?: string) => coreRequest<FeedbackRow>(`/qr/feedback/${id}/seen`, { outletId, method: "POST", body: note ? { note } : {} }),
 
   visits: () => coreRequest<{ data: Visit[] }>("/qr/sessions", { outletId }),
   openVisit: (tableId: string) => coreRequest<Visit>(`/qr/tables/${tableId}/session`, { outletId, method: "POST", body: {} }),

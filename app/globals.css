@@ -105,6 +105,49 @@
 }
 
 :root[data-mode="dark"] {
+  /* Funova default theme (Marine). The real theme comes from the server and is set on <html> by ThemeProvider. */
+  --bg-app: #121315;
+  --bg-surface: #1A1C1F;
+  --bg-surface-muted: #232529;
+  --bg-table-head: #232529;
+  --bg-header: #1A1C1F;
+  --header-text: #EEF1F5;
+  --header-muted: #A3ADBA;
+  --header-input-bg: #232529;
+  --input-bg: #0E0F11;
+  --text-primary: #EEF1F5;
+  --text-secondary: #A3ADBA;
+  --border-color: #2E3136;
+  --bg-sidebar: #16171A;
+  --sidebar-fill: #16171A;
+  --text-sidebar: #FFFFFF;
+  --text-sidebar-muted: #A9B4C6;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --nav-hover-bg: rgba(255, 255, 255, 0.08);
+  --nav-active-bg: rgba(255, 255, 255, 0.14);
+  --nav-active-text: #FFFFFF;
+  --nav-bar: #5B8DEF;
+  --accent: #3E7EFE;
+  --accent-hover: #5B91FE;
+  --accent-soft: rgba(62, 126, 254, 0.16);
+  --accent-contrast: #07120E;
+  --accent-amber: #3E7EFE;
+  --accent-amber-hover: #5B91FE;
+  --btn-primary-bg: #3D7EFD;
+  --btn-primary-hover: #6095FD;
+  --btn-primary-text: #07120E;
+  --btn-primary-fill: #3D7EFD;
+  --focus-ring: 0 0 0 3px rgba(62, 126, 254, 0.45);
+  --hero-fill: linear-gradient(135deg, #2254B8, #0E1829);
+  --hero-from: #2254B8;
+  --hero-to: #0E1829;
+  --hero-text: #FFFFFF;
+  --radius-btn: 10px;
+  --radius-card: 14px;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.06), 0 1px 3px rgba(0,0,0,0.07);
+  --shadow-md: 0 12px 28px rgba(0,0,0,0.5);
+  --font-active: var(--font-inter), var(--font-deva), system-ui, sans-serif;
+  --font-numbers: var(--font-inter), system-ui, sans-serif;
   --fv-amber: #fbbf24;
   --fv-amber-soft: rgba(251, 191, 36, 0.16);
   --fv-red: #f87171;

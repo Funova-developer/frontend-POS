@@ -9,7 +9,7 @@ import { useAuth } from "../context/AuthContext";
 import { crmApi, type CustomerProfile } from "../lib/api/crmApi";
 import type { CustomerFull } from "../lib/api/orderToolsApi";
 import { ApiError } from "../lib/apiClient";
-import { birthdayText, displayName } from "../lib/customerText";
+import { birthdayText, displayName, heroTone } from "../lib/customerText";
 import { customerBookApi } from "../lib/api/customerBookApi";
 import { useAction } from "../lib/useAction";
 import { useTabParam } from "../lib/useTabParam";
@@ -37,6 +37,7 @@ export default function CustomerProfileView({ id }: { id: string }) {
   const { canAnywhere } = useAuth();
   const canManage = canAnywhere("customer.manage");
   const canMarket = canAnywhere("marketing.manage");
+  const canGivePoints = canAnywhere("loyalty.manage");
   const canPay = canAnywhere("payment.take");
   const canLimit = canAnywhere("outlet.settings.manage");
   const { run, busy } = useAction();
@@ -96,12 +97,12 @@ export default function CustomerProfileView({ id }: { id: string }) {
     <div className="d-flex flex-column gap-3">
       <Link href="/customers" className="fw-semibold text-decoration-none d-inline-flex align-items-center gap-2" style={{ width: "fit-content", fontSize: "0.9rem" }}><FaArrowLeft size={12} /> All customers</Link>
 
-      <div className="cu-hero">
-        <div className="cu-hero-band" />
+      <div className={`cu-hero tone-${heroTone(c.tags, p.loyalty?.tier?.name)}`}>
         <div className="cu-hero-body">
-          <div className="cu-hero-id"><CuAvatar name={name} seed={c.id} size={92} /></div>
+          <div className="cu-hero-id"><CuAvatar name={name} seed={c.id} size={84} /></div>
           <div className="cu-hero-main">
-            <div className="d-flex flex-wrap align-items-center gap-2"><h1 className="cu-hero-title mb-0">{name}</h1>{p.loyalty?.tier && <span className="cu-tier"><FaStar size={11} />{p.loyalty.tier.name}</span>}{c.tags.map((t) => <TagPill key={t} tag={t} />)}</div>
+            <h1 className="cu-hero-title mb-0">{name}</h1>
+            {(p.loyalty?.tier || c.tags.length > 0) && <div className="cu-hero-chips">{c.tags.includes("vip") && <TagPill tag="vip" />}{p.loyalty?.tier && <span className="cu-tier"><FaStar size={11} />{/member$/i.test(p.loyalty.tier.name) ? p.loyalty.tier.name : `${p.loyalty.tier.name} member`}</span>}{c.tags.filter((t) => t !== "vip").map((t) => <TagPill key={t} tag={t} />)}</div>}
             <div className="cu-facts">
               {c.phone && <span><FaPhoneAlt size={12} />{c.phone}</span>}
               {c.email && <span><FaEnvelope size={12} />{c.email}</span>}
@@ -127,7 +128,7 @@ export default function CustomerProfileView({ id }: { id: string }) {
 
       {active === "overview" && <ProfileOverview p={p} onSeeBills={() => setTab("orders")} />}
       {active === "orders" && <OrdersTab id={id} />}
-      {active === "points" && p.loyalty && <PointsTab id={id} points={p.loyalty.points} worthPaise={p.loyalty.worth_paise} canAdjust={canMarket} onAdjust={() => setAdjusting(true)} refreshKey={ledgerKey} />}
+      {active === "points" && p.loyalty && <PointsTab id={id} points={p.loyalty.points} worthPaise={p.loyalty.worth_paise} canAdjust={canGivePoints} onAdjust={() => setAdjusting(true)} refreshKey={ledgerKey} />}
       {active === "coupons" && <CouponsTab id={id} used={p.coupons_used} canSend={canMarket} hasContact={hasContact} onSend={() => setOffering(true)} />}
       {active === "udhaar" && p.features.credit && <CreditTab id={id} name={name} account={p.credit ? { customer_id: id, ...p.credit } : null} canPay={canPay} canLimit={canLimit} onChanged={reload} />}
       {active === "privacy" && <PrivacyTab id={id} name={name} consents={p.consents} canManage={canManage} onChanged={reload} onDelete={() => setDeleting(true)} onErase={() => setErasing(true)} />}

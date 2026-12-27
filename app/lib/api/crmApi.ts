@@ -15,7 +15,14 @@ export interface LoyaltySettings {
   min_redeem_points: number;
   max_redeem_percent: number;
   tiers: Tier[];
+  /** generic: the business-wide rules | outlet: this outlet has rules of its own. */
+  scope: "generic" | "outlet";
+  /** The outlet these rules belong to; null for the business-wide rules. For an outlet that follows the business rules it is the outlet asked for. */
+  outlet_id: string | null;
+  /** The caller may change these (for an outlet that follows the business rules: may give it rules of its own). */
+  can_edit: boolean;
 }
+export type LoyaltyRules = Omit<LoyaltySettings, "version" | "scope" | "outlet_id" | "can_edit">;
 export interface CustomerOrderRow {
   id: string; order_no: number; bill_number: string | null; order_type: string; status: string; outlet_id: string;
   item_count: number; grand_total_paise: number; refunded_paise: number; discount_total_paise: number;
@@ -52,8 +59,12 @@ export interface Coupon {
   max_discount_paise: number | null; min_bill_paise: number; starts_at: string | null; ends_at: string | null;
   max_uses: number | null; max_uses_per_customer: number | null; customer_id: string | null; customer_name: string | null;
   active: boolean; used_count: number; discount_given_paise: number; created_at: string;
+  /** The outlets where it works. null = every outlet. */
+  outlet_ids: string[] | null;
+  /** The caller may change it. A coupon for every outlet is changed only by someone with coupon access for the whole business. */
+  can_edit: boolean;
 }
-export type CouponInput = Partial<Omit<Coupon, "id" | "customer_name" | "used_count" | "discount_given_paise" | "created_at">>;
+export type CouponInput = Partial<Omit<Coupon, "id" | "customer_name" | "used_count" | "discount_given_paise" | "created_at" | "can_edit">>;
 export type CouponState = "all" | "active" | "off" | "ended";
 
 export const crmApi = {
@@ -63,9 +74,17 @@ export const crmApi = {
   adjustPoints: (id: string, points: number, note: string) =>
     coreRequest<{ balance: number }>(`/customers/${id}/loyalty/adjust`, { method: "POST", body: { points, note }, idempotencyKey: newUuid() }),
 
-  loyaltySettings: () => coreRequest<LoyaltySettings>("/loyalty/settings"),
-  saveLoyaltySettings: (body: Omit<LoyaltySettings, "version"> & { expected_version: number }) =>
+  /** The business-wide rules, or the rules that count at an outlet (its own if it has set them). */
+  loyaltySettings: (outletId?: string) => coreRequest<LoyaltySettings>("/loyalty/settings", { query: outletId ? { outlet_id: outletId } : {} }),
+  saveLoyaltySettings: (body: LoyaltyRules & { expected_version: number }) =>
     coreRequest<LoyaltySettings>("/loyalty/settings", { method: "PUT", body }),
+  /** Which outlets have rules of their own. */
+  loyaltyOverrides: () => coreRequest<{ data: Array<{ outlet_id: string; version: number; updated_at: string }> }>("/loyalty/overrides"),
+  /** Make or change the rules of one outlet. `expected_version` is 0 the first time. */
+  saveOutletLoyalty: (outletId: string, body: LoyaltyRules & { expected_version: number }) =>
+    coreRequest<LoyaltySettings>(`/loyalty/outlets/${outletId}/settings`, { method: "PUT", body }),
+  /** The outlet goes back to the business-wide rules. */
+  dropOutletLoyalty: (outletId: string) => coreRequest<LoyaltySettings>(`/loyalty/outlets/${outletId}/settings`, { method: "DELETE" }),
 
   coupons: (state: CouponState = "all") => coreRequest<{ data: Coupon[] }>("/coupons", { query: state === "all" ? {} : { state } }),
   createCoupon: (body: CouponInput) => coreRequest<Coupon>("/coupons", { method: "POST", body, idempotencyKey: newUuid() }),

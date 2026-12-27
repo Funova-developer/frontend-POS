@@ -8,26 +8,21 @@ import Modal from "../ui/Modal";
 /** A labelled on/off switch with a one line help text. */
 export function Toggle({ label, help, checked, onChange, disabled }: { label: string; help?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
-    <label className="d-flex align-items-start justify-content-between gap-3 py-2" style={{ cursor: disabled ? "not-allowed" : "pointer" }}>
-      <span>
-        <span className="d-block fw-semibold" style={{ fontSize: "0.9rem" }}>{label}</span>
-        {help ? <span className="d-block text-secondary" style={{ fontSize: "0.8rem" }}>{help}</span> : null}
-      </span>
-      <span className="form-check form-switch m-0 flex-shrink-0">
-        <input className="form-check-input" type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={label} />
-      </span>
-    </label>
+    <div className="qc-row" style={{ cursor: disabled ? "not-allowed" : "pointer" }} onClick={() => { if (!disabled) onChange(!checked); }}>
+      <span><b>{label}</b>{help ? <small>{help}</small> : null}</span>
+      <button type="button" role="switch" className="qc-switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={(e) => { e.stopPropagation(); onChange(!checked); }} />
+    </div>
   );
 }
 
 /** A card that groups related rules. */
 export function Section({ title, subtitle, children, aside }: { title: string; subtitle?: string; children: ReactNode; aside?: ReactNode }) {
   return (
-    <section className="pos-surface p-3 p-md-4 mb-3">
-      <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
+    <section className="qc-card">
+      <div className="qc-card-head">
         <div>
-          <h2 className="h6 fw-bold mb-1">{title}</h2>
-          {subtitle ? <p className="text-secondary mb-0" style={{ fontSize: "0.82rem" }}>{subtitle}</p> : null}
+          <h2>{title}</h2>
+          {subtitle ? <p className="sub">{subtitle}</p> : null}
         </div>
         {aside}
       </div>
@@ -39,14 +34,10 @@ export function Section({ title, subtitle, children, aside }: { title: string; s
 /** A row of choices where exactly one is picked (looks like big buttons, works with the keyboard). */
 export function Choice<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: Array<{ value: T; label: string; help?: string; disabled?: boolean }>; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="d-flex flex-wrap gap-2">
+    <div role="radiogroup" aria-label={label} className="qc-choice">
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} disabled={o.disabled}
-          className={`text-start rounded-3 border px-3 py-2 ${value === o.value ? "border-primary" : ""}`}
-          style={{ background: value === o.value ? "var(--accent-soft)" : "var(--bg-surface)", minWidth: 150, flex: "1 1 150px", opacity: o.disabled ? 0.5 : 1 }}
-          onClick={() => onChange(o.value)}>
-          <span className="d-block fw-semibold" style={{ fontSize: "0.86rem" }}>{o.label}</span>
-          {o.help ? <span className="d-block text-secondary" style={{ fontSize: "0.76rem" }}>{o.help}</span> : null}
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} disabled={o.disabled} className="qc-opt" onClick={() => onChange(o.value)}>
+          <b>{o.label}</b>{o.help ? <small>{o.help}</small> : null}
         </button>
       ))}
     </div>

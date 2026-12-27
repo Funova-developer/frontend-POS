@@ -109,6 +109,14 @@ export default function RulesTab({ api }: { api: QrApi }) {
         <Toggle label="One shared basket for the table" help="Everyone at the table adds to the same basket." checked={draft.group_cart} onChange={(v) => set("group_cart", v)} />
         <Toggle label="Suggest dishes" help="Shows dishes other guests ordered together with the ones in the basket." checked={draft.suggestions_enabled} onChange={(v) => set("suggestions_enabled", v)} />
         <Toggle label="Ask for a phone number (optional)" checked={draft.ask_phone === "optional"} onChange={(v) => set("ask_phone", v ? "optional" : "off")} />
+        <Toggle label="Coupon box in the basket" help="Guests can type a coupon code. The discount comes from your Offers page." checked={draft.coupons_enabled} onChange={(v) => set("coupons_enabled", v)} />
+        <Toggle label="Ask for a rating" help="Stars and a comment after the meal. Good ratings get your Google review link." checked={draft.feedback_enabled} onChange={(v) => set("feedback_enabled", v)} />
+        <Toggle label="Let guests tick 'remember me'" help="Needs a phone number. They are saved as a customer only if the guest agrees." checked={draft.remember_enabled} onChange={(v) => set("remember_enabled", v)} disabled={draft.ask_phone === "off"} />
+        {draft.feedback_enabled && (
+          <FormField label="Tell the manager about ratings of" hint="Ratings this low or lower raise an alert on the manager's screen.">
+            {() => <Choice label="Low rating" value={String(draft.low_rating_at)} onChange={(v) => set("low_rating_at", Number(v))} options={[{ value: "0", label: "No alert" }, { value: "2", label: "2 stars or less" }, { value: "3", label: "3 stars or less" }]} />}
+          </FormField>
+        )}
         <FormField label="Message when ordering is closed" optional className="mt-2">
           {(p) => <input className="fv-input" {...p} maxLength={200} value={draft.closed_message ?? ""} placeholder="We are closed. See you tomorrow!" onChange={(e) => set("closed_message", e.target.value.trim() ? e.target.value : null)} />}
         </FormField>

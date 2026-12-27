@@ -9,6 +9,7 @@ const S: QrSettings = {
   max_items_per_order: 30, max_qty_per_item: 10, max_order_paise: 500000, session_hours: 6, last_order_time: null, closed_message: null,
   waiter_call_enabled: true, bill_request_enabled: true, show_prices: true, group_cart: true, suggestions_enabled: true, ask_phone: "off",
   location_check: false, outlet_lat: null, outlet_lng: null, range_meters: 50, far_policy: "request_only",
+  coupons_enabled: true, feedback_enabled: true, remember_enabled: true, low_rating_at: 2,
   pay_provider: "none", pay_upi_id: null, pay_payee_name: null, pay_policy: "off", pickup_qr_version: 1, version: 3, updated_at: "2026-12-24T10:00:00Z",
 };
 
