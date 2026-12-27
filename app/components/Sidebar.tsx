@@ -2,37 +2,14 @@
 
 import Link from "next/link";
 import {
-  FaBuilding,
-  FaClipboardList,
-  FaCity,
-  FaSlidersH,
-  FaCashRegister,
-  FaChair,
-  FaGift,
-  FaQrcode,
-  FaSyncAlt,
-  FaBoxes,
-  FaMoneyBillWave,
-  FaReceipt,
-  FaUserClock,
-  FaFileInvoiceDollar,
-  FaUserFriends,
-  FaCog,
-  FaUtensils,
-  FaStore,
-  FaDesktop,
-  FaPrint,
-  FaShieldAlt,
-  FaThLarge,
-  FaTimes,
-  FaUser,
-  FaUserShield,
-  FaUsers,
-  FaUserTag,
+  FaBoxes, FaBuilding, FaCashRegister, FaChair, FaCity, FaClipboardList, FaCog, FaDesktop, FaFileInvoiceDollar, FaGift,
+  FaMoneyBillWave, FaPalette, FaPrint, FaQrcode, FaReceipt, FaShieldAlt, FaSlidersH, FaStore, FaSyncAlt, FaThLarge, FaTimes,
+  FaUser, FaUserClock, FaUserFriends, FaUserShield, FaUsers, FaUserTag, FaUtensils, FaFire,
 } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import { usePreferences } from "../context/PreferencesContext";
-import { NavPageId, PAGE_PATH, PAGE_PERMS } from "../data/navData";
+import { useTheme } from "../context/ThemeContext";
+import { NAV_SECTIONS, NavPageId, PAGE_PATH, PAGE_PERMS, PAGE_TITLE } from "../data/navData";
 import BrandMark from "./ui/BrandMark";
 import { BRAND_NAME } from "../lib/brand";
 
@@ -45,223 +22,32 @@ interface SidebarProps {
   isPlatformRealm?: boolean;
 }
 
-interface NavItem {
-  id: NavPageId;
-  label: string;
-  icon: React.ReactNode;
-  group: "main" | "manage";
-  platformOnly?: boolean;
-  requiredAnyPerms?: string[];
-}
+const ICON: Partial<Record<NavPageId, React.ReactNode>> = {
+  dashboard: <FaThLarge />, pos: <FaCashRegister />, kitchen: <FaFire />, tables: <FaChair />, menu: <FaUtensils />, customers: <FaUserFriends />,
+  offers: <FaGift />, "qr-ordering": <FaQrcode />, cash: <FaMoneyBillWave />, expenses: <FaReceipt />, invoices: <FaFileInvoiceDollar />, stock: <FaBoxes />,
+  users: <FaUsers />, roles: <FaUserTag />, attendance: <FaUserClock />, organization: <FaBuilding />, "outlet-settings": <FaStore />, printing: <FaPrint />,
+  devices: <FaDesktop />, sync: <FaSyncAlt />, "platform-businesses": <FaCity />, "platform-users": <FaUserShield />, "platform-rules": <FaSlidersH />,
+  "platform-themes": <FaPalette />, "platform-audit": <FaClipboardList />, security: <FaShieldAlt />, appearance: <FaPalette />, profile: <FaUser />, settings: <FaCog />,
+};
 
-export default function Sidebar({
-  activePage,
-  locked = false,
-  mobileOpen,
-  onCloseMobile,
-  isPlatformRealm = false,
-}: SidebarProps) {
-  const { canAnywhere } = useAuth();
+export default function Sidebar({ activePage, locked = false, mobileOpen, onCloseMobile, isPlatformRealm = false }: SidebarProps) {
+  const { canAnywhere, user, backendReachable } = useAuth();
+  const { hasUnseenNew } = useTheme();
   const { prefs } = usePreferences();
   const collapsed = prefs.sidebarCollapsed;
 
-  const navItems: NavItem[] = [
-    {
-      id: "dashboard",
-      label: "Dashboard",
-      icon: <FaThLarge size={15} />,
-      group: "main",
-    },
-    {
-      id: "pos",
-      label: "Counter POS",
-      icon: <FaCashRegister size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.pos,
-    },
-    {
-      id: "users",
-      label: "Staff",
-      icon: <FaUsers size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.users,
-    },
-    {
-      id: "organization",
-      label: "Organization",
-      icon: <FaBuilding size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.organization,
-    },
-    {
-      id: "roles",
-      label: "Roles & Access",
-      icon: <FaUserTag size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.roles,
-    },
-    {
-      id: "devices",
-      label: "POS Devices",
-      icon: <FaDesktop size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.devices,
-    },
-    {
-      id: "menu",
-      label: "Menu",
-      icon: <FaUtensils size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.menu,
-    },
-    {
-      id: "tables",
-      label: "Tables",
-      icon: <FaChair size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.tables,
-    },
-    {
-      id: "customers",
-      label: "Customers",
-      icon: <FaUserFriends size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.customers,
-    },
-    {
-      id: "offers",
-      label: "Offers",
-      icon: <FaGift size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.offers,
-    },
-    {
-      id: "qr-ordering",
-      label: "QR ordering",
-      icon: <FaQrcode size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS["qr-ordering"],
-    },
-    {
-      id: "kitchen",
-      label: "Kitchen",
-      icon: <FaUtensils size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.kitchen,
-    },
-    {
-      id: "sync",
-      label: "Offline and sync",
-      icon: <FaSyncAlt size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.sync,
-    },
-    {
-      id: "stock",
-      label: "Stock",
-      icon: <FaBoxes size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.stock,
-    },
-    {
-      id: "cash",
-      label: "Cash",
-      icon: <FaMoneyBillWave size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.cash,
-    },
-    {
-      id: "expenses",
-      label: "Expenses",
-      icon: <FaReceipt size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.expenses,
-    },
-    {
-      id: "attendance",
-      label: "Attendance",
-      icon: <FaUserClock size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.attendance,
-    },
-    {
-      id: "invoices",
-      label: "GST invoices",
-      icon: <FaFileInvoiceDollar size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.invoices,
-    },
-    {
-      id: "outlet-settings",
-      label: "Outlet settings",
-      icon: <FaStore size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS["outlet-settings"],
-    },
-    {
-      id: "printing",
-      label: "Printing",
-      icon: <FaPrint size={15} />,
-      group: "main",
-      requiredAnyPerms: PAGE_PERMS.printing,
-    },
-    {
-      id: "security",
-      label: "Security & Audit",
-      icon: <FaShieldAlt size={15} />,
-      group: "manage",
-      requiredAnyPerms: PAGE_PERMS.security,
-    },
-    {
-      id: "platform-users",
-      label: "Platform Admins",
-      icon: <FaUserShield size={15} />,
-      group: "manage",
-      platformOnly: true,
-    },
-    {
-      id: "platform-businesses",
-      label: "Businesses",
-      icon: <FaCity size={15} />,
-      group: "manage",
-      platformOnly: true,
-    },
-    {
-      id: "platform-audit",
-      label: "Platform Audit",
-      icon: <FaClipboardList size={15} />,
-      group: "manage",
-      platformOnly: true,
-    },
-    {
-      id: "platform-rules",
-      label: "Platform Rules",
-      icon: <FaSlidersH size={15} />,
-      group: "manage",
-      platformOnly: true,
-    },
-    {
-      id: "profile",
-      label: "Profile",
-      icon: <FaUser size={15} />,
-      group: "manage",
-    },
-    {
-      id: "settings",
-      label: "Settings",
-      icon: <FaCog size={15} />,
-      group: "manage",
-      requiredAnyPerms: PAGE_PERMS.settings,
-    },
-  ];
-
-  const isNavItemVisible = (item: NavItem) => {
-    if (item.platformOnly) return isPlatformRealm;
-    if (item.requiredAnyPerms && item.requiredAnyPerms.length > 0) {
-      return item.requiredAnyPerms.some((p) => canAnywhere(p));
-    }
-    return true;
+  const visible = (id: NavPageId, platformOnly?: boolean) => {
+    if (platformOnly) return isPlatformRealm;
+    const needs = PAGE_PERMS[id];
+    return !needs || needs.length === 0 || needs.some((p) => canAnywhere(p));
   };
+
+  const sections = NAV_SECTIONS
+    .filter((s) => (s.platformOnly ? isPlatformRealm : true))
+    // A platform admin works on businesses, not on one outlet's counter, so the daily-work groups are hidden for them.
+    .filter((s) => !(isPlatformRealm && ["Daily work", "Money and stock", "People", "Set up"].includes(s.title)))
+    .map((s) => ({ ...s, items: s.items.filter((id) => visible(id, s.platformOnly)) }))
+    .filter((s) => s.items.length > 0);
 
 
   const renderSidebarContent = (isCollapsed: boolean) => (
@@ -309,105 +95,77 @@ export default function Sidebar({
         className="flex-grow-1 overflow-y-auto px-3 py-3 d-flex flex-column"
         style={{ overscrollBehavior: "contain" }}
       >
-        {/* Main Nav */}
-      {!isCollapsed && (
-        <div
-          className="text-uppercase fw-semibold px-2 mb-2"
-          style={{
-            fontSize: "0.68rem",
-            letterSpacing: "0.06em",
-            color: "var(--text-sidebar-muted)",
-          }}
-        >
-          Workspace
-        </div>
-      )}
-      <nav className="d-flex flex-column gap-1 mb-4">
-        {navItems
-          .filter((item) => item.group === "main" && isNavItemVisible(item))
-          .map((item) => (
-            <Link
-              key={item.id}
-              href={PAGE_PATH[item.id]}
-              title={isCollapsed ? item.label : undefined}
-              aria-current={activePage === item.id ? "page" : undefined}
-              aria-disabled={locked && item.id !== "profile" ? true : undefined}
-              className={`pos-nav-btn ${activePage === item.id ? "active" : ""} ${isCollapsed ? "justify-content-center px-2" : ""} ${locked && item.id !== "profile" ? "opacity-50" : ""}`}
-              style={{ textDecoration: "none" }}
-              onClick={(e) => {
-                if (locked && item.id !== "profile") e.preventDefault();
-                else onCloseMobile();
-              }}
-            >
-              <span className="d-flex align-items-center gap-2">
-                {item.icon}
-                {!isCollapsed && <span>{item.label}</span>}
-              </span>
-            </Link>
-          ))}
-      </nav>
-
-      {/* Governance & Account Nav */}
-      {!isCollapsed && (
-        <div
-          className="text-uppercase fw-semibold px-2 mb-2"
-          style={{
-            fontSize: "0.68rem",
-            letterSpacing: "0.06em",
-            color: "var(--text-sidebar-muted)",
-          }}
-        >
-          Governance
-        </div>
-      )}
-      <nav className="d-flex flex-column gap-1 mb-auto">
-        {navItems
-          .filter((item) => item.group === "manage" && isNavItemVisible(item))
-          .map((item) => (
-            <Link
-              key={item.id}
-              href={PAGE_PATH[item.id]}
-              title={isCollapsed ? item.label : undefined}
-              aria-current={activePage === item.id ? "page" : undefined}
-              aria-disabled={locked && item.id !== "profile" ? true : undefined}
-              className={`pos-nav-btn ${activePage === item.id ? "active" : ""} ${isCollapsed ? "justify-content-center px-2" : ""} ${locked && item.id !== "profile" ? "opacity-50" : ""}`}
-              style={{ textDecoration: "none" }}
-              onClick={(e) => {
-                if (locked && item.id !== "profile") e.preventDefault();
-                else onCloseMobile();
-              }}
-            >
-              <span className="d-flex align-items-center gap-2">
-                {item.icon}
-                {!isCollapsed && <span>{item.label}</span>}
-              </span>
-            </Link>
-          ))}
-      </nav>
-
-      {/* Live Status Card */}
-      {!isCollapsed && (
-        <div
-          className="p-3 rounded-3 mt-3"
-          style={{
-            background: "rgba(255, 255, 255, 0.08)",
-            border: "1px solid rgba(255, 255, 255, 0.14)",
-          }}
-        >
-          <div className="d-flex align-items-center gap-2 mb-1">
-            <span
-              className="rounded-circle d-inline-block"
-              style={{ width: 8, height: 8, background: "#4ade80" }}
-            />
-            <span className="fw-semibold" style={{ fontSize: "0.8rem" }}>
-              Service Connected
-            </span>
+        {sections.map((section) => (
+          <div key={section.title} className="mb-3">
+            {!isCollapsed && (
+              <div
+                className="text-uppercase fw-semibold px-2 mb-2"
+                style={{
+                  fontSize: "0.68rem",
+                  letterSpacing: "0.06em",
+                  color: "var(--text-sidebar-muted)",
+                }}
+              >
+                {section.title}
+              </div>
+            )}
+            <nav className="d-flex flex-column gap-1">
+              {section.items.map((id) => {
+                const label = PAGE_TITLE[id] ?? id;
+                const badge = id === "appearance" && hasUnseenNew ? "New" : null;
+                return (
+                  <Link
+                    key={id}
+                    href={PAGE_PATH[id]}
+                    title={isCollapsed ? label : undefined}
+                    aria-current={activePage === id ? "page" : undefined}
+                    aria-disabled={locked && id !== "profile" ? true : undefined}
+                    className={`pos-nav-btn ${activePage === id ? "active" : ""} ${isCollapsed ? "justify-content-center px-2" : ""} ${locked && id !== "profile" ? "opacity-50" : ""}`}
+                    style={{ textDecoration: "none" }}
+                    onClick={(e) => {
+                      if (locked && id !== "profile") e.preventDefault();
+                      else onCloseMobile();
+                    }}
+                  >
+                    <span className="d-flex align-items-center gap-2 min-w-0">
+                      {ICON[id] ?? <FaThLarge />}
+                      {!isCollapsed && <span className="text-truncate">{label}</span>}
+                    </span>
+                    {!isCollapsed && badge && (
+                      <span className="badge rounded-pill" style={{ fontSize: "0.65rem", background: "rgba(255,255,255,0.2)", color: "#fff" }}>
+                        {badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </nav>
           </div>
-          <div style={{ fontSize: "0.71rem", color: "var(--text-sidebar-muted)" }}>
-            Outlet-Managed Session
+        ))}
+
+        {/* Live Status Card */}
+        {!isCollapsed && (
+          <div
+            className="p-3 rounded-3 mt-auto"
+            style={{
+              background: "rgba(255, 255, 255, 0.08)",
+              border: "1px solid rgba(255, 255, 255, 0.14)",
+            }}
+          >
+            <div className="d-flex align-items-center gap-2 mb-1">
+              <span
+                className="rounded-circle d-inline-block"
+                style={{ width: 8, height: 8, background: backendReachable ? "#4ade80" : "#f87171" }}
+              />
+              <span className="fw-semibold" style={{ fontSize: "0.8rem" }}>
+                {backendReachable ? "Service Connected" : "Offline"}
+              </span>
+            </div>
+            <div style={{ fontSize: "0.71rem", color: "var(--text-sidebar-muted)" }}>
+              {user?.realm === "platform" ? "Platform Console" : "Outlet-Managed Session"}
+            </div>
           </div>
-        </div>
-      )}
+        )}
       </div>
     </div>
   );

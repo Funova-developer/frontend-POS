@@ -1,13 +1,8 @@
 "use client";
 
 import SettingsView from "../../components/SettingsView";
-import RouteGuard from "../../components/ui/RouteGuard";
-import { PAGE_PERMS } from "../../data/navData";
 
+/** Open to everyone: each person gets their own preferences. The tabs for bill and workspace appear by permission. */
 export default function SettingsPage() {
-  return (
-    <RouteGuard anyOf={PAGE_PERMS.settings}>
-      <SettingsView />
-    </RouteGuard>
-  );
+  return <SettingsView />;
 }

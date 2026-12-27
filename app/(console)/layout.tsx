@@ -10,8 +10,9 @@ import ForcedTwoStepSetupGate from "../components/ForcedTwoStepSetupGate";
 import Header from "../components/Header";
 import Sidebar from "../components/Sidebar";
 import { useAuth } from "../context/AuthContext";
-import { SearchProvider, useSearch } from "../context/SearchContext";
-import { PAGE_PATH, NavPageId, pageFromPath } from "../data/navData";
+import { BranchProvider, useBranch } from "../context/BranchContext";
+import { SearchProvider, useSearchState } from "../context/SearchContext";
+import { PAGE_PATH, PAGE_TITLE, NavPageId, pageFromPath } from "../data/navData";
 import { getUserRoleLabel } from "../lib/api/types";
 import { deviceAuthApi } from "../lib/api/deviceAuthApi";
 import { terminalStorage } from "../lib/terminalCrypto";
@@ -37,7 +38,8 @@ function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, isAuthenticated, isLoading, logout } = useAuth();
-  const { query, setQuery } = useSearch();
+  const { query, setQuery, available: searchAvailable } = useSearchState();
+  const { activeId } = useBranch();
   const [terminalLocked, setTerminalLocked] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -124,6 +126,11 @@ function Shell({ children }: { children: React.ReactNode }) {
     if (!mustChangePin) router.push(PAGE_PATH[page]);
   };
 
+  // The counter takes the whole screen: no sidebar and no header, so the bill and the menu have room. It has its own menu.
+  if (pathname === PAGE_PATH.pos && !mustChangePin) {
+    return <Suspense fallback={null}><div key={activeId || "none"}>{children}</div></Suspense>;
+  }
+
   return (
     <div className="d-flex min-vh-100 w-100">
       <Sidebar
@@ -136,6 +143,9 @@ function Shell({ children }: { children: React.ReactNode }) {
 
       <div className="d-flex flex-column flex-grow-1 min-w-0">
         <Header
+          title={active ? PAGE_TITLE[found as NavPageId] ?? PAGE_TITLE[active] : "Funova"}
+          platform={user?.realm === "platform" || Boolean(user?.is_platform_admin)}
+          searchEnabled={searchAvailable}
           searchQuery={query}
           onSearchChange={setQuery}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -166,7 +176,8 @@ function Shell({ children }: { children: React.ReactNode }) {
               <strong>PIN change required:</strong> Please set your personal PIN below before using other pages.
             </div>
           )}
-          <Suspense fallback={null}>{children}</Suspense>
+          {/* A new branch means new data: the page starts over for it. */}
+          <Suspense fallback={null}><div key={activeId || "none"}>{children}</div></Suspense>
         </main>
       </div>
     </div>
@@ -176,7 +187,9 @@ function Shell({ children }: { children: React.ReactNode }) {
 export default function ConsoleLayout({ children }: { children: React.ReactNode }) {
   return (
     <SearchProvider>
-      <Shell>{children}</Shell>
+      <BranchProvider>
+        <Shell>{children}</Shell>
+      </BranchProvider>
     </SearchProvider>
   );
 }

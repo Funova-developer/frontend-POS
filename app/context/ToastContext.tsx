@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { usePreferences } from "./PreferencesContext";
 import { FaCheckCircle, FaExclamationCircle, FaExclamationTriangle, FaInfoCircle, FaTimes } from "react-icons/fa";
 
 export type ToastType = "success" | "error" | "warning" | "info";
@@ -88,6 +89,7 @@ function ToastCard({ toast, onClose }: { toast: ToastItem; onClose: (id: number)
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const { prefs } = usePreferences();
 
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, closing: true } : t)));
@@ -123,7 +125,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="fv-toast-stack" aria-live="polite" aria-atomic="false">
+      <div className="fv-toast-stack" data-position={prefs.toastPosition} aria-live="polite" aria-atomic="false">
         {toasts.map((t) => (
           <ToastCard key={t.id} toast={t} onClose={dismissToast} />
         ))}

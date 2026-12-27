@@ -1,4 +1,4 @@
-import { coreRequest } from "../coreApiClient";
+import { coreBlob, coreRequest, coreUpload } from "../coreApiClient";
 
 /**
  * Menu setup of the core API: categories, items, sizes (variants), add-on groups, taxes, and what one outlet changes
@@ -50,6 +50,21 @@ export interface ItemDetail {
   outlet_override: { price_paise: number | null; is_listed: boolean; is_available: boolean; unavailable_until: string | null; unavailable_reason: string | null } | null;
 }
 
+/** Facts about the picture of one item (the picture itself comes from `itemPicture`). */
+export interface ItemImageInfo {
+  item_id: string; has_image: boolean; image_rev: string | null; width_px: number | null; height_px: number | null;
+  size_bytes: number | null; content_type: string | null; max_bytes: number; accepted_types: string[];
+}
+
+/** One item as the sales screens get it from `GET /menu/outlet`. */
+export interface OutletMenuItem {
+  id: string; category_id: string | null; name: string; name_local: string | null; sku: string; short_code: string | null; barcode: string | null;
+  diet: Diet | null; item_type: ItemType; price_paise: number; base_price_paise: number; tax_rate_bp: number; tax_inclusive: boolean;
+  is_active: boolean; listed: boolean; has_image: boolean; image_rev: string | null; available_now: boolean; unavailable_reason: string | null;
+  variants: Variant[]; modifier_groups: { group_id: string; name: string; min_select: number; max_select: number | null; modifiers: { id: string; name: string; price_paise: number; is_default: boolean; available: boolean }[] }[];
+  combo: unknown | null; tags: string[]; spice_level: number | null; prep_time_min: number | null;
+}
+
 export interface ProductPage { data: MenuProduct[]; meta: { page: number; limit: number; total: number; pages: number } }
 export interface ProductQuery { page?: number; limit?: number; search?: string; category_id?: string; active?: "true" | "false" }
 
@@ -81,6 +96,18 @@ export const menuApi = {
   createModifierGroup: (body: ModifierGroupInput, outletId?: string) => coreRequest<ModifierGroup>("/menu/modifier-groups", { method: "POST", body, outletId }),
   updateModifierGroup: (id: string, body: Partial<ModifierGroupInput>, outletId?: string) =>
     coreRequest<ModifierGroup>(`/menu/modifier-groups/${id}`, { method: "PATCH", body, outletId }),
+
+  /** The whole sellable menu of one outlet, with picture versions. Used by the counter and by the menu page for pictures. */
+  outletMenu: (outletId: string) => coreRequest<{ items: OutletMenuItem[]; categories?: Category[]; revision?: string | number }>("/menu/outlet", { outletId }),
+
+  // Pictures of items
+  imageInfo: (id: string, outletId?: string) => coreRequest<ItemImageInfo>(`/menu/items/${id}/image/info`, { outletId }),
+  setImage: (id: string, file: Blob, outletId?: string) => coreUpload<ItemImageInfo>(`/menu/items/${id}/image`, file, { name: "item", outletId, method: "PUT" }),
+  removeImage: (id: string, outletId?: string) => coreRequest<ItemImageInfo>(`/menu/items/${id}/image`, { method: "DELETE", outletId }),
+  async picture(id: string, outletId?: string): Promise<Blob> {
+    const { blob } = await coreBlob(`/menu/items/${id}/image`, { outletId });
+    return blob;
+  },
 
   // One outlet only (needs the outlet id)
   setOutletItem: (outletId: string, id: string, body: { price_paise?: number | null; is_listed?: boolean }) =>

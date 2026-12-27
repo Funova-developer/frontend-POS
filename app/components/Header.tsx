@@ -26,8 +26,14 @@ import { NavPageId } from "../data/navData";
 import { THEME_OPTIONS } from "../lib/themes";
 
 interface HeaderProps {
+  /** The name of the page that is open. */
+  title: string;
+  /** The open page can be searched. */
+  searchEnabled: boolean;
   searchQuery: string;
   onSearchChange: (val: string) => void;
+  /** Platform admins work across businesses: no search, no branch. */
+  platform?: boolean;
   onOpenMobileMenu: () => void;
   userName: string;
   userEmail?: string | null;
@@ -36,16 +42,7 @@ interface HeaderProps {
   onSignOut: () => void;
 }
 
-export default function Header({
-  searchQuery,
-  onSearchChange,
-  onOpenMobileMenu,
-  userName,
-  userEmail,
-  userRole,
-  onNavigate,
-  onSignOut,
-}: HeaderProps) {
+export default function Header({ title, searchEnabled, searchQuery, onSearchChange, platform = false, onOpenMobileMenu, userName, userEmail, userRole, onNavigate, onSignOut }: HeaderProps) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -92,61 +89,32 @@ export default function Header({
     };
   }, []);
 
-  const initials = userName
-    .split(" ")
-    .map((p) => p[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const initials = userName.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+  const dark = prefs.mode === "dark";
+
+  const menuItem = (label: string, icon: React.ReactNode, onClick: () => void, danger = false) => (
+    <button type="button" role="menuitem" onClick={() => { setProfileOpen(false); onClick(); }} className={`df-menu-item ${danger ? "is-danger" : ""}`}>
+      {icon}<span>{label}</span>
+    </button>
+  );
 
   return (
-    <header className="pos-header sticky-top px-3 px-md-4 py-2" style={{ zIndex: 1030 }}>
-      <div
-        className="d-flex align-items-center justify-content-between gap-3 flex-wrap"
-        style={{ minHeight: 50 }}
-      >
-        {/* Left: Mobile Trigger + Search + Live Shift Pill */}
-        <div className="d-flex align-items-center gap-3 flex-grow-1">
-          <button
-            type="button"
-            className="d-none d-lg-flex align-items-center justify-content-center rounded-3 border"
-            style={{
-              width: 36,
-              height: 36,
-              background: "var(--header-input-bg)",
-              borderColor: "var(--border-color)",
-              color: "var(--header-text)",
-              cursor: "pointer",
-            }}
-            onClick={toggleSidebar}
-            title={prefs.sidebarCollapsed ? "Open sidebar" : "Close sidebar"}
-            aria-label={prefs.sidebarCollapsed ? "Open sidebar" : "Close sidebar"}
-          >
-            <FaBars size={15} />
-          </button>
+    <header className="pos-header sticky-top px-3 px-md-4" style={{ zIndex: 1030 }}>
+      <div className="d-flex align-items-center gap-2 gap-md-3" style={{ minHeight: 60 }}>
+        <button type="button" className="df-iconbtn d-none d-lg-grid" onClick={toggleSidebar} aria-label={prefs.sidebarCollapsed ? "Open sidebar" : "Close sidebar"} title={prefs.sidebarCollapsed ? "Open sidebar" : "Close sidebar"}>
+          <span className="df-burger" data-open={!prefs.sidebarCollapsed} aria-hidden="true"><i /><i /><i /></span>
+        </button>
+        <button type="button" className="df-iconbtn d-lg-none" onClick={onOpenMobileMenu} aria-label="Open navigation menu">
+          <span className="df-burger" aria-hidden="true"><i /><i /><i /></span>
+        </button>
 
-          <button
-            type="button"
-            className="d-lg-none d-flex align-items-center justify-content-center rounded-3 border"
-            style={{
-              width: 38,
-              height: 38,
-              background: "var(--header-input-bg)",
-              borderColor: "var(--border-color)",
-              color: "var(--header-text)",
-            }}
-            onClick={onOpenMobileMenu}
-            aria-label="Open navigation menu"
-          >
-            <FaBars size={16} />
-          </button>
+        <div className="min-w-0 me-auto">
+          <h1 className="df-head-title mb-0 text-truncate">{title}</h1>
+        </div>
 
-          <div className="position-relative d-none d-md-block" style={{ width: 300 }}>
-            <FaSearch
-              size={13}
-              className="position-absolute top-50 translate-middle-y"
-              style={{ left: 13, color: "var(--header-muted)" }}
-            />
+        {!platform && searchEnabled && (
+          <div className="position-relative d-none d-md-block" style={{ width: "min(280px, 22vw)" }}>
+            <FaSearch size={12} className="position-absolute top-50 translate-middle-y" style={{ left: 13, color: "var(--header-muted)" }} aria-hidden="true" />
             <input
               ref={searchInputRef}
               type="search"
@@ -164,7 +132,7 @@ export default function Header({
               aria-label="Search"
             />
           </div>
-        </div>
+        )}
 
         {/* Right: Theme Selector + Light/Dark Toggle + Notification Bell + Profile Dropdown */}
         <div className="d-flex align-items-center gap-2 ms-auto">
@@ -620,29 +588,21 @@ export default function Header({
         </div>
       </div>
 
-      {/* Mobile Search Bar */}
-      <div className="position-relative d-md-none mt-2">
-        <FaSearch
-          size={13}
-          className="position-absolute top-50 translate-middle-y"
-          style={{ left: 12, color: "#a6cab8" }}
-        />
-        <input
-          type="search"
-          value={searchQuery}
-          onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search staff, outlets, or audit logs..."
-          className="w-100 py-2 pe-3 rounded-3 border"
-          style={{
-            paddingLeft: 34,
-            fontSize: "0.84rem",
-            background: "rgba(255,255,255,0.1)",
-            borderColor: "rgba(255,255,255,0.18)",
-            color: "#ffffff",
-          }}
-          aria-label="Search"
-        />
-      </div>
-    </header>
+      {!platform && searchEnabled && (
+        <div className="position-relative d-md-none pb-2">
+          <FaSearch size={12} className="position-absolute top-50 translate-middle-y" style={{ left: 13, marginTop: -4, color: "var(--header-muted)" }} aria-hidden="true" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="Search this page…"
+            className="w-100 rounded-3 border"
+            style={{ height: 38, paddingLeft: 34, paddingRight: 12, fontSize: "0.84rem", background: "var(--header-input-bg)", borderColor: "var(--border-color)", color: "var(--header-text)" }}
+            aria-label="Search this page"
+          />
+        </div>
+      )
+      }
+    </header >
   );
 }

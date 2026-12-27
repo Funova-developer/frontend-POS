@@ -113,6 +113,8 @@ export interface CustomerInput {
   address?: string;
   tax_number?: string;
   notes?: string;
+  date_of_birth?: string | null;
+  tags?: string[];
 }
 
 export interface CustomerFull extends PosCustomer {
@@ -122,6 +124,9 @@ export interface CustomerFull extends PosCustomer {
   notes?: string | null;
   loyalty_points?: number;
   created_at?: string;
+  date_of_birth?: string | null;
+  tags?: string[];
+  deleted_at?: string | null;
 }
 
 export const customersApi = {
@@ -134,7 +139,7 @@ export const customersApi = {
     return { data: res.data ?? [], meta: res.meta ?? { total: (res.data ?? []).length, page: 1, limit: 20, pages: 1 } };
   },
   get: (id: string) => coreRequest<CustomerFull>(`/customers/${id}`),
-  create: (body: CustomerInput & { name: string }) =>
+  create: (body: CustomerInput) =>
     coreRequest<CustomerFull>("/customers", { method: "POST", body, idempotencyKey: newUuid() }),
   update: (id: string, body: CustomerInput) => coreRequest<CustomerFull>(`/customers/${id}`, { method: "PATCH", body }),
 };

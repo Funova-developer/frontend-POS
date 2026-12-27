@@ -22,7 +22,10 @@ export interface CustomerOrderRow {
   ordered_at: string; completed_at: string | null;
 }
 export interface CustomerProfile {
-  customer: { id: string; name: string; phone: string | null; email: string | null; address: string | null; tax_number: string | null; notes: string | null; loyalty_points: number };
+  customer: {
+    id: string; name: string; phone: string | null; email: string | null; address: string | null; tax_number: string | null; notes: string | null; loyalty_points: number;
+    tags: string[]; date_of_birth: string | null; deleted_at: string | null; erased_at: string | null; created_at: string;
+  };
   stats: { visits: number; spend_paise: number; average_bill_paise: number; first_visit_at: string | null; last_visit_at: string | null };
   top_items: Array<{ name: string; quantity: number; orders: number }>;
   loyalty: null | {
@@ -31,7 +34,14 @@ export interface CustomerProfile {
     next_tier: null | { name: string; to_go_paise: number };
   };
   recent_orders: CustomerOrderRow[];
+  monthly_spend: Array<{ month: string; visits: number; spend_paise: number }>;
+  order_mix: Array<{ order_type: string; orders: number }>;
+  features: { loyalty: boolean; coupons: boolean; credit: boolean };
+  credit: null | { limit_paise: number; balance_paise: number; available_paise: number; is_active: boolean };
+  coupons_used: Array<{ code: string; name: string; discount_paise: number; bill_number: string | null; used_at: string }>;
+  consents: ConsentRow[];
 }
+export interface ConsentRow { purpose: "transactional" | "marketing"; channel: "sms" | "whatsapp" | "email"; given: boolean; source: string; notice_language: string | null; at: string }
 export interface Paged<T> { data: T[]; meta: { page: number; limit: number; total: number; pages: number } }
 export interface LedgerRow {
   id: string; kind: "earn" | "redeem" | "adjust" | "reverse_earn" | "reverse_redeem"; points: number; balance_after: number;

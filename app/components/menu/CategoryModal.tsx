@@ -29,19 +29,26 @@ export default function CategoryModal({ category, all, outletId, onClose, onSave
     if (ok) { await onSaved(); onClose(); }
   };
 
+  const stations = ["kitchen", "tandoor", "bar"];
   return (
     <Modal open onClose={onClose} title={category ? "Edit category" : "Add a category"} size="md" dismissible={!busy} dirty
-      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void save()} loading={busy}>{category ? "Save" : "Add category"}</Button></>}>
+      description="Categories group the menu and decide which kitchen station makes the items."
+      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void save()} loading={busy}>{category ? "Save category" : "Add category"}</Button></>}>
       <div className="d-flex flex-column gap-3">
-        <FormField label="Name" required error={touched ? nameErr : null}>{(p) => <input className="fv-input" {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={150} />}</FormField>
-        <FormField label="Name in Hindi" optional hint="Shown on bilingual bills and menus.">{(p) => <input className="fv-input" {...p} value={local} onChange={(e) => setLocal(e.target.value)} maxLength={150} />}</FormField>
-        <FormField label="Kitchen station" optional error={touched ? stationErr : null} hint="Which kitchen section makes these items (kitchen, tandoor, bar). Kitchen slips are split by it.">{(p) => <input className="fv-input" {...p} value={station} onChange={(e) => setStation(e.target.value)} placeholder="kitchen" />}</FormField>
+        <div className="mx-g2">
+          <FormField label="Name" required error={touched ? nameErr : null}>{(p) => <input className="fv-input" {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={150} placeholder="Starters" />}</FormField>
+          <FormField label="Name in Hindi" optional hint="Shown on bilingual bills and menus.">{(p) => <input className="fv-input" {...p} value={local} onChange={(e) => setLocal(e.target.value)} maxLength={150} />}</FormField>
+        </div>
+        <FormField label="Kitchen station" optional error={touched ? stationErr : null} hint="Kitchen slips are split by station, so the tandoor only sees its own items.">{(p) => <>
+          <div className="mx-chips mb-2">{stations.map((c) => <button key={c} type="button" className={`mx-chip ${station === c ? "on" : ""}`} aria-pressed={station === c} onClick={() => setStation(station === c ? "" : c)}>{c}</button>)}</div>
+          <input className="fv-input" {...p} value={station} onChange={(e) => setStation(e.target.value)} placeholder="or type your own" />
+        </>}</FormField>
         {parents.length > 0 && (
           <FormField label="Inside another category" optional>{(p) => (
             <Select id={p.id} value={parent} onValueChange={setParent} placeholder="None, this is a main category" options={[{ value: "", label: "None, this is a main category" }, ...parents.map((c) => ({ value: c.id, label: c.name }))]} />
           )}</FormField>
         )}
-        <Switch checked={active} onChange={setActive} label="Show on sales screens" hint="Off hides the category and its items at the counter, but keeps them." />
+        <div className="mx-toggle"><Switch checked={active} onChange={setActive} label="Show on sales screens" hint="Off hides the category and its items at the counter, but keeps them." /></div>
       </div>
     </Modal>
   );

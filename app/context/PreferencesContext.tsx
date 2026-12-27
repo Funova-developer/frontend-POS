@@ -16,6 +16,8 @@ export type AppMode = "light" | "dark";
 export type DensityMode = "comfortable" | "compact";
 export type AccentStyle = "amber" | "emerald";
 export type RadiusStyle = "crisp" | "rounded";
+export type ToastPosition = "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right";
+export const TOAST_POSITIONS: ToastPosition[] = ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"];
 
 export interface AppPreferences {
   mode: AppMode;
@@ -28,6 +30,8 @@ export interface AppPreferences {
   radiusStyle: RadiusStyle;
   defaultPage: NavPageId;
   defaultDeviceName: string;
+  /** Where small "Saved" and error messages appear on this device. */
+  toastPosition: ToastPosition;
 }
 
 const DEFAULT_PREFS: AppPreferences = {
@@ -41,6 +45,7 @@ const DEFAULT_PREFS: AppPreferences = {
   radiusStyle: "crisp",
   defaultPage: "dashboard",
   defaultDeviceName: "Counter Terminal #1",
+  toastPosition: "top-right",
 };
 
 const STORAGE_KEY = "dineflow_preferences_v1";
@@ -67,6 +72,7 @@ function getPrefsSnapshot(): AppPreferences {
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<AppPreferences>;
         cachedPrefs = { ...DEFAULT_PREFS, ...parsed };
+        if (!TOAST_POSITIONS.includes(cachedPrefs.toastPosition)) cachedPrefs = { ...cachedPrefs, toastPosition: DEFAULT_PREFS.toastPosition };
       } else {
         cachedPrefs = DEFAULT_PREFS;
       }
