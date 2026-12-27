@@ -112,6 +112,8 @@ export interface Visit {
   table: { id: string; name: string; floor_name: string; seats: number };
   order_no: number | null; order_status: string | null; table_code: string | null; covers: number | null;
   opened_at: string; expires_at: string; last_seen_at: string; pending_orders: number;
+  /** What the table ordered and how far the kitchen is (pending = not sent yet). */
+  items?: Array<{ name: string; variant_name: string | null; quantity: number; status: "pending" | "sent" | "preparing" | "ready" | "served" | string }>;
   participants: Array<{ id: string; nickname: string | null; phone: string | null; verified: boolean; banned: boolean; last_seen_at: string }>;
 }
 export interface QrStats {

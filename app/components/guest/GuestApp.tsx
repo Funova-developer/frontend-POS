@@ -38,7 +38,10 @@ const QUICK: Array<{ kind: GuestRequest["kind"]; note?: string; icon: string; en
   { kind: "other", note: "Manager please", icon: "⭐", en: "Talk to the manager", hi: "मैनेजर से बात" },
 ];
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
+const errText = (e: unknown) => {
+  if (e instanceof ApiError && e.status === 429) return "You just did that. Please wait a minute and try again.";
+  return e instanceof Error ? e.message : "Something went wrong";
+};
 
 export function GuestApp({ qr }: { qr: string }) {
   const [phase, setPhase] = useState<Phase>("boot");
@@ -349,11 +352,11 @@ export function GuestApp({ qr }: { qr: string }) {
 
       {tab === "bill" && (
         <div className="g-stack" style={{ marginTop: 16 }}>
-          {bill && bill.items.length > 0 ? (
+          {bill && (bill.items?.length ?? 0) > 0 ? (
             <div className="g-panel">
               <h2 className="g-h2">{t("bill")}{bill.order?.order_no ? ` #${bill.order.order_no}` : ""}</h2>
               <div style={{ marginTop: 6 }}>
-                {bill.items.map((it, i) => (
+                {(bill.items ?? []).map((it, i) => (
                   <div className="g-line" key={i}><span>{it.quantity} × {it.name}{it.variant_name ? ` (${it.variant_name})` : ""}{it.by ? <span className="g-muted g-small"> · {it.by}</span> : null}</span><b>{rs(it.line_total_paise)}</b></div>
                 ))}
               </div>
@@ -365,16 +368,16 @@ export function GuestApp({ qr }: { qr: string }) {
               <p className="g-muted g-small" style={{ margin: "6px 0 0" }}>{bill.note || t("payAtCounter")}</p>
             </div>
           ) : <div className="g-panel" style={{ textAlign: "center", padding: 28 }}><div className="g-bigicon" style={{ margin: "0 auto 10px" }} aria-hidden>🧾</div><div className="g-muted">{t("emptyBill")}</div></div>}
-          {bill && bill.items.length > 0 && (
+          {bill && (bill.items?.length ?? 0) > 0 && (
             <div className="g-panel">
               <div className="g-row g-between"><b>{t("split")}</b>
                 <span className="g-qty"><button type="button" aria-label="−" onClick={() => setWays((w) => Math.max(1, w - 1))}>−</button><span>{ways}</span><button type="button" aria-label="+" onClick={() => setWays((w) => Math.min(20, w + 1))}>+</button></span>
               </div>
               {bill.equal_split && <div className="g-line" style={{ marginTop: 6 }}><span className="g-muted">{t("eachPays")}</span><b>{rs(bill.equal_split.shares_paise[0])}</b></div>}
-              {bill.by_guest.length > 1 && bill.by_guest.map((g, i) => <div key={i} className="g-line"><span>{g.is_me ? t("you") : g.nickname ?? "—"}</span><span>{rs(g.items_total_paise)}</span></div>)}
+              {(bill.by_guest?.length ?? 0) > 1 && bill.by_guest.map((g, i) => <div key={i} className="g-line"><span>{g.is_me ? t("you") : g.nickname ?? "—"}</span><span>{rs(g.items_total_paise)}</span></div>)}
             </div>
           )}
-          {!(bill && bill.items.length > 0) && (
+          {!(bill && (bill.items?.length ?? 0) > 0) && (
             <div className="g-panel g-empty">
               <div className="g-bigicon" aria-hidden>🧾</div>
               <b>{lang === "hi" ? "अभी कुछ ऑर्डर नहीं हुआ" : "Nothing ordered yet"}</b>
@@ -382,7 +385,7 @@ export function GuestApp({ qr }: { qr: string }) {
               <button type="button" className="g-btn" style={{ marginTop: 12 }} onClick={() => setTab("menu")}>{t("seeMenu")}</button>
             </div>
           )}
-          {bill && bill.items.length > 0 && s.settings.bill_request_enabled && <button type="button" className="g-btn" disabled={callBusy === "bill"} onClick={() => void call("bill")}>🧾 {t("askBill")}</button>}
+          {bill && (bill.items?.length ?? 0) > 0 && s.settings.bill_request_enabled && <button type="button" className="g-btn" disabled={callBusy === "bill"} onClick={() => void call("bill")}>🧾 {t("askBill")}</button>}
           {token && bill?.final && <RatingCard token={token} qr={qr} lang={lang} onError={say} />}
         </div>
       )}
