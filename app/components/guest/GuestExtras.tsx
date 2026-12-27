@@ -17,6 +17,15 @@ export function Logo({ src, name, className = "g-logo" }: { src: string | null; 
   return <img className={className} src={src} alt={name} onError={() => setBad(src)} />;
 }
 
+/** A picture that never shows a broken icon: if it cannot be loaded it is asked for once more, then `fallback` is shown (nothing by default). The address goes to the browser console so a problem can be traced. */
+export function Pic({ src, className, fallback = null }: { src: string; className?: string; fallback?: React.ReactNode }) {
+  const [tries, setTries] = useState<{ src: string; n: number }>({ src, n: 0 });
+  const n = tries.src === src ? tries.n : 0;
+  if (n >= 2) return <>{fallback}</>;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img key={n} className={className} src={n ? `${src}${src.includes("?") ? "&" : "?"}r=${n}` : src} alt="" loading="lazy" onError={() => { console.warn("[guest] picture did not load:", src.replace(/token=[^&]+/, "token=…")); window.setTimeout(() => setTries({ src, n: n + 1 }), n ? 0 : 1200); }} />;
+}
+
 /** The opening: logo, name, table. It plays once per visit, a tap skips it, and it never blocks the menu from loading underneath. */
 export function GuestWelcome({ look, name, logoSrc, where, lang, inline, onDone }: {
   look: GuestLook; name: string; logoSrc: string | null; where: string | null; lang: Lang; inline?: boolean; onDone: () => void;
@@ -79,10 +88,7 @@ export function GuestBanners({ banners, srcOf }: { banners: Banner[]; srcOf: (b:
           const src = srcOf(b);
           return (
             <article key={b.id} className={`g-banner tone-${b.tone}${src ? " has-pic" : ""}${many ? " many" : ""}`}>
-              {src && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={src} alt="" loading="lazy" />
-              )}
+              {src && <Pic src={src} />}
               <div className="g-banner-copy">
                 {b.title && <h3>{b.title}</h3>}
                 {b.text && <p>{b.text}</p>}
@@ -111,24 +117,27 @@ export function GuestOffers({ offers, lang, onApply, applied }: { offers: GuestO
   return (
     <section className="g-offers" aria-label={t("offersTitle")}>
       <h2 className="g-section-title" style={{ margin: "18px 0 8px" }}>{t("offersTitle")}</h2>
-      <div className="g-offer-track">
-        {offers.map((o) => (
-          <div className="g-offer" key={o.code}>
-            <div className="g-offer-ic" aria-hidden>%</div>
-            <div className="g-offer-main">
-              <b>{offerHead(o, lang)}</b>
-              <small>{o.description || o.name}</small>
-              <small className="g-muted">
-                {o.kind === "percent" && o.max_discount_paise ? `${t("upTo")} ${rs(o.max_discount_paise)}` : ""}
-                {o.kind === "percent" && o.max_discount_paise && o.min_bill_paise ? " · " : ""}
-                {o.min_bill_paise ? `${t("minBill")} ${rs(o.min_bill_paise)}` : ""}
-              </small>
+      <div className={`g-offer-track${offers.length === 1 ? " one" : ""}`}>
+        {offers.map((o) => {
+          const on = applied === o.code;
+          const fine = [o.kind === "percent" && o.max_discount_paise ? `${t("upTo")} ${rs(o.max_discount_paise)}` : "", o.min_bill_paise ? `${t("minBill")} ${rs(o.min_bill_paise)}` : ""].filter(Boolean).join(" · ");
+          return (
+            <div className={`g-offer${on ? " on" : ""}`} key={o.code}>
+              <div className="g-offer-top">
+                <div className="g-offer-ic" aria-hidden>%</div>
+                <div className="g-offer-main">
+                  <b>{offerHead(o, lang)}</b>
+                  <span>{o.description || o.name}</span>
+                  {fine ? <small>{fine}</small> : null}
+                </div>
+              </div>
+              <div className="g-offer-bot">
+                <code>{o.code}</code>
+                <button type="button" className="g-offer-apply" onClick={() => onApply(o.code)} aria-pressed={on}>{on ? `✓ ${t("applied")}` : t("apply")}</button>
+              </div>
             </div>
-            <button type="button" className="g-offer-code" onClick={() => onApply(o.code)} aria-pressed={applied === o.code}>
-              <span>{o.code}</span><em>{applied === o.code ? "✓" : t("apply")}</em>
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

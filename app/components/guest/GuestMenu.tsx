@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "../../guest.css";
 import type { Menu, MenuItem } from "../../lib/api/guestApi";
 import { guestClass, lookVars, type GuestLook } from "../../lib/guestLook";
-import { Logo } from "./GuestExtras";
+import { Logo, Pic } from "./GuestExtras";
 import { fromPrice, itemDesc, itemName, rs, tr, type Lang } from "../../lib/guestText";
 
 /** The look of the guest page without any logic: the real page and the Look studio preview both draw through this.
@@ -69,8 +69,7 @@ function Dish({ item, look, lang, qty, showPrice, canOrder, best, onPick, onQuic
   return (
     <div className={`g-dish${off ? " off" : ""}`} role="group">
       {topPic && (picSrc
-        // eslint-disable-next-line @next/next/no-img-element
-        ? <img className="g-pic-top" src={picSrc} alt="" loading="lazy" />
+        ? <Pic className="g-pic-top" src={picSrc} fallback={ph ? <div className="g-pic-top g-pic-ph" aria-hidden>{itemName(item, lang).charAt(0).toUpperCase()}</div> : null} />
         : ph ? <div className="g-pic-top g-pic-ph" aria-hidden>{itemName(item, lang).charAt(0).toUpperCase()}</div> : null)}
       <div className="g-dish-main">
         <div className="g-row" style={{ gap: 7 }}>
@@ -83,10 +82,7 @@ function Dish({ item, look, lang, qty, showPrice, canOrder, best, onPick, onQuic
         {item.prep_time_min != null && <div className="g-small g-muted" style={{ marginTop: 4 }}>{item.prep_time_min} {t("minutes")}</div>}
       </div>
       <div className="g-dish-side">
-        {pic && !topPic && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="g-pic" src={picSrc!} alt="" loading="lazy" />
-        )}
+        {pic && !topPic && <Pic className="g-pic" src={picSrc!} />}
         {off ? (
           <div className="g-sold">{t("soldOut")}</div>
         ) : canOrder ? (
