@@ -105,3 +105,20 @@ export function tierTone(name: string): TierTone {
   const n = name.toLowerCase();
   return /platinum|diamond/.test(n) ? "platinum" : /gold/.test(n) ? "gold" : /silver/.test(n) ? "silver" : /bronze|copper/.test(n) ? "bronze" : "plain";
 }
+
+/** Where a coupon works, in words: "All outlets", "Main", "Main and Garden", "3 outlets". `names` maps an outlet id to its name. */
+export function scopeLabel(ids: string[] | null | undefined, names: Record<string, string>): string {
+  if (!ids) return "All outlets";
+  const n = ids.map((i) => names[i] ?? "An outlet");
+  if (n.length === 0) return "No outlet";
+  if (n.length === 1) return n[0];
+  if (n.length === 2) return `${n[0]} and ${n[1]}`;
+  return `${n.length} outlets`;
+}
+/** Does a coupon work at this outlet? */
+export const appliesAt = (c: Pick<Coupon, "outlet_ids">, outletId: string) => !c.outlet_ids || c.outlet_ids.includes(outletId);
+/** Why a person cannot change a coupon, for the card. Empty when they can. */
+export function lockedReason(c: Pick<Coupon, "outlet_ids" | "can_edit">): string {
+  if (c.can_edit) return "";
+  return c.outlet_ids ? "Includes an outlet you do not manage" : "Set for every outlet. Only the owner changes it.";
+}

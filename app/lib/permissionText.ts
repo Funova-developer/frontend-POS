@@ -105,7 +105,9 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     items: [
       { key: "customer.view", label: "See customers", help: "Read only." },
       { key: "customer.manage", label: "Add and edit customers", help: "Names, phone numbers and notes." },
-      { key: "marketing.manage", label: "Run offers, coupons and loyalty", help: "Create and stop promotions." },
+      { key: "coupon.manage", label: "Make and change coupons", help: "For the outlets this person is given. A coupon for every outlet needs this for the whole business." },
+      { key: "loyalty.manage", label: "Change loyalty points rules, give or take points", help: "For the outlets this person is given. The business-wide rules need this for the whole business." },
+      { key: "marketing.manage", label: "Send an offer to a group of guests", help: "WhatsApp, SMS or email, only to guests who agreed." },
     ],
   },
   {

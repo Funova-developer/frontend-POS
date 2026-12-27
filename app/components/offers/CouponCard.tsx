@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { FaCheck, FaCopy, FaHashtag, FaRegClock, FaRupeeSign, FaStar, FaUser } from "react-icons/fa";
+import { FaCheck, FaCopy, FaHashtag, FaRegClock, FaRupeeSign, FaStar, FaStore, FaUser } from "react-icons/fa";
 import type { Coupon } from "../../lib/api/crmApi";
 import { formatRupees } from "../../lib/money";
 import { lookOf, offerBig, offerCap, ruleChips, stateOf, usagePercent } from "../../lib/offerText";
@@ -10,8 +10,8 @@ import "../../offers.css";
 const ICONS = { bill: FaRupeeSign, clock: FaRegClock, user: FaUser, count: FaHashtag, star: FaStar };
 
 /** The coupon as the owner sees it: the offer on the left stub, the code, the rules and the use so far on the right. */
-export function CouponTicket({ coupon, bigText, copied, onCopy, children }: {
-  coupon: Coupon; bigText?: string; copied?: boolean; onCopy?: () => void; children?: ReactNode;
+export function CouponTicket({ coupon, bigText, scope, copied, onCopy, children }: {
+  coupon: Coupon; bigText?: string; /** Where it works, in words. Left out for a business with one outlet. */ scope?: string; copied?: boolean; onCopy?: () => void; children?: ReactNode;
 }) {
   const state = stateOf(coupon);
   const rules = ruleChips(coupon);
@@ -36,6 +36,7 @@ export function CouponTicket({ coupon, bigText, copied, onCopy, children }: {
         </div>
         <div className="of-name" title={coupon.name}>{coupon.name}</div>
         <div className="of-rules">
+          {scope && <span className="of-rule of-scope" title="Where it works"><FaStore />{scope}</span>}
           {rules.length === 0 ? <span className="of-rule">Works on any bill</span> : rules.map((r) => { const I = ICONS[r.icon]; return <span key={r.text} className="of-rule"><I />{r.text}</span>; })}
         </div>
         <div className="of-use">

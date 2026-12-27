@@ -95,7 +95,7 @@ export const PAGE_PERMS: Partial<Record<NavPageId, string[]>> = {
   menu: ["catalog.view", "catalog.manage"],
   tables: ["table.manage", "table.operate"],
   customers: ["customer.view", "customer.manage"],
-  offers: ["marketing.manage"],
+  offers: ["coupon.manage", "loyalty.manage"],
   "qr-ordering": ["guest.operate", "guest.manage"],
   kitchen: ["kot.view", "kot.operate"],
   sync: ["sync.view", "sync.manage"],

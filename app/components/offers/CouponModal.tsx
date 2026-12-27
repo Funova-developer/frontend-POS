@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { FaMagic } from "react-icons/fa";
+import { FaCheck, FaMagic } from "react-icons/fa";
 import { crmApi, type Coupon, type CouponInput } from "../../lib/api/crmApi";
 import { formatDateTime } from "../../lib/format";
 import { formatRupees, paiseToInput, percentToBp, rupeesToPaise } from "../../lib/money";
-import { datePresets, makeCode, offerCap, saving } from "../../lib/offerText";
+import { datePresets, makeCode, offerCap, saving, scopeLabel } from "../../lib/offerText";
 import { useAction } from "../../lib/useAction";
+import { useOfferOutlets } from "../../lib/useOfferOutlets";
 import Button from "../ui/Button";
 import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
@@ -36,6 +37,13 @@ export default function CouponModal({ coupon, draft, onClose, onSaved }: { coupo
   const [endsAt, setEndsAt] = useState(coupon ? isoToLocal(coupon.ends_at) : endDefault);
   const [maxUses, setMaxUses] = useState(coupon?.max_uses ? String(coupon.max_uses) : d.maxUses ?? "");
   const [perCustomer, setPerCustomer] = useState(coupon?.max_uses_per_customer ? String(coupon.max_uses_per_customer) : d.perCustomer ?? "");
+  const { all: outlets, mine, everywhere, names, loading: outletsLoading } = useOfferOutlets("coupon.manage");
+  // Every outlet is for someone who holds coupon access for the whole business. A manager of some outlets chooses among their own.
+  const [mode, setMode] = useState<"all" | "some">(coupon ? (coupon.outlet_ids ? "some" : "all") : everywhere ? "all" : "some");
+  const [picked, setPicked] = useState<string[]>(coupon?.outlet_ids ?? []);
+  const onlyOne = !everywhere && mine.length === 1 ? mine[0] : null;
+  const chosen = mode === "some" ? (picked.length || coupon || !onlyOne ? picked : [onlyOne.id]) : [];
+  const pick = (id: string) => setPicked(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
   const [bill, setBill] = useState("1000");
   const [touched, setTouched] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -51,6 +59,7 @@ export default function CouponModal({ coupon, draft, onClose, onSaved }: { coupo
     cap: !cap.trim() || (capPaise ?? 0) > 0 ? null : "Type an amount like 200, or leave empty.",
     minBill: !minBill.trim() || minPaise !== null ? null : "Type an amount like 500, or leave empty.",
     dates: startsAt && endsAt && new Date(endsAt) <= new Date(startsAt) ? "The end must be after the start." : null,
+    outlets: mode === "some" && chosen.length === 0 ? "Choose at least one outlet." : null,
     uses: (!maxUses.trim() || whole(maxUses)) && (!perCustomer.trim() || whole(perCustomer)) ? null : "Use whole numbers, or leave empty.",
   };
   const bad = Object.values(err).some(Boolean);
@@ -65,6 +74,7 @@ export default function CouponModal({ coupon, draft, onClose, onSaved }: { coupo
       min_bill_paise: minBill.trim() ? (minPaise ?? 0) : 0,
       starts_at: fromLocal(startsAt), ends_at: fromLocal(endsAt),
       max_uses: maxUses.trim() ? Number(maxUses) : null, max_uses_per_customer: perCustomer.trim() ? Number(perCustomer) : null,
+      outlet_ids: mode === "all" ? null : chosen,
     };
     const ok = await run(() => (coupon ? crmApi.changeCoupon(coupon.id, body) : crmApi.createCoupon({ ...body, active: true })), {
       success: coupon ? "The coupon was saved." : `${body.code} is ready to use.`, successTitle: "Saved", silent: true, onError: setFormError,
@@ -78,7 +88,10 @@ export default function CouponModal({ coupon, draft, onClose, onSaved }: { coupo
     starts_at: fromLocal(startsAt), ends_at: fromLocal(endsAt), max_uses: whole(maxUses), max_uses_per_customer: whole(perCustomer),
     customer_id: coupon?.customer_id ?? null, customer_name: coupon?.customer_name ?? null, active: true,
     used_count: coupon?.used_count ?? 0, discount_given_paise: coupon?.discount_given_paise ?? 0, created_at: coupon?.created_at ?? new Date().toISOString(),
+    outlet_ids: mode === "all" ? null : chosen, can_edit: true,
   };
+  const scope = scopeLabel(preview.outlet_ids, names);
+  const showScope = outlets.length > 1 || mode === "some";
   const billPaise = rupeesToPaise(bill);
   const sav = value.trim() && !err.value ? saving(preview, billPaise ?? 0) : null;
   const when = preview.starts_at && preview.ends_at ? `${formatDateTime(preview.starts_at)} to ${formatDateTime(preview.ends_at)}`
@@ -120,6 +133,33 @@ export default function CouponModal({ coupon, draft, onClose, onSaved }: { coupo
           </section>
 
           <section className="of-sec">
+            <h5>Where it works</h5>
+            {everywhere && outlets.length > 1 && (
+              <div className="of-seg" role="group" aria-label="Where the coupon works">
+                <button type="button" aria-pressed={mode === "all"} onClick={() => setMode("all")}>Every outlet</button>
+                <button type="button" aria-pressed={mode === "some"} onClick={() => setMode("some")}>Chosen outlets</button>
+              </div>
+            )}
+            {mode === "all" ? (
+              <div className="small text-secondary">{outlets.length > 1 ? "Guests can use it at every outlet, including outlets you add later." : "Guests can use it at your outlet."}</div>
+            ) : onlyOne ? (
+              <div className="small text-secondary">This coupon works at <b>{onlyOne.name}</b>, the outlet you manage.</div>
+            ) : mine.length ? (
+              <>
+                <div className="small text-secondary">{everywhere ? "Pick the outlets." : "Pick from the outlets you manage."} The coupon is refused at the others.</div>
+                <div className="of-outlets" role="group" aria-label="Outlets">
+                  {mine.map((o) => (
+                    <button key={o.id} type="button" className="of-outlet-chip" aria-pressed={chosen.includes(o.id)} onClick={() => pick(o.id)}>
+                      <span className="tick"><FaCheck /></span>{o.name}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : <div className="small text-secondary">{outletsLoading ? "Loading your outlets..." : "No outlet found for you."}</div>}
+            {touched && err.outlets && <div className="text-danger small">{err.outlets}</div>}
+          </section>
+
+          <section className="of-sec">
             <h5>When it works</h5>
             <FormField label="Bill must be at least (₹)" optional error={touched ? err.minBill : null} hint="Measured before the coupon. Empty = any bill.">
               {(p) => <input className="fv-input" {...p} inputMode="decimal" value={minBill} placeholder="500" onChange={(e) => setMinBill(e.target.value)} />}
@@ -153,7 +193,7 @@ export default function CouponModal({ coupon, draft, onClose, onSaved }: { coupo
 
         <aside className="of-prev" aria-label="Preview">
           <div className="cap-l">How it looks to you</div>
-          <CouponTicket coupon={preview} bigText={(kind === "percent" ? valueBp : valuePaise) ? undefined : "—"} />
+          <CouponTicket coupon={preview} scope={showScope ? scope : undefined} bigText={(kind === "percent" ? valueBp : valuePaise) ? undefined : "—"} />
           <div className="of-box">
             <FormField label="Try a bill of (₹)">
               {(p) => <input className="fv-input" {...p} inputMode="decimal" value={bill} onChange={(e) => setBill(e.target.value)} />}
@@ -169,7 +209,7 @@ export default function CouponModal({ coupon, draft, onClose, onSaved }: { coupo
           <ul className="of-sum">
             <li><span>Works <b>{minPaise ? `on bills of ${formatRupees(minPaise)} or more` : "on any bill"}</b>, valid <b>{when}</b>.</span></li>
             <li><span>{whole(maxUses) ? <><b>{whole(maxUses)}</b> uses in all</> : <b>Unlimited uses</b>}{whole(perCustomer) ? <>, <b>{whole(perCustomer) === 1 ? "once" : `${whole(perCustomer)} times`}</b> per guest.</> : "."}{kind === "percent" && offerCap(preview) ? <> Takes off <b>{offerCap(preview)}</b>.</> : null}</span></li>
-            <li><span>The cashier types <b>{preview.code}</b> on the bill.</span></li>
+            <li><span>Works <b>{mode === "all" ? "at every outlet" : `only at ${scope}`}</b>. The cashier types <b>{preview.code}</b> on the bill.</span></li>
           </ul>
         </aside>
       </div>

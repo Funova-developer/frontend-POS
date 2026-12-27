@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { datePresets, endsSoon, makeCode, maxSpend, offerBig, offerCap, offerHeadline, pointsFor, ruleChips, saving, shareText, stateOf, usagePercent } from "./offerText.ts";
+import { appliesAt, datePresets, endsSoon, lockedReason, makeCode, maxSpend, offerBig, offerCap, offerHeadline, pointsFor, ruleChips, saving, scopeLabel, shareText, stateOf, usagePercent } from "./offerText.ts";
 import type { Coupon } from "./api/crmApi.ts";
 
 const base: Coupon = {
   id: "1", code: "WELCOME10", name: "Welcome", description: null, kind: "percent", value: 1000, max_discount_paise: 20000, min_bill_paise: 50000,
   starts_at: null, ends_at: null, max_uses: null, max_uses_per_customer: null, customer_id: null, customer_name: null,
-  active: true, used_count: 0, discount_given_paise: 0, created_at: "2026-01-01T00:00:00Z",
+  active: true, used_count: 0, discount_given_paise: 0, created_at: "2026-01-01T00:00:00Z", outlet_ids: null, can_edit: true,
 };
 const NOW = new Date("2026-12-27T10:00:00+05:30").getTime();
 
@@ -78,4 +78,22 @@ test("tier tone", async () => {
   assert.equal(tierTone("Gold Club"), "gold");
   assert.equal(tierTone("DIAMOND"), "platinum");
   assert.equal(tierTone("Regular"), "plain");
+});
+
+test("where a coupon works", () => {
+  const names = { a: "Main", b: "Garden", c: "Lake" };
+  assert.equal(scopeLabel(null, names), "All outlets");
+  assert.equal(scopeLabel(["a"], names), "Main");
+  assert.equal(scopeLabel(["a", "b"], names), "Main and Garden");
+  assert.equal(scopeLabel(["a", "b", "c"], names), "3 outlets");
+  assert.equal(scopeLabel(["zzz"], names), "An outlet");
+  assert.equal(appliesAt({ outlet_ids: null }, "a"), true);
+  assert.equal(appliesAt({ outlet_ids: ["b"] }, "a"), false);
+  assert.equal(appliesAt({ outlet_ids: ["a", "b"] }, "b"), true);
+});
+
+test("why a coupon is read-only", () => {
+  assert.equal(lockedReason({ outlet_ids: null, can_edit: true }), "");
+  assert.match(lockedReason({ outlet_ids: null, can_edit: false }), /owner/);
+  assert.match(lockedReason({ outlet_ids: ["a", "b"], can_edit: false }), /do not manage/);
 });

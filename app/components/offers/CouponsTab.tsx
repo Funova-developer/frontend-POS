@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FaPen, FaPlus, FaSearch, FaWhatsapp } from "react-icons/fa";
+import { FaLock, FaPen, FaPlus, FaSearch, FaWhatsapp } from "react-icons/fa";
 import { crmApi, type Coupon } from "../../lib/api/crmApi";
 import { ApiError } from "../../lib/apiClient";
 import { formatRupees } from "../../lib/money";
-import { endsSoon, shareText, stateOf, type CouponStateId } from "../../lib/offerText";
+import { appliesAt, endsSoon, lockedReason, scopeLabel, shareText, stateOf, type CouponStateId } from "../../lib/offerText";
 import { useAction } from "../../lib/useAction";
+import { useOfferOutlets } from "../../lib/useOfferOutlets";
 import Button from "../ui/Button";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import { CouponTicket } from "./CouponCard";
@@ -28,6 +29,8 @@ export default function CouponsTab() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
+  const [outlet, setOutlet] = useState("");
+  const { all: outlets, names } = useOfferOutlets("coupon.manage");
   const [editing, setEditing] = useState<{ coupon: Coupon | null; draft?: CouponDraft } | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const { run, busy } = useAction();
@@ -59,8 +62,9 @@ export default function CouponsTab() {
   }, [all]);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return all.filter((c) => inFilter(stateOf(c), filter) && (!q || c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)));
-  }, [all, filter, search]);
+    return all.filter((c) => inFilter(stateOf(c), filter) && (!outlet || appliesAt(c, outlet)) && (!q || c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)));
+  }, [all, filter, search, outlet]);
+  const manyOutlets = outlets.length > 1;
 
   if (error) return <ErrorState message={error} onRetry={() => void load()} />;
   if (rows === null) return <LoadingState label="Loading coupons..." />;
@@ -88,6 +92,12 @@ export default function CouponsTab() {
             <button key={f.id} type="button" className="of-chip" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}<span className="n">{counts[f.id]}</span></button>
           ))}
         </div>
+        {manyOutlets && (
+          <select className="fv-select fv-select-sm of-outlet-pick" value={outlet} onChange={(e) => setOutlet(e.target.value)} aria-label="Show coupons that work at">
+            <option value="">All outlets</option>
+            {outlets.map((o) => <option key={o.id} value={o.id}>Works at {o.name}</option>)}
+          </select>
+        )}
         <div className="ms-auto"><Button leftIcon={<FaPlus size={11} />} onClick={() => setEditing({ coupon: null })}>New coupon</Button></div>
       </div>
 
@@ -101,19 +111,21 @@ export default function CouponsTab() {
           <Button variant="secondary" onClick={() => setEditing({ coupon: null })}>Start from scratch</Button>
         </div>
       ) : shown.length === 0 ? (
-        <div className="of-empty"><h4>No coupons here</h4><p>Nothing matches this filter{search ? ` and "${search}"` : ""}.</p><Button variant="secondary" onClick={() => { setFilter("all"); setSearch(""); }}>Show all coupons</Button></div>
+        <div className="of-empty"><h4>No coupons here</h4><p>Nothing matches this filter{search ? ` and "${search}"` : ""}.</p><Button variant="secondary" onClick={() => { setFilter("all"); setSearch(""); setOutlet(""); }}>Show all coupons</Button></div>
       ) : (
         <div className="of-grid">
           {shown.map((c) => (
-            <CouponTicket key={c.id} coupon={c} copied={copied === c.id} onCopy={() => void copy(c)}>
+            <CouponTicket key={c.id} coupon={c} scope={manyOutlets ? scopeLabel(c.outlet_ids, names) : undefined} copied={copied === c.id} onCopy={() => void copy(c)}>
               <div className="of-foot">
-                <button type="button" role="switch" aria-checked={c.active} className="of-switch" disabled={busy} onClick={() => void toggle(c)} aria-label={`${c.code} is ${c.active ? "on" : "off"}`}>
-                  <i />{c.active ? "On" : "Off"}
-                </button>
+                {c.can_edit ? (
+                  <button type="button" role="switch" aria-checked={c.active} className="of-switch" disabled={busy} onClick={() => void toggle(c)} aria-label={`${c.code} is ${c.active ? "on" : "off"}`}>
+                    <i />{c.active ? "On" : "Off"}
+                  </button>
+                ) : <span className="of-readonly" title={lockedReason(c)}><FaLock />{c.outlet_ids ? "View only" : "Set by the owner"}</span>}
                 <span className="sp" />
                 <Button size="sm" variant="ghost" iconOnly aria-label={`Share ${c.code} on WhatsApp`} title="Share on WhatsApp"
                   onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(shareText(c))}`, "_blank", "noopener,noreferrer")}><FaWhatsapp size={15} /></Button>
-                <Button size="sm" variant="secondary" leftIcon={<FaPen size={10} />} onClick={() => setEditing({ coupon: c })}>Edit</Button>
+                {c.can_edit && <Button size="sm" variant="secondary" leftIcon={<FaPen size={10} />} onClick={() => setEditing({ coupon: c })}>Edit</Button>}
               </div>
             </CouponTicket>
           ))}
