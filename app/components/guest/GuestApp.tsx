@@ -7,7 +7,7 @@ import {
 } from "../../lib/api/guestApi";
 import { DEFAULT_LOOK } from "../../lib/guestLook";
 import { guestStore, rs, tr, type Lang } from "../../lib/guestText";
-import { GuestBanners, GuestOffers, GuestWelcome } from "./GuestExtras";
+import { GuestBanners, GuestWelcome } from "./GuestExtras";
 import { GuestFrame, GuestHeader, GuestMenuView, needsChoice } from "./GuestMenu";
 import { CustomiseSheet, RatingCard, Sheet } from "./GuestSheets";
 
@@ -341,8 +341,7 @@ export function GuestApp({ qr }: { qr: string }) {
 
       {tab === "menu" && (menu
         ? <GuestMenuView picOf={picOf} top={<>
-            {look.banners.length > 0 && <GuestBanners banners={look.banners} srcOf={bannerSrc} />}
-            {look.show_offers && <GuestOffers offers={offers} lang={lang} onApply={(c) => void applyOffer(c)} applied={cart?.coupon?.code ?? s.coupon?.code ?? null} />}
+            <GuestBanners banners={look.banners} srcOf={bannerSrc} lang={lang} offers={look.show_offers ? offers : []} onApply={(c) => void applyOffer(c)} applied={cart?.coupon?.code ?? s.coupon?.code ?? null} />
           </>} raised={count > 0} look={look} lang={lang} menu={menu} qtyOf={qtyOf} canOrder={canOrder} kitchenNote={kitchenNote}
             onPick={(i) => setOpen({ kind: "item", item: i })} onQuick={(i, d) => (needsChoice(i) && (d ?? 1) > 0 ? setOpen({ kind: "item", item: i }) : void quick(i, d))} />
         : <div className="g-stack"><div className="g-skel" /><div className="g-skel" /><div className="g-skel" /></div>)}
@@ -353,8 +352,8 @@ export function GuestApp({ qr }: { qr: string }) {
       {tab === "bill" && (
         <div className="g-stack" style={{ marginTop: 16 }}>
           {bill && (bill.items?.length ?? 0) > 0 ? (
-            <div className="g-panel">
-              <h2 className="g-h2">{t("bill")}{bill.order?.order_no ? ` #${bill.order.order_no}` : ""}</h2>
+            <div className="g-panel g-receipt">
+              <div className="g-receipt-head"><h2 className="g-h2">{t("bill")}{bill.order?.order_no ? ` #${bill.order.order_no}` : ""}</h2>{where && <span className="g-tag">{where.split(" · ")[0]}</span>}</div>
               <div style={{ marginTop: 6 }}>
                 {(bill.items ?? []).map((it, i) => (
                   <div className="g-line" key={i}><span>{it.quantity} × {it.name}{it.variant_name ? ` (${it.variant_name})` : ""}{it.by ? <span className="g-muted g-small"> · {it.by}</span> : null}</span><b>{rs(it.line_total_paise)}</b></div>
@@ -365,6 +364,7 @@ export function GuestApp({ qr }: { qr: string }) {
               <div className="g-line"><span className="g-muted">{t("tax")}</span><span>{rs(bill.tax_paise)}</span></div>
               {bill.other_charges_paise !== 0 && <div className="g-line"><span className="g-muted">{t("charges")}</span><span>{rs(bill.other_charges_paise)}</span></div>}
               <div className="g-line total"><span>{bill.final ? t("youPay") : t("total")}</span><span>{rs(bill.total_paise)}</span></div>
+              {bill.discount_paise > 0 && <div className="g-saved">🎉 {t("youSaved")} {rs(bill.discount_paise)}</div>}
               <p className="g-muted g-small" style={{ margin: "6px 0 0" }}>{bill.note || t("payAtCounter")}</p>
             </div>
           ) : <div className="g-panel" style={{ textAlign: "center", padding: 28 }}><div className="g-bigicon" style={{ margin: "0 auto 10px" }} aria-hidden>🧾</div><div className="g-muted">{t("emptyBill")}</div></div>}
@@ -431,8 +431,9 @@ export function GuestApp({ qr }: { qr: string }) {
         {toast && <div className="g-toast" role="status" style={{ position: "static", transform: "none", margin: "0 auto 10px", width: "fit-content" }}>{toast}</div>}
         {tab === "menu" && count > 0 && (
           <button type="button" className="g-basketbtn" onClick={() => setOpen({ kind: "basket" })}>
+            <span className="g-bk-count" aria-hidden>{count}</span>
             <span className="g-grow" style={{ textAlign: "left" }}>{count} {count === 1 ? t("item") : t("items")}{menu?.show_prices !== false && <small>{rs(cart?.total_paise ?? 0)}</small>}</span>
-            <span>{t("viewBasket")} ›</span>
+            <span className="g-bk-go">{t("viewBasket")} ›</span>
           </button>
         )}
         <nav className="g-nav" role="tablist" aria-label="Menu">

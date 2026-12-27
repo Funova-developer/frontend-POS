@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { GuestOffer } from "../../lib/api/guestApi";
 import type { Banner, GuestLook } from "../../lib/guestLook";
 import { lookVars } from "../../lib/guestLook";
@@ -40,27 +40,59 @@ export function GuestWelcome({ look, name, logoSrc, where, lang, inline, onDone 
     return () => window.clearTimeout(id);
   }, [secs]);
   const title = look.welcome_title?.trim() || name;
+  const [place, floor] = (where ?? "").split(" · ");
   return (
     <div className={`g-welcome g-w-${look.welcome_style}${inline ? " inline" : ""}`} style={{ ...lookVars(look, false), "--w-dur": `${secs}s` } as React.CSSProperties} role="presentation" onClick={() => done.current()}>
       {look.welcome_style === "curtain" && <><i className="g-w-panel l" aria-hidden /><i className="g-w-panel r" aria-hidden /></>}
+      <i className="g-w-glow" aria-hidden /><i className="g-w-glow two" aria-hidden />
       <div className="g-w-body">
-        <Logo src={look.show_logo ? look.logo_url || logoSrc : null} name={name} className="g-w-logo" />
+        <div className="g-w-badge"><Logo src={look.show_logo ? look.logo_url || logoSrc : null} name={name} className="g-w-logo" /></div>
         <h1 className="g-w-title">{title}</h1>
         {look.tagline && <div className="g-w-sub">{look.tagline}</div>}
         {look.welcome_message && <p className="g-w-msg">{look.welcome_message}</p>}
-        {where && <div className="g-w-chip">{where}</div>}
-        <div className="g-w-skip">{t("tapSkip")}</div>
+        {where && <div className="g-w-chip"><b>{place}</b>{floor ? <span>{floor}</span> : null}</div>}
       </div>
+      <div className="g-w-foot" aria-hidden><div className="g-w-bar"><i /></div><div className="g-w-skip">{t("tapSkip")}</div></div>
     </div>
   );
 }
 
-/** Banners and posts. A picture fills the banner; without one the owner's colour does. A banner with a button opens its link. */
-export function GuestBanners({ banners, srcOf }: { banners: Banner[]; srcOf: (b: Banner) => string | null }) {
+type Slide = { kind: "banner"; id: string; b: Banner } | { kind: "offer"; id: string; o: GuestOffer };
+
+const FLAVOURS: Array<[RegExp, string, string]> = [
+  [/birth ?day|b-?day|जन्मदिन/i, "🎂", "birthday"],
+  [/anniversar|सालगिरह/i, "💞", "love"],
+  [/diwali|deepavali|dhanteras|दिवाली|दीवाली/i, "🪔", "gold"],
+  [/holi|होली/i, "🎨", "holi"],
+  [/\beid\b|ramzan|ramadan|ईद/i, "🌙", "night"],
+  [/christmas|xmas|new ?year|nye|क्रिसमस/i, "🎄", "cool"],
+  [/navratri|dussehra|दशहरा|नवरात्र|raksha|rakhi|राखी/i, "🎉", "gold"],
+  [/festiv|festival|त्योहार|उत्सव|mega|bumper/i, "🎉", "party"],
+  [/breakfast|brunch|नाश्ता/i, "🥐", "sun"],
+  [/lunch|लंच/i, "🍱", "sun"],
+  [/dinner|डिनर/i, "🍽️", "night"],
+  [/weekend|sunday|saturday|happy ?hour|वीकेंड/i, "🍹", "party"],
+];
+/** A festival, birthday or anniversary offer gets its own colours and picture from the words the owner used; every other offer wears the restaurant's colour. */
+export const offerFlavour = (o: Pick<GuestOffer, "name" | "description" | "code">): { emoji: string; tone: string } => {
+  const text = `${o.name} ${o.description ?? ""} ${o.code}`;
+  for (const [re, emoji, tone] of FLAVOURS) if (re.test(text)) return { emoji, tone };
+  return { emoji: "%", tone: "brand" };
+};
+
+const offerBig = (o: GuestOffer) => (o.kind === "percent" ? `${o.value / 100}%` : rs(o.value));
+
+/** The hero at the top of the menu: the owner's banners and the live offers, in one swipeable row. A banner with a button opens its link, an offer puts its code on the basket in one tap. */
+export function GuestBanners({ banners, srcOf, offers = [], lang = "en", onApply, applied }: {
+  banners: Banner[]; srcOf: (b: Banner) => string | null; offers?: GuestOffer[]; lang?: Lang; onApply?: (code: string) => void; applied?: string | null;
+}) {
+  const t = tr(lang);
+  const slides = useMemo<Slide[]>(() => [...banners.map((b): Slide => ({ kind: "banner", id: b.id, b })), ...offers.slice(0, 8).map((o): Slide => ({ kind: "offer", id: `o-${o.code}`, o }))], [banners, offers]);
+  const n = slides.length;
   const [idx, setIdx] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const paused = useRef(false);
-  const many = banners.length > 1;
+  const many = n > 1;
   useEffect(() => {
     if (!many) return;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -68,77 +100,64 @@ export function GuestBanners({ banners, srcOf }: { banners: Banner[]; srcOf: (b:
     const id = window.setInterval(() => {
       const el = box.current;
       if (!el || paused.current) return;
-      const w = el.clientWidth;
-      const at = Math.round(el.scrollLeft / (el.scrollWidth / banners.length));
-      el.scrollTo({ left: ((at + 1) % banners.length) * (el.scrollWidth / banners.length), behavior: "smooth" });
-      void w;
-    }, 4800);
+      const step = el.scrollWidth / n;
+      const at = Math.round(el.scrollLeft / step);
+      el.scrollTo({ left: ((at + 1) % n) * step, behavior: "smooth" });
+    }, 5200);
     return () => window.clearInterval(id);
-  }, [many, banners.length]);
-  if (!banners.length) return null;
+  }, [many, n]);
+  if (!n) return null;
   const onScroll = () => {
     const el = box.current;
-    if (!el) return;
-    setIdx(Math.round(el.scrollLeft / (el.scrollWidth / banners.length)));
+    if (el) setIdx(Math.min(n - 1, Math.round(el.scrollLeft / (el.scrollWidth / n))));
   };
   return (
-    <div className="g-banners" onTouchStart={() => { paused.current = true; }} onTouchEnd={() => { window.setTimeout(() => { paused.current = false; }, 4000); }} onMouseEnter={() => { paused.current = true; }} onMouseLeave={() => { paused.current = false; }}>
+    <div className="g-banners" aria-label={t("offersTitle")} onTouchStart={() => { paused.current = true; }} onTouchEnd={() => { window.setTimeout(() => { paused.current = false; }, 4000); }} onMouseEnter={() => { paused.current = true; }} onMouseLeave={() => { paused.current = false; }}>
       <div className="g-banner-track" ref={box} onScroll={onScroll}>
-        {banners.map((b) => {
-          const src = srcOf(b);
+        {slides.map((sl) => {
+          if (sl.kind === "banner") {
+            const b = sl.b;
+            const src = srcOf(b);
+            return (
+              <article key={sl.id} className={`g-banner tone-${b.tone}${src ? " has-pic" : ""}${many ? " many" : ""}`}>
+                {src && <Pic src={src} />}
+                <div className="g-banner-copy">
+                  {b.title && <h3>{b.title}</h3>}
+                  {b.text && <p>{b.text}</p>}
+                  {b.button_label && (b.button_url
+                    ? <a className="g-banner-btn" href={b.button_url} target="_blank" rel="noopener noreferrer">{b.button_label}</a>
+                    : <span className="g-banner-btn">{b.button_label}</span>)}
+                </div>
+              </article>
+            );
+          }
+          const o = sl.o;
+          const on = applied === o.code;
+          const f = offerFlavour(o);
+          const fine = [o.kind === "percent" && o.max_discount_paise ? `${t("upTo")} ${rs(o.max_discount_paise)}` : "", o.min_bill_paise ? `${t("minBill")} ${rs(o.min_bill_paise)}` : ""].filter(Boolean).join(" · ");
           return (
-            <article key={b.id} className={`g-banner tone-${b.tone}${src ? " has-pic" : ""}${many ? " many" : ""}`}>
-              {src && <Pic src={src} />}
+            <article key={sl.id} className={`g-banner g-bn-offer o-${f.tone}${many ? " many" : ""}${on ? " on" : ""}`}>
+              <i className="g-bn-art" aria-hidden>{f.emoji}</i>
               <div className="g-banner-copy">
-                {b.title && <h3>{b.title}</h3>}
-                {b.text && <p>{b.text}</p>}
-                {b.button_label && (b.button_url
-                  ? <a className="g-banner-btn" href={b.button_url} target="_blank" rel="noopener noreferrer">{b.button_label}</a>
-                  : <span className="g-banner-btn">{b.button_label}</span>)}
+                <span className="g-bn-name">{o.name}</span>
+                <h3 className="g-bn-value"><b>{offerBig(o)}</b> <span>{t("offerOff")}</span></h3>
+                {o.description && o.description !== o.name ? <p>{o.description}</p> : null}
+                {fine ? <small>{fine}</small> : null}
+              </div>
+              <div className="g-bn-stub">
+                <code>{o.code}</code>
+                <button type="button" className="g-bn-apply" onClick={() => onApply?.(o.code)} aria-pressed={on}>{on ? `✓ ${t("applied")}` : t("apply")}</button>
               </div>
             </article>
           );
         })}
       </div>
-      {many && <div className="g-dots" aria-hidden>{banners.map((b, i) => <i key={b.id} className={i === idx ? "on" : ""} />)}</div>}
+      {many && <div className="g-dots" aria-hidden>{slides.map((sl, i) => <i key={sl.id} className={i === idx ? "on" : ""} />)}</div>}
     </div>
   );
 }
 
-const offerHead = (o: GuestOffer, lang: Lang) => {
-  const t = tr(lang);
-  return o.kind === "percent" ? `${o.value / 100}% ${t("offerOff")}` : `${rs(o.value)} ${t("offerOff")}`;
-};
-
-/** Offers the restaurant chose to show: one tap puts the code on the basket. */
+/** Kept for the places that still want the offers as their own row; the menu page now shows them inside the hero above. */
 export function GuestOffers({ offers, lang, onApply, applied }: { offers: GuestOffer[]; lang: Lang; onApply: (code: string) => void; applied?: string | null }) {
-  const t = tr(lang);
-  if (!offers.length) return null;
-  return (
-    <section className="g-offers" aria-label={t("offersTitle")}>
-      <h2 className="g-section-title" style={{ margin: "18px 0 8px" }}>{t("offersTitle")}</h2>
-      <div className={`g-offer-track${offers.length === 1 ? " one" : ""}`}>
-        {offers.map((o) => {
-          const on = applied === o.code;
-          const fine = [o.kind === "percent" && o.max_discount_paise ? `${t("upTo")} ${rs(o.max_discount_paise)}` : "", o.min_bill_paise ? `${t("minBill")} ${rs(o.min_bill_paise)}` : ""].filter(Boolean).join(" · ");
-          return (
-            <div className={`g-offer${on ? " on" : ""}`} key={o.code}>
-              <div className="g-offer-top">
-                <div className="g-offer-ic" aria-hidden>%</div>
-                <div className="g-offer-main">
-                  <b>{offerHead(o, lang)}</b>
-                  <span>{o.description || o.name}</span>
-                  {fine ? <small>{fine}</small> : null}
-                </div>
-              </div>
-              <div className="g-offer-bot">
-                <code>{o.code}</code>
-                <button type="button" className="g-offer-apply" onClick={() => onApply(o.code)} aria-pressed={on}>{on ? `✓ ${t("applied")}` : t("apply")}</button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
+  return <GuestBanners banners={[]} srcOf={() => null} offers={offers} lang={lang} onApply={onApply} applied={applied} />;
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "../../guest.css";
+import "../../guest-premium.css";
 import type { Menu, MenuItem } from "../../lib/api/guestApi";
 import { guestClass, lookVars, type GuestLook } from "../../lib/guestLook";
 import { Logo, Pic } from "./GuestExtras";
@@ -34,11 +35,14 @@ export function GuestHeader({ look, lang, setLang, outletName, where, notice, lo
 }) {
   const t = tr(lang);
   const title = look.welcome_title?.trim() || outletName;
+  const [place, floor] = (where ?? "").split(" · ");
   return (
-    <header>
+    <header className="g-head">
       <div className="g-topbar">
         {look.show_logo && <Logo src={look.logo_url || logoSrc || null} name={outletName} />}
-        <div className="g-where">{where ?? outletName}{where && <small>{outletName}</small>}</div>
+        {where
+          ? <div className="g-table"><i aria-hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9h16M6 9v10M18 9v10M3 9l1.5-4h15L21 9" /></svg></i><b>{place}</b>{floor ? <small>{floor}</small> : null}</div>
+          : <div className="g-where">{outletName}</div>}
         {setLang && look.allow_language_switch && (
           <div className="g-lang" role="group" aria-label={t("language")}>
             <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")}>EN</button>
@@ -47,9 +51,9 @@ export function GuestHeader({ look, lang, setLang, outletName, where, notice, lo
         )}
       </div>
       <div className="g-hero">
-        <h1 className="g-h1">{title}</h1>
-        {look.tagline && <div className="g-muted g-small" style={{ marginTop: 3 }}>{look.tagline}</div>}
-        {look.welcome_message && <p className="g-muted" style={{ marginTop: 8, fontSize: "0.9rem" }}>{look.welcome_message}</p>}
+        <h1 className="g-h1 g-display">{title}</h1>
+        {look.tagline && <div className="g-tagline">{look.tagline}</div>}
+        {look.welcome_message && <p className="g-welcome-msg">{look.welcome_message}</p>}
       </div>
       {notice && <div className={`g-notice ${notice.tone}`} role="status">{notice.text}</div>}
     </header>

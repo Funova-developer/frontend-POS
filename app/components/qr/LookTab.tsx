@@ -14,7 +14,7 @@ import Button from "../ui/Button";
 import FormField from "../ui/FormField";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import { GuestFrame, GuestHeader, GuestMenuView } from "../guest/GuestMenu";
-import { GuestBanners, GuestOffers, GuestWelcome } from "../guest/GuestExtras";
+import { GuestBanners, GuestWelcome } from "../guest/GuestExtras";
 import type { GuestOffer } from "../../lib/api/guestApi";
 import { Choice, Section, Toggle } from "./shared";
 import type { Lang } from "../../lib/guestText";
@@ -351,8 +351,7 @@ export default function LookTab({ api, outletName }: { api: QrApi; outletName: s
               <GuestFrame look={draft} dark={resolvedDark} lang={previewLang}>
                 <GuestHeader look={draft} lang={previewLang} setLang={setPreviewLang} outletName={outletName} where="Table 4 · Ground floor" logoSrc={logoUrl} />
                 <GuestMenuView top={<>
-                  {draft.banners.length > 0 && <GuestBanners banners={draft.banners} srcOf={(b) => pics[b.id] ?? null} />}
-                  {draft.show_offers && <GuestOffers offers={previewOffers} lang={previewLang} onApply={() => undefined} />}
+                  <GuestBanners banners={draft.banners} srcOf={(b) => pics[b.id] ?? null} lang={previewLang} offers={draft.show_offers ? previewOffers : []} onApply={() => undefined} />
                 </>} look={draft} lang={previewLang} menu={SAMPLE_MENU} qtyOf={(id) => (id === "i1" ? 1 : 0)} raised canOrder onPick={() => undefined} onQuick={() => undefined} kitchenNote="Ready in about 15 min" />
                 <div className="g-bar"><div className="g-basketbtn"><span className="g-grow">1 {previewLang === "hi" ? "आइटम" : "item"}<small>₹240</small></span><span>{previewLang === "hi" ? "टोकरी देखें" : "View basket"} ›</span></div></div>
               </GuestFrame>
