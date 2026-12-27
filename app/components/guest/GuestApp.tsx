@@ -86,6 +86,7 @@ export function GuestApp({ qr }: { qr: string }) {
 
   const say = useCallback((m: string) => { setToast(m); window.setTimeout(() => setToast((c) => (c === m ? null : c)), 3200); }, []);
 
+  const whyOf = (e: ApiError, where: string) => `${e.code ?? "410"}${e.details && typeof e.details === "object" && "reason" in e.details ? `/${String((e.details as { reason: unknown }).reason)}` : ""} · ${where}`;
   const closeIt = useCallback((why?: string) => { if (why) { setClosedWhy(why); console.warn("[guest] the visit looks closed:", why); } setPhase("closed"); }, []);
   const authLost = useCallback(() => { guestStore.del(qr); tokenRef.current = null; setToken(null); setAttempt((n) => n + 1); }, [qr]);
 
@@ -98,7 +99,7 @@ export function GuestApp({ qr }: { qr: string }) {
     ]);
     for (const r of res) {
       if (r.status === "rejected" && r.reason instanceof ApiError) {
-        if (r.reason.status === 410) { closeIt(`${r.reason.code ?? "410"} · ${["me", "cart", "orders", "order", "requests", "menu", "offers"][res.indexOf(r)] ?? "?"}`); return; }
+        if (r.reason.status === 410) { closeIt(whyOf(r.reason, ["me", "cart", "orders", "order", "requests", "menu", "offers"][res.indexOf(r)] ?? "?")); return; }
         if (r.reason.status === 401) { authLost(); return; }
       }
     }
@@ -179,7 +180,7 @@ export function GuestApp({ qr }: { qr: string }) {
   useEffect(() => {
     const tk = tokenRef.current;
     if (!ready || !tk || tab !== "bill") return;
-    guestApi.bill(tk, ways > 1 ? ways : undefined).then(setBill).catch((e) => { if (e instanceof ApiError && e.status === 410) closeIt(`${e.code ?? "410"} · bill`); });
+    guestApi.bill(tk, ways > 1 ? ways : undefined).then(setBill).catch((e) => { if (e instanceof ApiError && e.status === 410) closeIt(whyOf(e, "bill")); });
   }, [ready, tab, ways, track?.stage, cart?.total_paise, closeIt]);
 
   const setLang = (l: Lang) => {
@@ -196,7 +197,7 @@ export function GuestApp({ qr }: { qr: string }) {
       if (ok) say(ok);
       return r;
     } catch (e) {
-      if (e instanceof ApiError && e.status === 410) { closeIt(`${e.code ?? "410"} · action`); return null; }
+      if (e instanceof ApiError && e.status === 410) { closeIt(whyOf(e, "action")); return null; }
       say(errText(e));
       return null;
     }
