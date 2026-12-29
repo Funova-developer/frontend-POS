@@ -102,3 +102,6 @@ export function Figure({ icon, color, label, value, hint }: { icon: ReactNode; c
     </div>
   );
 }
+
+/** A warning box (amber) that reads on light and dark. */
+export const warnStyle: CSSProperties = { background: tint(BASE.amber, 14), border: `1px solid ${tint(BASE.amber, 40)}`, color: "var(--text-primary, #14181F)", borderRadius: 12, padding: "10px 14px", fontSize: 14 };

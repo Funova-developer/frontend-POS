@@ -29,3 +29,11 @@ test("longDate and clampYmd", () => {
   assert.equal(clampYmd("2026-12-30", undefined, "2026-12-29"), "2026-12-29");
   assert.equal(clampYmd("2026-01-01", "2026-02-01"), "2026-02-01");
 });
+
+test("previousRange is as long as the period and ends the day before it", async () => {
+  const { previousRange, daysBetween } = await import("./calendar.ts");
+  assert.equal(daysBetween("2026-12-23", "2026-12-29"), 6);
+  assert.deepEqual(previousRange({ from: "2026-12-23", to: "2026-12-29" }), { from: "2026-12-16", to: "2026-12-22" });
+  assert.deepEqual(previousRange({ from: "2026-12-01", to: "2026-12-01" }), { from: "2026-11-30", to: "2026-11-30" });
+  assert.equal(previousRange({ from: "", to: "2026-12-29" }), null);
+});

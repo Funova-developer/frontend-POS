@@ -8,6 +8,7 @@ import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import { errText } from "./shared";
+import { Tab, errorStyle } from "../cash/ui";
 
 type Scope = "outlet" | "business";
 
@@ -50,7 +51,7 @@ export function CategoryDialog({ api, open, onClose, onSaved, editing, canBusine
       description={editing ? undefined : "A category groups expenses, like Gas, Vegetables or Rent, so the reports show where the money went."}
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void save()} loading={busy} disabled={!ok}>{editing ? "Save" : "Make category"}</Button></>}>
       <form className="d-flex flex-column gap-3" onSubmit={(e) => { e.preventDefault(); if (ok) void save(); }}>
-        {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{error}</div>}
+        {error && <div role="alert" style={errorStyle}>{error}</div>}
         <FormField label="Name" required>{(p) => <input {...p} className="fv-input" value={name} maxLength={60} autoFocus onChange={(e) => setName(e.target.value)} placeholder="For example: Gas cylinder" />}</FormField>
         <FormField label="Heading" optional hint="Keeps a long list tidy, like Kitchen and stock, or Staff.">
           {(p) => <><input {...p} className="fv-input" list="expense-groups" value={group} maxLength={40} onChange={(e) => setGroup(e.target.value)} /><datalist id="expense-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist></>}
@@ -100,11 +101,11 @@ export function SuggestionsDialog({ api, open, onClose, onAdded, canBusiness, ou
       description="Tick the ones your outlet needs. You can change the names later, and add your own."
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void add()} loading={busy} disabled={!picked.size || busy}>{picked.size ? `Add ${picked.size} categor${picked.size === 1 ? "y" : "ies"}` : "Add"}</Button></>}>
       <div className="d-flex flex-column gap-3">
-        {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{error}</div>}
+        {error && <div role="alert" style={errorStyle}>{error}</div>}
         {canBusiness ? (
           <div className="d-flex flex-wrap gap-2" role="group" aria-label="Who can use them">
-            <button type="button" aria-pressed={scope === "outlet"} className={`pos-pill ${scope === "outlet" ? "active" : ""}`} onClick={() => setScope("outlet")}>Only {outletName}</button>
-            <button type="button" aria-pressed={scope === "business"} className={`pos-pill ${scope === "business" ? "active" : ""}`} onClick={() => setScope("business")}>Every outlet</button>
+            <Tab on={scope === "outlet"} onClick={() => setScope("outlet")}>Only {outletName}</Tab>
+            <Tab on={scope === "business"} onClick={() => setScope("business")}>Every outlet</Tab>
           </div>
         ) : <p className="text-secondary mb-0" style={{ fontSize: "0.84rem" }}>They will be seen only at <strong>{outletName}</strong>.</p>}
         {loadError ? <ErrorState message={loadError} /> : !list ? <LoadingState label="Loading the list..." /> : !groups.length ? <EmptyState title="No suggestions" /> : (

@@ -52,3 +52,19 @@ export function longDate(v: string): string {
 }
 
 export const clampYmd = (v: string, min?: string, max?: string): string => (min && v < min ? min : max && v > max ? max : v);
+
+/** Whole days from a to b (b - a), both "YYYY-MM-DD". */
+export function daysBetween(a: string, b: string): number {
+  const x = parseYmd(a), y = parseYmd(b);
+  if (!x || !y) return 0;
+  return Math.round((Date.UTC(y.y, y.m, y.d) - Date.UTC(x.y, x.m, x.d)) / 86400000);
+}
+
+/** The period just before this one, as long as it: 23-29 Dec (7 days) gives 16-22 Dec. Null when the period has no start or end. */
+export function previousRange(r: { from: string; to: string }): { from: string; to: string } | null {
+  if (!r.from || !r.to) return null;
+  const n = daysBetween(r.from, r.to) + 1;
+  if (n < 1) return null;
+  const to = addDays(r.from, -1);
+  return { from: addDays(to, -(n - 1)), to };
+}

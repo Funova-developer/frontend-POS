@@ -6,7 +6,7 @@ import type { Category, ExpenseApi } from "../../lib/api/expenseApi";
 import { useAction } from "../../lib/useAction";
 import { useToast } from "../../context/ToastContext";
 import Button from "../ui/Button";
-import StatusChip from "../ui/StatusChip";
+import { Card, Chip, COLOR } from "../cash/ui";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import { CategoryDialog, SuggestionsDialog } from "./CategoryDialogs";
 import { errText } from "./shared";
@@ -56,24 +56,27 @@ export default function CategoriesTab({ api, outletName, canManage, canBusiness,
           {canSeeAll && <label className="d-flex align-items-center gap-2" style={{ fontSize: "0.85rem" }}><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />Show every outlet&apos;s categories</label>}
         </div>
       </div>
-      <p className="text-secondary mb-0" style={{ fontSize: "0.84rem" }}>
+      <p className="mb-0" style={{ fontSize: 14, color: COLOR.mute }}>
         {canBusiness ? "A category for every outlet is seen everywhere. A category for one outlet is seen only there." : "You make categories for your own outlet. Categories of the whole business are made by the owner."}
         {" "}A category is never deleted, so old expenses always keep theirs; you can switch it off.
       </p>
 
       {!rows.length ? (
-        <EmptyState title="No categories yet" description="Categories tell you where the money goes: gas, vegetables, rent, salary. Add the ready-made list and change it later, or make your own."
-          action={canManage ? <Button variant="soft" leftIcon={<FaMagic />} onClick={() => setSuggest(true)}>Add ready-made categories</Button> : undefined} />
+        <Card><EmptyState title="No categories yet" description="Categories tell you where the money goes: gas, vegetables, rent, salary. Add the ready-made list and change it later, or make your own."
+          action={canManage ? <Button variant="soft" leftIcon={<FaMagic />} onClick={() => setSuggest(true)}>Add ready-made categories</Button> : undefined} /></Card>
       ) : groups.map(([g, items]) => (
-        <section key={g} aria-label={g}>
-          <h3 className="text-secondary text-uppercase fw-semibold mb-2" style={{ fontSize: "0.72rem", letterSpacing: "0.06em" }}>{g}</h3>
-          <ul className="list-unstyled mb-0 rounded-3 overflow-hidden" style={{ border: "1px solid var(--border-color)" }}>
+        <Card key={g} pad="0" style={{ overflow: "hidden" }}>
+          <div className="d-flex align-items-center justify-content-between gap-2" style={{ padding: "12px 20px", background: "var(--bg-surface-muted, transparent)", borderBottom: `1px solid ${COLOR.line}` }}>
+            <div style={{ fontSize: 15, fontWeight: 700 }}>{g}</div>
+            <span style={{ fontSize: 12.5, color: COLOR.mute }}>{items.length} {items.length === 1 ? "category" : "categories"}</span>
+          </div>
+          <ul className="list-unstyled mb-0">
             {items.map((c, i) => (
-              <li key={c.id} className="d-flex flex-wrap align-items-center gap-2 px-3 py-2" style={{ borderTop: i ? "1px solid var(--border-color)" : undefined, opacity: c.is_active ? 1 : 0.6 }}>
-                <span className="fw-semibold flex-grow-1" style={{ minWidth: 140 }}>{c.name}</span>
-                {c.scope === "business" ? <StatusChip tone="info" dot={false}>All outlets</StatusChip> : <StatusChip tone="neutral" dot={false}>{c.outlet_name ?? outletName} only</StatusChip>}
-                {!c.is_active && <StatusChip tone="warning">Switched off</StatusChip>}
-                <span className="text-secondary text-nowrap" style={{ fontSize: "0.8rem", minWidth: 90, textAlign: "right" }}>{c.used ? `${c.used} expense${c.used === 1 ? "" : "s"}` : "not used yet"}</span>
+              <li key={c.id} className="d-flex flex-wrap align-items-center gap-2" style={{ padding: "12px 20px", borderTop: i ? `1px solid ${COLOR.line}` : undefined, opacity: c.is_active ? 1 : 0.6 }}>
+                <span style={{ fontWeight: 600, flexGrow: 1, minWidth: 140, fontSize: 15 }}>{c.name}</span>
+                {c.scope === "business" ? <Chip tone="blue">All outlets</Chip> : <Chip tone="grey">{c.outlet_name ?? outletName} only</Chip>}
+                {!c.is_active && <Chip tone="amber">Switched off</Chip>}
+                <span style={{ fontSize: 13, color: COLOR.mute, minWidth: 100, textAlign: "right", whiteSpace: "nowrap" }}>{c.used ? `${c.used} expense${c.used === 1 ? "" : "s"}` : "not used yet"}</span>
                 {canManage && c.can_edit && (
                   <span className="d-inline-flex gap-1">
                     <Button size="sm" variant="ghost" onClick={() => setDialog({ editing: c })}>Rename</Button>
@@ -83,7 +86,7 @@ export default function CategoriesTab({ api, outletName, canManage, canBusiness,
               </li>
             ))}
           </ul>
-        </section>
+        </Card>
       ))}
 
       <CategoryDialog api={api} open={!!dialog} editing={dialog?.editing ?? null} onClose={() => setDialog(null)} canBusiness={canBusiness} outletName={outletName} groups={groupNames}

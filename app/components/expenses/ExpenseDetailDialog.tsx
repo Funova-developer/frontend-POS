@@ -17,6 +17,7 @@ import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import BillPicker from "./BillPicker";
 import BillViewer, { BillThumb } from "./BillViewer";
 import { BillChip, errText } from "./shared";
+import { errorStyle, panel } from "../cash/ui";
 
 const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div className="d-flex gap-3 py-1" style={{ fontSize: "0.88rem" }}><dt className="fw-normal text-secondary flex-shrink-0" style={{ width: 130 }}>{label}</dt><dd className="mb-0 flex-grow-1">{children}</dd></div>
@@ -77,7 +78,7 @@ export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onCha
                 <span><strong>Cancelled</strong> by {e.voided_by_name ?? "someone"} on {e.voided_at ? when(e.voided_at) : "-"}. Reason: {e.void_reason}. The money went back to where it came from. This expense stays here for the record.</span>
               </div>
             )}
-            {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{error}</div>}
+            {error && <div role="alert" style={errorStyle}>{error}</div>}
 
             <section>
               <dl className="mb-0">
@@ -95,7 +96,7 @@ export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onCha
             {tax && (
               <section>
                 <Heading>GST in the bill</Heading>
-                <dl className="pos-surface-muted rounded-3 p-3 mb-0 row g-1" style={{ fontSize: "0.88rem" }}>
+                <dl className="p-3 mb-0 row g-1" style={{ ...panel, fontSize: "0.88rem" }}>
                   {tax.map(([k, v]) => <div key={k} className="col-12 d-flex justify-content-between"><dt className="fw-normal text-secondary">{k}</dt><dd className="mb-0 fw-semibold">{v}</dd></div>)}
                   <div className="col-12 d-flex justify-content-between border-top pt-1 mt-1"><dt className="fw-semibold">Amount on the bill</dt><dd className="mb-0 fw-semibold">{formatRupees(e.amount_paise)}</dd></div>
                 </dl>
