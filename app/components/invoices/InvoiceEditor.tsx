@@ -1,27 +1,37 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { FaArrowLeft, FaPlus } from "react-icons/fa";
+import { FaBuilding, FaCalendarAlt, FaListUl, FaPlus, FaRegStickyNote, FaStamp, FaUserTie, FaRupeeSign } from "react-icons/fa";
 import { listOf, type Client, type DraftBody, type Invoice, type InvoicingApi, type Registration, type Rounding } from "../../lib/api/invoicingApi";
+import { GST_STATES } from "../../lib/gstStates";
 import { blankLine, estimate, isIntra, lineFromServer, lineProblems, lineToBody, ROUNDING_LABEL, todayIso, type LineDraft } from "../../lib/invoiceText";
 import { formatRupees } from "../../lib/money";
 import { useToast } from "../../context/ToastContext";
+import { COLOR, errorStyle, Tile } from "../cash/ui";
+import { UnderTabs } from "../expenses/shared";
 import Button from "../ui/Button";
+import DatePicker from "../ui/DatePicker";
 import FormField from "../ui/FormField";
+import Modal from "../ui/Modal";
 import Select from "../ui/Select";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import { ClientForm } from "./ClientsTab";
+import InvoicePreview from "./InvoicePreview";
 import LinesEditor, { nextLineKey } from "./LinesEditor";
-import { errText, StatePick, useHsn } from "./shared";
+import { errText, loadWatermark, Panel, saveWatermark, StatePick, useHsn } from "./shared";
 
-/** Make a new invoice, or change a draft. Nothing gets a number until it is issued, so a draft can be changed freely. */
-export default function InvoiceEditor({ api, invoice, canCreateClient, onBack, onSaved }: { api: InvoicingApi; invoice: Invoice | null; canCreateClient: boolean; onBack: () => void; onSaved: (inv: Invoice) => void }) {
+type EditTab = "edit" | "preview";
+const MARKS = ["ORIGINAL", "DUPLICATE", "COPY", "PAID"];
+
+/** Make a new invoice, or change a draft, in one window with an "Edit details" and a "Preview" tab. Nothing gets a number until it is issued. */
+export default function InvoiceEditor({ api, invoice, canCreateClient, onClose, onSaved }: { api: InvoicingApi; outletId?: string; invoice: Invoice | null; canCreateClient: boolean; onClose: () => void; onSaved: (inv: Invoice) => void }) {
   const [regs, setRegs] = useState<Registration[] | null>(null);
   const [clients, setClients] = useState<Client[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
   const hsn = useHsn(api);
   const toast = useToast();
+  const [tab, setTab] = useState<EditTab>("edit");
 
   const [registrationId, setRegistrationId] = useState(invoice?.registration_id ?? "");
   const [clientId, setClientId] = useState(invoice?.client_id ?? "");
@@ -36,10 +46,12 @@ export default function InvoiceEditor({ api, invoice, canCreateClient, onBack, o
   const [notes, setNotes] = useState(invoice?.notes ?? "");
   const [terms, setTerms] = useState(invoice?.terms ?? "");
   const [lines, setLines] = useState<LineDraft[]>(() => invoice?.lines.length ? invoice.lines.map((l) => lineFromServer(l, nextLineKey())) : [blankLine(nextLineKey())]);
+  const [wm, setWm] = useState(() => (typeof window === "undefined" ? { text: "", logo: false } : loadWatermark()));
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newClient, setNewClient] = useState(false);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -56,6 +68,14 @@ export default function InvoiceEditor({ api, invoice, canCreateClient, onBack, o
 
   const reg = regs?.find((r) => r.id === registrationId) ?? null;
   const client = clients?.find((c) => c.id === clientId) ?? null;
+  // The logo of the chosen GST details, only for the preview.
+  useEffect(() => {
+    let url: string | null = null; let gone = false;
+    if (reg?.has_logo) api.logo(reg.id).then((r) => { if (gone) return; url = URL.createObjectURL(r.blob); setLogoUrl(url); }).catch(() => { if (!gone) setLogoUrl(null); });
+    else { const t = setTimeout(() => { if (!gone) setLogoUrl(null); }, 0); return () => { gone = true; clearTimeout(t); }; }
+    return () => { gone = true; if (url) URL.revokeObjectURL(url); };
+  }, [api, reg?.id, reg?.has_logo]);
+
   // Until the person picks it, the place of supply follows the client (or the seller's own state).
   const effectiveSupply = supplyTouched ? supply : client?.state_code || supply || reg?.state_code || "";
   const intra = isIntra(reg?.state_code, effectiveSupply);
@@ -67,10 +87,13 @@ export default function InvoiceEditor({ api, invoice, canCreateClient, onBack, o
   if (!effectiveSupply) problems.push("Choose the state where the service or goods go.");
   if (lineErrors) problems.push("Fix the items marked in red.");
   if (due && date && due < date) problems.push("The due date is before the invoice date. Change one of them.");
+  const shown = touched && problems.length ? problems[0] : error;
 
-  const save = async (): Promise<Invoice | null> => {
+  const setMark = (next: { text: string; logo: boolean }) => { setWm(next); saveWatermark(next); };
+
+  const save = async () => {
     setTouched(true); setError(null);
-    if (problems.length) return null;
+    if (problems.length) { setTab("edit"); return; }
     setBusy(true);
     const body: DraftBody = {
       registration_id: registrationId, client_id: clientId, invoice_date: date || null, due_date: due || null, place_of_supply: effectiveSupply, reverse_charge: reverse, rates_include_gst: inclusive, rounding,
@@ -78,77 +101,103 @@ export default function InvoiceEditor({ api, invoice, canCreateClient, onBack, o
     };
     try {
       const saved = invoice ? await api.save(invoice.id, body, invoice.version) : await api.create({ ...body, client_id: clientId, lines: body.lines! });
-      return saved;
-    } catch (e) { setError(errText(e)); return null; } finally { setBusy(false); }
+      toast.success("The draft is saved. Check it before you issue.", "Saved"); onSaved(saved);
+    } catch (e) { setError(errText(e)); } finally { setBusy(false); }
   };
 
-  if (loadError && !regs) return <ErrorState message={loadError} onRetry={() => { setLoadError(null); setTries((n) => n + 1); }} />;
-  if (!regs || !clients) return <LoadingState label="Opening the invoice..." />;
-  if (!regs.length) return (
-    <div><Button variant="ghost" leftIcon={<FaArrowLeft />} onClick={onBack}>Back</Button>
-      <div className="alert alert-warning mt-3" role="status">Add your GST details first (the “My GST details” tab). An invoice must say which GSTIN it is issued under.</div></div>
-  );
+  const title = invoice ? `Change draft${invoice.invoice_no ? ` ${invoice.invoice_no}` : ""}` : "New invoice";
+  const footer = <>
+    <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+    {tab === "edit" && <Button variant="soft" onClick={() => setTab("preview")} disabled={busy}>Preview</Button>}
+    <Button loading={busy} onClick={() => void save()}>Save and review</Button>
+  </>;
+  const needSetup = !!regs && !regs.length;
   const e = (v: boolean) => (touched && v ? "Required" : null);
+  const supplyName = GST_STATES.find((s) => s.code === effectiveSupply)?.name ?? "";
+
   return (
-    <div>
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <div className="d-flex align-items-center gap-2"><Button variant="ghost" leftIcon={<FaArrowLeft />} onClick={onBack}>Back</Button><h2 className="h5 fw-bold mb-0">{invoice ? `Change draft${invoice.invoice_no ? ` ${invoice.invoice_no}` : ""}` : "New GST invoice"}</h2></div>
-        {invoice?.corrected_from && <span className="text-secondary" style={{ fontSize: "0.85rem" }}>This corrects {invoice.corrected_from.invoice_no}. When you issue it, the old one is replaced.</span>}
-      </div>
-      {(touched && problems.length ? problems[0] : error) && <div className="alert alert-danger py-2" role="alert">{touched && problems.length ? problems[0] : error}</div>}
-      <div className="row g-3">
-        <div className="col-12 col-xl-8 d-flex flex-column gap-3">
-          <section className="pos-surface p-3">
-            <h3 className="h6 fw-bold">Who and when</h3>
-            <div className="row g-3">
-              <div className="col-md-6"><FormField label="Billed by (your GSTIN)" required error={e(!registrationId)} hint={reg ? `${reg.legal_name} · ${reg.state ?? ""}` : undefined}>{(x) => <Select id={x.id} value={registrationId} onValueChange={setRegistrationId} options={regs.map((r) => ({ value: r.id, label: `${r.label} · ${r.gstin}` }))} />}</FormField></div>
-              <div className="col-md-6">
-                <FormField label="Billed to (client)" required error={e(!clientId)} hint={client ? `${client.gstin ?? "No GSTIN"}${client.state ? ` · ${client.state}` : ""}` : undefined}>
-                  {(x) => <Select id={x.id} value={clientId} searchable placeholder="Choose a client" onValueChange={setClientId} options={clients.map((c) => ({ value: c.id, label: c.name, description: c.gstin ?? undefined }))} />}
-                </FormField>
-                {canCreateClient && <Button variant="ghost" size="sm" leftIcon={<FaPlus />} onClick={() => setNewClient(true)}>Add a new client</Button>}
+    <Modal open onClose={onClose} title={title} icon={<FaRupeeSign />} size="xl" dirty dismissible={!busy} footer={needSetup ? undefined : footer}
+      description={invoice?.corrected_from ? `This corrects ${invoice.corrected_from.invoice_no}. When you issue it, the old one is replaced.` : "A draft has no number yet. The number is given when you issue it."}>
+      {loadError && !regs ? <ErrorState message={loadError} onRetry={() => { setLoadError(null); setTries((n) => n + 1); }} /> :
+        !regs || !clients ? <LoadingState label="Opening the invoice..." /> :
+        needSetup ? <div className="alert alert-warning mb-0" role="status">Add your GST details first (the “My GST details” tab). An invoice must say which GSTIN it is issued under.</div> : (
+          <div className="d-flex flex-column gap-3">
+            <UnderTabs tabs={[{ id: "edit" as EditTab, label: "Edit details" }, { id: "preview" as EditTab, label: "Preview" }]} value={tab} onChange={setTab} />
+            {shown && <div role="alert" style={errorStyle}>{shown}</div>}
+
+            {tab === "edit" ? (
+              <div className="row g-3">
+                <div className="col-12 col-xl-8 d-flex flex-column gap-3">
+                  <Panel icon={<FaBuilding />} title="Billed by" sub="The GST registration this invoice is issued under">
+                    <FormField label="GST details" required error={e(!registrationId)} hint={reg ? `${reg.legal_name} · GSTIN ${reg.gstin}` : undefined}>
+                      {(x) => <Select id={x.id} value={registrationId} onValueChange={setRegistrationId} options={regs.map((r) => ({ value: r.id, label: r.label, description: `${r.gstin}${r.state ? ` · ${r.state}` : ""}` }))} />}
+                    </FormField>
+                  </Panel>
+                  <Panel icon={<FaUserTie />} title="Client details" sub="Who the invoice is for" right={canCreateClient ? <Button variant="soft" size="sm" leftIcon={<FaPlus />} onClick={() => setNewClient(true)}>New client</Button> : undefined}>
+                    <FormField label="Client" required error={e(!clientId)} hint={client ? `${client.gstin ?? "No GSTIN"}${client.state ? ` · ${client.state}` : ""}` : "Type to search by name or GSTIN"}>
+                      {(x) => <Select id={x.id} value={clientId} searchable placeholder="Choose a client" onValueChange={setClientId} options={clients.map((c) => ({ value: c.id, label: c.name, description: [c.gstin, c.state].filter(Boolean).join(" · ") || undefined }))} />}
+                    </FormField>
+                  </Panel>
+                  <Panel icon={<FaCalendarAlt />} title="Dates and place of supply" sub="The state decides CGST + SGST or IGST">
+                    <div className="row g-3">
+                      <div className="col-md-4"><FormField label="Invoice date">{(x) => <DatePicker id={x.id} value={date} onChange={setDate} />}</FormField></div>
+                      <div className="col-md-4"><FormField label="Due date" optional>{(x) => <DatePicker id={x.id} value={due} min={date || undefined} clearable onChange={setDue} />}</FormField></div>
+                      <div className="col-md-4"><FormField label="Your reference" optional hint="Order or PO number">{(x) => <input className="fv-input" {...x} value={reference} maxLength={100} onChange={(ev) => setReference(ev.target.value)} />}</FormField></div>
+                      <div className="col-12"><FormField label="Place of supply" required error={e(!effectiveSupply)} hint={reg && effectiveSupply ? (intra ? "Same state as you: CGST + SGST is charged." : "Another state: IGST is charged.") : "The state where the goods or service go."}>{(x) => <StatePick id={x.id} value={effectiveSupply} invalid={touched && !effectiveSupply} onChange={(v) => { setSupply(v); setSupplyTouched(true); }} />}</FormField></div>
+                    </div>
+                  </Panel>
+                  <Panel icon={<FaListUl />} title="Items" sub="Search the HSN or SAC code by number or name; the usual GST rate comes with it">
+                    <LinesEditor lines={lines} onChange={setLines} hsn={hsn} showErrors={touched} />
+                  </Panel>
+                  <Panel icon={<FaRegStickyNote />} title="Notes and terms" sub="Printed at the bottom of the invoice">
+                    <div className="row g-3">
+                      <div className="col-md-6"><FormField label="Note for the client" optional>{(x) => <textarea className="fv-input" {...x} rows={3} maxLength={1000} value={notes} onChange={(ev) => setNotes(ev.target.value)} />}</FormField></div>
+                      <div className="col-md-6"><FormField label="Terms" optional hint={reg?.terms && !terms ? "Empty means your usual terms are printed." : undefined}>{(x) => <textarea className="fv-input" {...x} rows={3} maxLength={1000} value={terms} onChange={(ev) => setTerms(ev.target.value)} />}</FormField></div>
+                    </div>
+                  </Panel>
+                </div>
+                <div className="col-12 col-xl-4 d-flex flex-column gap-3">
+                  <div className="position-sticky d-flex flex-column gap-3" style={{ top: 0 }}>
+                    <Tile fill="theme" label="Invoice total" value={formatRupees(est.total)} hint={`${formatRupees(est.taxable)} before GST · ${intra ? "CGST + SGST" : "IGST"} ${formatRupees(est.cgst + est.sgst + est.igst)}`} />
+                    <Panel icon={<FaRupeeSign />} title="Amount options">
+                      <label className="d-flex align-items-start gap-2 mb-2"><input type="checkbox" className="mt-1" checked={inclusive} onChange={(ev) => setInclusive(ev.target.checked)} /><span style={{ fontSize: 14 }}>The rates I typed already include GST</span></label>
+                      <label className="d-flex align-items-start gap-2 mb-3"><input type="checkbox" className="mt-1" checked={reverse} onChange={(ev) => setReverse(ev.target.checked)} /><span style={{ fontSize: 14 }}>Tax is paid by the client (reverse charge)</span></label>
+                      <FormField label="Round off">{(x) => <Select id={x.id} value={rounding} onValueChange={(v) => setRounding(v as Rounding)} options={(Object.keys(ROUNDING_LABEL) as Rounding[]).map((r) => ({ value: r, label: ROUNDING_LABEL[r] }))} />}</FormField>
+                      <div style={{ fontSize: 12.5, color: COLOR.mute }} data-testid="estimate">An estimate while you type. The exact amount is worked out when you save.</div>
+                    </Panel>
+                    <WatermarkBox wm={wm} onChange={setMark} hasLogo={!!reg?.has_logo} />
+                  </div>
+                </div>
               </div>
-              <div className="col-md-4"><FormField label="Invoice date">{(x) => <input className="fv-input" {...x} type="date" value={date} onChange={(ev) => setDate(ev.target.value)} />}</FormField></div>
-              <div className="col-md-4"><FormField label="Due date" optional>{(x) => <input className="fv-input" {...x} type="date" value={due} min={date || undefined} onChange={(ev) => setDue(ev.target.value)} />}</FormField></div>
-              <div className="col-md-4"><FormField label="Your reference" optional hint="Order or PO number">{(x) => <input className="fv-input" {...x} value={reference} maxLength={100} onChange={(ev) => setReference(ev.target.value)} />}</FormField></div>
-              <div className="col-12"><FormField label="Place of supply" required error={e(!effectiveSupply)} hint={reg && effectiveSupply ? (intra ? "Same state as you: CGST + SGST is charged." : "Another state: IGST is charged.") : "The state where the goods or service go."}>{(x) => <StatePick id={x.id} value={effectiveSupply} onChange={(v) => { setSupply(v); setSupplyTouched(true); }} />}</FormField></div>
-            </div>
-          </section>
-          <section className="pos-surface p-3">
-            <h3 className="h6 fw-bold mb-3">Items</h3>
-            <LinesEditor lines={lines} onChange={setLines} hsn={hsn} showErrors={touched} />
-          </section>
-          <section className="pos-surface p-3">
-            <h3 className="h6 fw-bold">Notes</h3>
-            <div className="row g-3">
-              <div className="col-md-6"><FormField label="Note for the client" optional>{(x) => <textarea className="fv-input" {...x} rows={3} maxLength={1000} value={notes} onChange={(ev) => setNotes(ev.target.value)} />}</FormField></div>
-              <div className="col-md-6"><FormField label="Terms" optional hint={reg?.terms && !terms ? "Empty means your usual terms are printed." : undefined}>{(x) => <textarea className="fv-input" {...x} rows={3} maxLength={1000} value={terms} onChange={(ev) => setTerms(ev.target.value)} />}</FormField></div>
-            </div>
-          </section>
-        </div>
-        <div className="col-12 col-xl-4">
-          <div className="pos-surface p-3 position-sticky" style={{ top: 12 }}>
-            <h3 className="h6 fw-bold">Amount</h3>
-            <div className="d-flex flex-column gap-1 mb-3" style={{ fontSize: "0.9rem" }} data-testid="estimate">
-              <Row k="Before GST" v={formatRupees(est.taxable)} />
-              {intra ? <><Row k="CGST" v={formatRupees(est.cgst)} /><Row k="SGST" v={formatRupees(est.sgst)} /></> : <Row k="IGST" v={formatRupees(est.igst)} />}
-              <hr className="my-1" />
-              <Row k="Total" v={formatRupees(est.total)} strong />
-              <div className="text-secondary" style={{ fontSize: "0.76rem" }}>An estimate while you type. The exact amount (and round off) is worked out when you save.</div>
-            </div>
-            <label className="d-flex align-items-start gap-2 mb-2"><input type="checkbox" className="mt-1" checked={inclusive} onChange={(ev) => setInclusive(ev.target.checked)} /><span style={{ fontSize: "0.88rem" }}>The rates I typed already include GST</span></label>
-            <label className="d-flex align-items-start gap-2 mb-3"><input type="checkbox" className="mt-1" checked={reverse} onChange={(ev) => setReverse(ev.target.checked)} /><span style={{ fontSize: "0.88rem" }}>Tax is paid by the client (reverse charge)</span></label>
-            <FormField label="Round off">{(x) => <select className="fv-input" {...x} value={rounding} onChange={(ev) => setRounding(ev.target.value as Rounding)}>{(Object.keys(ROUNDING_LABEL) as Rounding[]).map((r) => <option key={r} value={r}>{ROUNDING_LABEL[r]}</option>)}</select>}</FormField>
-            <div className="d-grid gap-2 mt-3">
-              <Button loading={busy} onClick={async () => { const s = await save(); if (s) { toast.success("The draft is saved. Check it before you issue.", "Saved"); onSaved(s); } }}>Save and review</Button>
-              <Button variant="secondary" onClick={onBack} disabled={busy}>Cancel</Button>
-            </div>
-            <p className="text-secondary mt-2 mb-0" style={{ fontSize: "0.76rem" }}>A draft has no invoice number yet. The number is given when you issue it, and after that the invoice cannot be changed.</p>
+            ) : (
+              <div className="d-flex flex-column gap-3">
+                <WatermarkBox wm={wm} onChange={setMark} hasLogo={!!reg?.has_logo} compact />
+                <InvoicePreview d={{ reg, client, logoUrl, invoiceNo: invoice?.invoice_no ?? null, date, due, reference, supplyName, lines, est, intra, inclusive, reverse, notes, terms, watermark: wm }} />
+              </div>
+            )}
           </div>
-        </div>
-      </div>
+        )}
       {newClient && <ClientForm api={api} client={null} onClose={() => setNewClient(false)} onSaved={(c) => { setClients((l) => [...(l ?? []), c]); setClientId(c.id); setNewClient(false); }} />}
-    </div>
+    </Modal>
   );
 }
-const Row = ({ k, v, strong }: { k: string; v: string; strong?: boolean }) => <div className="d-flex justify-content-between"><span className={strong ? "fw-bold" : "text-secondary"}>{k}</span><span className={strong ? "fw-bold" : ""} style={{ fontVariantNumeric: "tabular-nums" }}>{v}</span></div>;
+
+/** A faint word or the logo across the invoice, like the old software. It is kept in this browser. */
+export function WatermarkBox({ wm, onChange, hasLogo, compact }: { wm: { text: string; logo: boolean }; onChange: (w: { text: string; logo: boolean }) => void; hasLogo: boolean; compact?: boolean }) {
+  const none = !wm.text && !wm.logo;
+  const pill = (on: boolean, label: string, click: () => void) => (
+    <button key={label} type="button" aria-pressed={on} onClick={click} className="border-0" style={{ padding: "6px 14px", borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: "pointer", background: on ? "var(--accent)" : "var(--bg-surface-muted, rgba(0,0,0,.06))", color: on ? "var(--accent-contrast, #fff)" : "inherit" }}>{label}</button>
+  );
+  const body = (
+    <div className="d-flex flex-column gap-2">
+      <div className="d-flex flex-wrap gap-2">
+        {pill(none, "None", () => onChange({ text: "", logo: false }))}
+        {MARKS.map((m) => pill(wm.text === m, m, () => onChange({ text: m, logo: false })))}
+        {hasLogo && pill(wm.logo && !wm.text, "My logo", () => onChange({ text: "", logo: true }))}
+      </div>
+      <input className="fv-input" aria-label="Your own watermark word" placeholder="Or type your own word" maxLength={30} value={MARKS.includes(wm.text) ? "" : wm.text} onChange={(ev) => onChange({ text: ev.target.value, logo: false })} />
+    </div>
+  );
+  if (compact) return <div className="d-flex flex-wrap align-items-center gap-3"><span className="d-inline-flex align-items-center gap-2" style={{ fontWeight: 700, fontSize: 14 }}><FaStamp aria-hidden="true" /> Watermark</span>{body}</div>;
+  return <Panel icon={<FaStamp />} title="Watermark" sub="A faint word across the paper. Shown in the preview and in downloads.">{body}</Panel>;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FaArrowLeft, FaBan, FaCheckCircle, FaDownload, FaFileInvoice, FaPaperPlane, FaPen, FaPrint, FaTrash } from "react-icons/fa";
+import { FaBan, FaCheckCircle, FaDownload, FaFileInvoice, FaPaperPlane, FaPen, FaPrint, FaTrash } from "react-icons/fa";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import type { Finding, Invoice, InvoicingApi, LineBody, PayMethod } from "../../lib/api/invoicingApi";
@@ -9,19 +9,26 @@ import { ApiError } from "../../lib/apiClient";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { blankLine, DOC_LABEL, emailLooksRight, lineToBody, mailtoLink, METHOD_LABEL, sendText, sortFindings, STATUS_LOOK, todayIso, whatsappLink, type LineDraft } from "../../lib/invoiceText";
 import { formatRupees, paiseToInput, rupeesToPaise } from "../../lib/money";
+import { Chip, COLOR, errorStyle, Tile, type Tone } from "../cash/ui";
 import Button from "../ui/Button";
+import DatePicker from "../ui/DatePicker";
+import Select from "../ui/Select";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
-import StatusChip from "../ui/StatusChip";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import LinesEditor, { nextLineKey } from "./LinesEditor";
-import { errText, useHsn } from "./shared";
+import { errText, loadWatermark, Panel, saveWatermark, useHsn } from "./shared";
+import { WatermarkBox } from "./InvoiceEditor";
 
 type Dlg = null | "pay" | "cancel" | "credit" | "send" | "delete" | { removePayment: string };
 
 /** One invoice: the paper as the client sees it, what is owed, and everything that can be done with it. */
-export default function InvoiceDetail({ api, outletId, id, onBack, onEdit, onOpen, onChanged }: { api: InvoicingApi; outletId: string; id: string; onBack: () => void; onEdit: (inv: Invoice) => void; onOpen: (id: string) => void; onChanged: () => void }) {
+export default function InvoiceDetail(p: { api: InvoicingApi; outletId: string; id: string | null; onBack: () => void; onEdit: (inv: Invoice) => void; onOpen: (id: string) => void; onChanged: () => void }) {
+  return p.id ? <Detail key={p.id} {...p} id={p.id} /> : null;
+}
+
+function Detail({ api, outletId, id, onBack, onEdit, onOpen, onChanged }: { api: InvoicingApi; outletId: string; id: string; onBack: () => void; onEdit: (inv: Invoice) => void; onOpen: (id: string) => void; onChanged: () => void }) {
   const { can } = useAuth();
   const toast = useToast();
   const [inv, setInv] = useState<Invoice | null>(null);
@@ -35,6 +42,7 @@ export default function InvoiceDetail({ api, outletId, id, onBack, onEdit, onOpe
   const [docError, setDocError] = useState<string | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [frameH, setFrameH] = useState(900);
+  const [wm, setWm] = useState(() => (typeof window === "undefined" ? { text: "", logo: false } : loadWatermark()));
 
   const load = useCallback(async () => {
     try { const r = await api.get(id); setInv(r); setError(null); return r; } catch (e) { setError(errText(e)); return null; }
@@ -46,10 +54,10 @@ export default function InvoiceDetail({ api, outletId, id, onBack, onEdit, onOpe
   useEffect(() => {
     if (!stamp) return;
     let live = true; let url: string | null = null;
-    api.document(id, "html").then(({ blob }) => { if (!live) return; url = URL.createObjectURL(blob); setDocUrl(url); setDocError(null); })
+    api.document(id, "html", wm).then(({ blob }) => { if (!live) return; url = URL.createObjectURL(blob); setDocUrl(url); setDocError(null); })
       .catch((e) => { if (live) setDocError(errText(e)); });
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [api, id, stamp]);
+  }, [api, id, stamp, wm]);
 
   const isDraft = inv?.status === "draft";
   useEffect(() => {
@@ -69,14 +77,15 @@ export default function InvoiceDetail({ api, outletId, id, onBack, onEdit, onOpe
   const download = async (format: "pdf" | "png") => {
     setBusy(true);
     try {
-      const { blob, filename } = await api.document(id, format);
+      const { blob, filename } = await api.document(id, format, wm);
       const u = URL.createObjectURL(blob); const a = document.createElement("a");
       a.href = u; a.download = filename.includes(".") ? filename : `${filename}.${format}`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(u);
     } catch (e) { toast.error(errText(e), "Could not download"); } finally { setBusy(false); }
   };
 
-  if (error && !inv) return <div><Button variant="ghost" leftIcon={<FaArrowLeft />} onClick={onBack}>Back</Button><ErrorState message={error} onRetry={() => void load()} /></div>;
-  if (!inv) return <LoadingState label="Opening the invoice..." />;
+  const shell = (children: React.ReactNode) => <Modal open onClose={onBack} size="xl" icon={<FaFileInvoice />} title="Invoice" dismissible={!busy}>{children}</Modal>;
+  if (error && !inv) return shell(<ErrorState message={error} onRetry={() => void load()} />);
+  if (!inv) return shell(<LoadingState label="Opening the invoice..." />);
 
   const look = STATUS_LOOK[inv.status];
   const label = inv.invoice_no ?? (isDraft ? "Draft" : DOC_LABEL[inv.doc_type]);
@@ -87,6 +96,9 @@ export default function InvoiceDetail({ api, outletId, id, onBack, onEdit, onOpe
   const canCancel = inv.actions.can_cancel && can("bill.cancel", outletId);
   const canCredit = inv.actions.can_credit_note && can("bill.cancel", outletId);
   const canWrite = can("bill.create", outletId);
+  const overdue = inv.status === "issued" && inv.is_overdue;
+  const chipTone: Tone = overdue ? "red" : ({ neutral: "grey", info: "blue", success: "green", danger: "red", warning: "amber" } as Record<string, Tone>)[look.tone] ?? "grey";
+  const setMark = (w: { text: string; logo: boolean }) => { setWm(w); saveWatermark(w); };
 
   const issue = async () => {
     setBusy(true);
@@ -100,107 +112,101 @@ export default function InvoiceDetail({ api, outletId, id, onBack, onEdit, onOpe
     } finally { setBusy(false); }
   };
 
+  const due = inv.due_paise;
   return (
-    <div>
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <div className="d-flex align-items-center gap-2 flex-wrap">
-          <Button variant="ghost" leftIcon={<FaArrowLeft />} onClick={onBack}>All invoices</Button>
-          <h2 className="h5 fw-bold mb-0" data-testid="invoice-title">{label}</h2>
-          <StatusChip tone={inv.status === "issued" && inv.is_overdue ? "danger" : look.tone}>{inv.status === "issued" && inv.is_overdue ? "Overdue" : look.label}</StatusChip>
-          {inv.doc_type === "credit_note" && <StatusChip tone="info">Credit note</StatusChip>}
+    <Modal open onClose={onBack} size="xl" icon={<FaFileInvoice />} title={label} dismissible={!busy && !dlg}
+      description={`${DOC_LABEL[inv.doc_type]}${inv.buyer?.name ? ` for ${inv.buyer.name}` : ""}`}
+      footer={<>
+        <Button variant="secondary" onClick={onBack}>Close</Button>
+        {!isDraft && <Button variant="secondary" leftIcon={<FaDownload />} disabled={busy} onClick={() => void download("pdf")}>PDF</Button>}
+        {!isDraft && <Button variant="secondary" leftIcon={<FaDownload />} disabled={busy} onClick={() => void download("png")}>Image</Button>}
+        <Button variant="secondary" leftIcon={<FaPrint />} onClick={() => frame.current?.contentWindow?.print()} disabled={!docUrl}>Print</Button>
+        {!isDraft && inv.status !== "cancelled" && canWrite && <Button leftIcon={<FaPaperPlane />} onClick={() => { setDlgError(null); setDlg("send"); }}>Send</Button>}
+      </>}>
+      <div className="d-flex flex-column gap-3">
+        <div className="d-flex flex-wrap align-items-center gap-2" data-testid="invoice-title">
+          <Chip tone={chipTone} size="md">{overdue ? "Overdue" : look.label}</Chip>
+          {inv.doc_type === "credit_note" && <Chip tone="blue" size="md">Credit note</Chip>}
+          {inv.sent_at && <span style={{ fontSize: 13, color: COLOR.mute }}>Sent on {formatDateTime(inv.sent_at)}</span>}
         </div>
-        <div className="d-flex flex-wrap gap-2">
-          {!isDraft && <><Button variant="secondary" size="sm" leftIcon={<FaDownload />} disabled={busy} onClick={() => void download("pdf")}>PDF</Button><Button variant="secondary" size="sm" leftIcon={<FaDownload />} disabled={busy} onClick={() => void download("png")}>Picture</Button></>}
-          <Button variant="secondary" size="sm" leftIcon={<FaPrint />} onClick={() => frame.current?.contentWindow?.print()} disabled={!docUrl}>Print</Button>
-          {!isDraft && inv.status !== "cancelled" && canWrite && <Button variant="secondary" size="sm" leftIcon={<FaPaperPlane />} onClick={() => { setDlgError(null); setDlg("send"); }}>Send</Button>}
-        </div>
-      </div>
-
-      <div className="row g-3">
-        <div className="col-12 col-xl-8">
-          <div className="pos-surface-muted rounded-3 p-2" style={{ minHeight: 400 }}>
-            {docError ? <ErrorState message={docError} onRetry={() => setDocUrl(null)} /> : !docUrl ? <LoadingState label="Preparing the paper copy..." /> :
-              <iframe ref={frame} title="Invoice" src={docUrl} sandbox="allow-same-origin allow-modals" style={{ width: "100%", height: frameH, border: 0, background: "#fff", borderRadius: 8 }}
-                onLoad={() => { const d = frame.current?.contentDocument; if (d) setFrameH(Math.max(500, d.documentElement.scrollHeight + 8)); }} />}
+        {inv.cancel_reason && <div role="alert" style={errorStyle}>Cancelled: {inv.cancel_reason}</div>}
+        <div className="row g-3">
+          <div className="col-12 col-xl-8 d-flex flex-column gap-3">
+            <WatermarkBox wm={wm} onChange={setMark} hasLogo compact />
+            <div style={{ background: "var(--bg-surface-muted, #eef1f6)", borderRadius: 14, padding: 10, minHeight: 400 }}>
+              {docError ? <ErrorState message={docError} onRetry={() => setDocUrl(null)} /> : !docUrl ? <LoadingState label="Preparing the paper copy..." /> :
+                <iframe ref={frame} title="Invoice" src={docUrl} sandbox="allow-same-origin allow-modals" style={{ width: "100%", height: frameH, border: 0, background: "#fff", borderRadius: 8 }}
+                  onLoad={() => { const d = frame.current?.contentDocument; if (d) setFrameH(Math.max(500, d.documentElement.scrollHeight + 8)); }} />}
+            </div>
           </div>
-        </div>
-        <div className="col-12 col-xl-4 d-flex flex-column gap-3">
-          <section className="pos-surface p-3">
-            <h3 className="h6 fw-bold">Amount</h3>
-            <Line k="Invoice total" v={formatRupees(inv.totals.grand_total_paise)} strong />
-            {inv.credited_paise > 0 && <Line k="Credited back" v={`- ${formatRupees(inv.credited_paise)}`} />}
-            {!isDraft && <Line k="Received" v={formatRupees(inv.amount_paid_paise)} />}
-            {!isDraft && inv.doc_type === "invoice" && <Line k="Still to receive" v={formatRupees(inv.due_paise)} strong tone={inv.due_paise > 0 ? (inv.is_overdue ? "danger" : "warn") : "ok"} />}
-            <hr className="my-2" />
-            <Line k="Client" v={inv.buyer?.name ?? "—"} />
-            <Line k="Invoice date" v={inv.invoice_date ? formatDate(inv.invoice_date) : "—"} />
-            {inv.due_date && <Line k="Due date" v={formatDate(inv.due_date)} />}
-            <Line k="Tax" v={inv.is_intra_state ? "CGST + SGST" : "IGST"} />
-            {inv.cancel_reason && <div className="alert alert-danger py-2 mt-2 mb-0" style={{ fontSize: "0.85rem" }}>Cancelled: {inv.cancel_reason}</div>}
-            {inv.sent_at && <div className="text-secondary mt-2" style={{ fontSize: "0.8rem" }}>Sent on {formatDateTime(inv.sent_at)}</div>}
-          </section>
+          <div className="col-12 col-xl-4 d-flex flex-column gap-3">
+            <Tile fill={isDraft ? "theme" : due > 0 && inv.doc_type === "invoice" ? (inv.is_overdue ? "dark" : "amber") : "teal"} label={isDraft || inv.doc_type === "credit_note" ? "Total" : due > 0 ? "Still to receive" : "Fully received"}
+              value={formatRupees(isDraft || inv.doc_type === "credit_note" ? inv.totals.grand_total_paise : due > 0 ? due : inv.totals.grand_total_paise)}
+              hint={`Invoice total ${formatRupees(inv.totals.grand_total_paise)}${inv.credited_paise > 0 ? ` · ${formatRupees(inv.credited_paise)} credited back` : ""}`} />
+            <Panel icon={<FaFileInvoice />} title="Details">
+              <Line k="Client" v={inv.buyer?.name ?? "—"} />
+              <Line k="Invoice date" v={inv.invoice_date ? formatDate(inv.invoice_date) : "—"} />
+              {inv.due_date && <Line k="Due date" v={formatDate(inv.due_date)} tone={overdue ? "danger" : undefined} />}
+              <Line k="Tax" v={inv.is_intra_state ? "CGST + SGST" : "IGST"} />
+              {!isDraft && <Line k="Received" v={formatRupees(inv.amount_paid_paise)} />}
+            </Panel>
 
-          {isDraft && (
-            <section className="pos-surface p-3" data-testid="review">
-              <h3 className="h6 fw-bold">Check before you issue</h3>
-              {!review ? <LoadingState label="Checking..." /> : <>
-                {!review.findings.length && <div className="text-success d-flex gap-2 align-items-center mb-2"><FaCheckCircle /> Everything looks right.</div>}
-                <ul className="list-unstyled d-flex flex-column gap-2 mb-2">
-                  {sortFindings(review.findings).map((f, i) => <li key={i} className={`alert py-2 mb-0 ${f.level === "error" ? "alert-danger" : "alert-warning"}`} style={{ fontSize: "0.85rem" }}><strong>{f.level === "error" ? "Fix this: " : "Please read: "}</strong>{f.message}</li>)}
+            {isDraft && (
+              <Panel icon={<FaCheckCircle />} title="Check before you issue" sub="The number is given and the invoice is locked when you issue it">
+                <div data-testid="review">
+                  {!review ? <LoadingState label="Checking..." /> : <>
+                    {!review.findings.length && <div className="d-flex gap-2 align-items-center mb-2" style={{ color: COLOR.good, fontWeight: 600 }}><FaCheckCircle /> Everything looks right.</div>}
+                    <ul className="list-unstyled d-flex flex-column gap-2 mb-2">
+                      {sortFindings(review.findings).map((f, i) => <li key={i} className={`alert py-2 mb-0 ${f.level === "error" ? "alert-danger" : "alert-warning"}`} style={{ fontSize: "0.85rem" }}><strong>{f.level === "error" ? "Fix: " : "Check: "}</strong>{f.message}</li>)}
+                    </ul>
+                    {!errors.length && warns.length > 0 && <label className="d-flex gap-2 align-items-start mb-2" style={{ fontSize: "0.85rem" }}><input type="checkbox" className="mt-1" checked={confirmWarn} onChange={(e) => setConfirmWarn(e.target.checked)} /> I have checked these and want to issue anyway.</label>}
+                  </>}
+                  <div className="d-grid gap-2">
+                    {inv.actions.can_issue && canWrite && <Button leftIcon={<FaFileInvoice />} loading={busy} disabled={!review || errors.length > 0 || (warns.length > 0 && !confirmWarn)} onClick={() => void issue()}>Issue this invoice</Button>}
+                    {inv.actions.can_edit && canWrite && <Button variant="secondary" leftIcon={<FaPen />} onClick={() => onEdit(inv)}>Change the draft</Button>}
+                    {inv.actions.can_delete && canWrite && <Button variant="danger-soft" leftIcon={<FaTrash />} onClick={() => { setDlgError(null); setDlg("delete"); }}>Delete the draft</Button>}
+                  </div>
+                </div>
+              </Panel>
+            )}
+
+            {!isDraft && (
+              <Panel icon={<FaCheckCircle />} title="Payments" sub={!inv.payments.length ? "Nothing received yet." : undefined}>
+                {inv.payments.length > 0 && (
+                  <ul className="list-unstyled mb-2 d-flex flex-column gap-2">
+                    {inv.payments.map((p) => (
+                      <li key={p.id} className="d-flex justify-content-between gap-2 align-items-start" style={{ fontSize: "0.88rem" }}>
+                        <span><strong style={{ color: COLOR.good }}>{formatRupees(p.amount_paise)}</strong> · {METHOD_LABEL[p.method]}<br /><span style={{ color: COLOR.mute }}>{formatDate(p.paid_on)}{p.reference ? ` · ${p.reference}` : ""}{p.note ? ` · ${p.note}` : ""}</span></span>
+                        {mayTakePayment && inv.doc_type === "invoice" && (inv.status === "issued" || inv.status === "paid") && <Button variant="ghost" size="sm" aria-label="Remove this payment" onClick={() => { setDlgError(null); setDlg({ removePayment: p.id }); }}><FaTrash /></Button>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {canPay && isOpen(inv) && <div className="d-grid"><Button variant="success-soft" leftIcon={<FaCheckCircle />} onClick={() => { setDlgError(null); setDlg("pay"); }}>Record a payment</Button></div>}
+              </Panel>
+            )}
+
+            {!isDraft && (inv.actions.can_correct || canCredit || canCancel) && (
+              <Panel icon={<FaPen />} title="If something is wrong" sub="Correct: a new draft replaces this invoice when issued. Credit note: gives money or tax back. Cancel: the number stays used.">
+                <div className="d-grid gap-2">
+                  {inv.actions.can_correct && canWrite && <Button variant="secondary" leftIcon={<FaPen />} disabled={busy} onClick={() => void act(async () => { const d = await api.correct(id); onOpen(d.id); }, "A corrected draft is ready.", undefined, false)}>Correct this invoice</Button>}
+                  {canCredit && <Button variant="secondary" onClick={() => { setDlgError(null); setDlg("credit"); }}>Make a credit note</Button>}
+                  {canCancel && <Button variant="danger-soft" leftIcon={<FaBan />} onClick={() => { setDlgError(null); setDlg("cancel"); }}>Cancel this invoice</Button>}
+                </div>
+              </Panel>
+            )}
+
+            {(inv.original_invoice || inv.replaced_by || inv.corrected_from || inv.credit_notes.length > 0) && (
+              <Panel icon={<FaFileInvoice />} title="Related">
+                <ul className="list-unstyled mb-0 d-flex flex-column gap-1" style={{ fontSize: "0.88rem" }}>
+                  {inv.original_invoice && <li>Credit note for <LinkBtn onClick={() => onOpen(inv.original_invoice!.id)}>{inv.original_invoice.invoice_no}</LinkBtn></li>}
+                  {inv.corrected_from && <li>Corrects <LinkBtn onClick={() => onOpen(inv.corrected_from!.id)}>{inv.corrected_from.invoice_no}</LinkBtn></li>}
+                  {inv.replaced_by && <li>Replaced by <LinkBtn onClick={() => onOpen(inv.replaced_by!.id)}>{inv.replaced_by.invoice_no ?? "a draft"}</LinkBtn></li>}
+                  {inv.credit_notes.map((c) => <li key={c.id}>Credit note <LinkBtn onClick={() => onOpen(c.id)}>{c.invoice_no ?? "draft"}</LinkBtn> · {formatRupees(c.grand_total_paise)}</li>)}
                 </ul>
-                {!errors.length && warns.length > 0 && <label className="d-flex gap-2 align-items-start mb-2" style={{ fontSize: "0.85rem" }}><input type="checkbox" className="mt-1" checked={confirmWarn} onChange={(e) => setConfirmWarn(e.target.checked)} /> I have read these and want to issue anyway</label>}
-              </>}
-              <p className="text-secondary" style={{ fontSize: "0.78rem" }}>When you issue, the invoice gets its number and cannot be changed again. A mistake is then fixed with a credit note or a correction.</p>
-              <div className="d-grid gap-2">
-                {inv.actions.can_issue && canWrite && <Button leftIcon={<FaFileInvoice />} loading={busy} disabled={!review || errors.length > 0 || (warns.length > 0 && !confirmWarn)} onClick={() => void issue()}>Issue this invoice</Button>}
-                {inv.actions.can_edit && canWrite && <Button variant="secondary" leftIcon={<FaPen />} onClick={() => onEdit(inv)}>Change the draft</Button>}
-                {inv.actions.can_delete && canWrite && <Button variant="danger-soft" leftIcon={<FaTrash />} onClick={() => { setDlgError(null); setDlg("delete"); }}>Delete the draft</Button>}
-              </div>
-            </section>
-          )}
-
-          {!isDraft && (
-            <section className="pos-surface p-3">
-              <h3 className="h6 fw-bold">Payments</h3>
-              {!inv.payments.length ? <p className="text-secondary mb-2" style={{ fontSize: "0.85rem" }}>Nothing received yet.</p> : (
-                <ul className="list-unstyled mb-2 d-flex flex-column gap-2">
-                  {inv.payments.map((p) => (
-                    <li key={p.id} className="d-flex justify-content-between gap-2 align-items-start" style={{ fontSize: "0.86rem" }}>
-                      <span><strong>{formatRupees(p.amount_paise)}</strong> · {METHOD_LABEL[p.method]}<br /><span className="text-secondary">{formatDate(p.paid_on)}{p.reference ? ` · ${p.reference}` : ""}{p.note ? ` · ${p.note}` : ""}</span></span>
-                      {mayTakePayment && inv.doc_type === "invoice" && (inv.status === "issued" || inv.status === "paid") && <Button variant="ghost" size="sm" aria-label="Remove this payment" onClick={() => { setDlgError(null); setDlg({ removePayment: p.id }); }}><FaTrash /></Button>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="d-grid gap-2">
-                {canPay && isOpen(inv) && <Button variant="success-soft" leftIcon={<FaCheckCircle />} onClick={() => { setDlgError(null); setDlg("pay"); }}>Record a payment</Button>}
-              </div>
-            </section>
-          )}
-
-          {!isDraft && (inv.actions.can_correct || canCredit || canCancel) && (
-            <section className="pos-surface p-3">
-              <h3 className="h6 fw-bold">If something is wrong</h3>
-              <div className="d-grid gap-2">
-                {inv.actions.can_correct && canWrite && <Button variant="secondary" leftIcon={<FaPen />} disabled={busy} onClick={() => void act(async () => { const d = await api.correct(id); onOpen(d.id); }, "A corrected draft is made. Change it and issue it.")}>Correct this invoice</Button>}
-                {canCredit && <Button variant="secondary" onClick={() => { setDlgError(null); setDlg("credit"); }}>Make a credit note</Button>}
-                {canCancel && <Button variant="danger-soft" leftIcon={<FaBan />} onClick={() => { setDlgError(null); setDlg("cancel"); }}>Cancel this invoice</Button>}
-              </div>
-              <p className="text-secondary mt-2 mb-0" style={{ fontSize: "0.76rem" }}>Correct: a new draft with the same details replaces this invoice when issued. Credit note: gives money or tax back. Cancel: the number stays used and is shown as cancelled.</p>
-            </section>
-          )}
-
-          {(inv.original_invoice || inv.replaced_by || inv.corrected_from || inv.credit_notes.length > 0) && (
-            <section className="pos-surface p-3">
-              <h3 className="h6 fw-bold">Related</h3>
-              <ul className="list-unstyled mb-0 d-flex flex-column gap-1" style={{ fontSize: "0.86rem" }}>
-                {inv.original_invoice && <li>Credit note for <LinkBtn onClick={() => onOpen(inv.original_invoice!.id)}>{inv.original_invoice.invoice_no}</LinkBtn></li>}
-                {inv.corrected_from && <li>Corrects <LinkBtn onClick={() => onOpen(inv.corrected_from!.id)}>{inv.corrected_from.invoice_no}</LinkBtn></li>}
-                {inv.replaced_by && <li>Replaced by <LinkBtn onClick={() => onOpen(inv.replaced_by!.id)}>{inv.replaced_by.invoice_no ?? "a draft"}</LinkBtn></li>}
-                {inv.credit_notes.map((c) => <li key={c.id}>Credit note <LinkBtn onClick={() => onOpen(c.id)}>{c.invoice_no ?? "draft"}</LinkBtn> · {formatRupees(c.grand_total_paise)}</li>)}
-              </ul>
-            </section>
-          )}
+              </Panel>
+            )}
+          </div>
         </div>
       </div>
 
@@ -211,7 +217,7 @@ export default function InvoiceDetail({ api, outletId, id, onBack, onEdit, onOpe
         reasonSuggestions={["Made by mistake", "Client cancelled the order", "Wrong client or amount"]} onCancel={() => setDlg(null)} onConfirm={({ reason }) => void act(() => api.cancel(id, reason ?? ""), "The invoice is cancelled.")} />
       <ConfirmDialog open={dlg === "delete"} title="Delete this draft?" description="A draft has no number yet, so nothing is lost for your books." confirmLabel="Delete the draft" danger error={dlgError} submitting={busy} onCancel={() => setDlg(null)} onConfirm={() => void act(() => api.remove(id), "The draft is deleted.", onBack, false)} />
       <ConfirmDialog open={!!dlg && typeof dlg === "object"} title="Remove this payment?" description="The amount goes back to “still to receive”." confirmLabel="Remove the payment" danger error={dlgError} submitting={busy} onCancel={() => setDlg(null)} onConfirm={() => { if (dlg && typeof dlg === "object") void act(() => api.removePayment(id, dlg.removePayment), "The payment is removed."); }} />
-    </div>
+    </Modal>
   );
 }
 
@@ -234,8 +240,8 @@ function PayModal({ inv, busy, error, onClose, onSave }: { inv: Invoice; busy: b
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button loading={busy} onClick={() => { setTouched(true); if (!bad && paise) onSave({ amount_paise: paise, method, ...(ref.trim() ? { reference: ref.trim() } : {}), ...(on ? { paid_on: on } : {}), ...(note.trim() ? { note: note.trim() } : {}) }); }}>Save the payment</Button></>}>
       {error && <div className="alert alert-danger py-2" role="alert">{error}</div>}
       <FormField label="Amount received (₹)" required error={touched ? bad : null} hint={<button type="button" className="btn btn-link p-0" style={{ fontSize: "inherit" }} onClick={() => setAmount(paiseToInput(inv.due_paise))}>Fill the full amount</button>}>{(x) => <input className="fv-input" {...x} inputMode="decimal" value={amount} autoFocus onChange={(e) => setAmount(e.target.value)} />}</FormField>
-      <FormField label="How was it paid?">{(x) => <select className="fv-input" {...x} value={method} onChange={(e) => setMethod(e.target.value as PayMethod)}>{(Object.keys(METHOD_LABEL) as PayMethod[]).map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</select>}</FormField>
-      <FormField label="Date received">{(x) => <input className="fv-input" {...x} type="date" value={on} max={todayIso()} onChange={(e) => setOn(e.target.value)} />}</FormField>
+      <FormField label="How was it paid?">{(x) => <Select id={x.id} value={method} onValueChange={(v) => setMethod(v as PayMethod)} options={(Object.keys(METHOD_LABEL) as PayMethod[]).map((m) => ({ value: m, label: METHOD_LABEL[m] }))} />}</FormField>
+      <FormField label="Date received">{(x) => <DatePicker id={x.id} value={on} max={todayIso()} onChange={setOn} />}</FormField>
       <FormField label="Reference" optional hint="Cheque number, UPI or bank reference">{(x) => <input className="fv-input" {...x} value={ref} maxLength={100} onChange={(e) => setRef(e.target.value)} />}</FormField>
       <FormField label="Note" optional>{(x) => <input className="fv-input" {...x} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />}</FormField>
     </Modal>
@@ -254,7 +260,7 @@ function CreditModal({ inv, api, busy, error, onClose, onSave }: { inv: Invoice;
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button loading={busy} onClick={() => { setTouched(true); if (reasonBad || linesBad) return; onSave({ reason: reason.trim(), ...(date ? { invoice_date: date } : {}), ...(part ? { lines: lines.map(lineToBody) } : {}) }); }}>Make the credit note</Button></>}>
       {error && <div className="alert alert-danger py-2" role="alert">{error}</div>}
       <FormField label="Reason" required error={touched && reasonBad ? "Type a few words." : null}>{(x) => <input className="fv-input" {...x} value={reason} maxLength={300} autoFocus placeholder="For example: goods returned" onChange={(e) => setReason(e.target.value)} />}</FormField>
-      <FormField label="Date of the credit note">{(x) => <input className="fv-input" {...x} type="date" value={date} min={inv.invoice_date ?? undefined} max={todayIso()} onChange={(e) => setDate(e.target.value)} />}</FormField>
+      <FormField label="Date of the credit note">{(x) => <DatePicker id={x.id} value={date} min={inv.invoice_date ?? undefined} max={todayIso()} onChange={setDate} />}</FormField>
       <label className="d-flex gap-2 align-items-center mb-2"><input type="checkbox" checked={part} onChange={(e) => setPart(e.target.checked)} /> Credit only a part (I will type the items)</label>
       {!part ? <p className="text-secondary" style={{ fontSize: "0.85rem" }}>The full invoice ({formatRupees(inv.totals.grand_total_paise)}) is credited.</p> : <LinesEditor lines={lines} onChange={setLines} hsn={hsn} showErrors={touched} />}
     </Modal>
@@ -290,7 +296,7 @@ function SendModal({ inv, api, onClose }: { inv: Invoice; api: InvoicingApi; onC
       footer={<><Button variant="secondary" onClick={onClose} disabled={working}>Cancel</Button><Button variant="secondary" leftIcon={<FaDownload />} disabled={working} onClick={() => void download()}>Download the PDF</Button><Button loading={working} leftIcon={<FaPaperPlane />} onClick={() => void open()}>{channel === "email" ? "Open my email" : "Open WhatsApp"}</Button></>}>
       {err && <div className="alert alert-danger py-2" role="alert">{err}</div>}
       <div className="d-flex gap-2 mb-3" role="radiogroup" aria-label="How to send">
-        {(["email", "whatsapp"] as const).map((c) => <button key={c} type="button" role="radio" aria-checked={channel === c} className={`pos-pill ${channel === c ? "active" : ""}`} onClick={() => pick(c)}>{c === "email" ? "Email" : "WhatsApp"}</button>)}
+        {(["email", "whatsapp"] as const).map((c) => <button key={c} type="button" role="radio" aria-checked={channel === c} className="border-0" style={{ padding: "7px 18px", borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: "pointer", background: channel === c ? "var(--accent)" : "var(--bg-surface-muted, rgba(0,0,0,.06))", color: channel === c ? "var(--accent-contrast, #fff)" : "inherit" }} onClick={() => pick(c)}>{c === "email" ? "Email" : "WhatsApp"}</button>)}
       </div>
       <FormField label={channel === "email" ? "Email address" : "WhatsApp number"} required>{(x) => <input className="fv-input" {...x} value={to} maxLength={150} onChange={(e) => setTo(e.target.value)} />}</FormField>
       <FormField label="Message">{(x) => <textarea className="fv-input" {...x} rows={6} maxLength={1000} value={msg} onChange={(e) => setMsg(e.target.value)} />}</FormField>

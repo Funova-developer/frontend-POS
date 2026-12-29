@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FaImage, FaPen, FaPlus, FaTrash } from "react-icons/fa";
+import { FaBuilding, FaImage, FaPen, FaPlus, FaTrash } from "react-icons/fa";
 import { listOf, type Bank, type InvoicingApi, type Registration, type RegistrationBody } from "../../lib/api/invoicingApi";
 import { logoFileProblem, prepareLogo } from "../../lib/logoImage";
 import { gstinProblem, ifscProblem, panOfGstin, pinProblem, stateOfGstin } from "../../lib/invoiceText";
@@ -9,7 +9,8 @@ import { useToast } from "../../context/ToastContext";
 import Button from "../ui/Button";
 import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
-import StatusChip from "../ui/StatusChip";
+import { Card, Chip, COLOR } from "../cash/ui";
+import Select from "../ui/Select";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import { errText } from "./shared";
 
@@ -33,20 +34,20 @@ export default function RegistrationsTab({ api, canEdit }: { api: InvoicingApi; 
         <div className="row g-3">
           {rows.map((r) => (
             <div className="col-12 col-lg-6" key={r.id}>
-              <div className="pos-surface-muted p-3 rounded-3 h-100">
+              <Card top={r.is_default ? COLOR.good : undefined} style={{ height: "100%" }}>
                 <div className="d-flex justify-content-between align-items-start gap-2">
                   <div><div className="fw-bold">{r.label}</div><div className="text-secondary" style={{ fontSize: "0.85rem" }}>{r.legal_name}</div></div>
-                  <div className="d-flex gap-1 flex-wrap justify-content-end">{r.is_default && <StatusChip tone="success">Default</StatusChip>}{!r.is_active && <StatusChip tone="neutral">Switched off</StatusChip>}</div>
+                  <div className="d-flex gap-1 flex-wrap justify-content-end">{r.is_default && <Chip tone="green">Default</Chip>}{!r.is_active && <Chip tone="grey">Switched off</Chip>}</div>
                 </div>
                 <dl className="mt-2 mb-2" style={{ fontSize: "0.85rem" }}>
-                  <div className="d-flex gap-2"><dt className="text-secondary" style={{ minWidth: 70 }}>GSTIN</dt><dd className="mb-1 fw-semibold">{r.gstin}</dd></div>
-                  <div className="d-flex gap-2"><dt className="text-secondary" style={{ minWidth: 70 }}>State</dt><dd className="mb-1">{r.state ?? "—"}</dd></div>
-                  <div className="d-flex gap-2"><dt className="text-secondary" style={{ minWidth: 70 }}>Address</dt><dd className="mb-1">{[r.address_line1, r.city, r.pincode].filter(Boolean).join(", ")}</dd></div>
-                  <div className="d-flex gap-2"><dt className="text-secondary" style={{ minWidth: 70 }}>Bank</dt><dd className="mb-1">{r.bank ? `${r.bank.bank_name} · ${r.bank.account_number}` : "Not added: the invoice will not show bank details."}</dd></div>
+                  <div className="d-flex gap-2"><dt style={{ minWidth: 70, color: COLOR.mute, fontWeight: 500 }}>GSTIN</dt><dd className="mb-1 fw-semibold">{r.gstin}</dd></div>
+                  <div className="d-flex gap-2"><dt style={{ minWidth: 70, color: COLOR.mute, fontWeight: 500 }}>State</dt><dd className="mb-1">{r.state ?? "—"}</dd></div>
+                  <div className="d-flex gap-2"><dt style={{ minWidth: 70, color: COLOR.mute, fontWeight: 500 }}>Address</dt><dd className="mb-1">{[r.address_line1, r.city, r.pincode].filter(Boolean).join(", ")}</dd></div>
+                  <div className="d-flex gap-2"><dt style={{ minWidth: 70, color: COLOR.mute, fontWeight: 500 }}>Bank</dt><dd className="mb-1">{r.bank ? `${r.bank.bank_name} · ${r.bank.account_number}` : "Not added: the invoice will not show bank details."}</dd></div>
                 </dl>
                 <LogoBox api={api} reg={r} canEdit={canEdit} onChanged={() => void load()} />
-                {canEdit && <Button variant="ghost" size="sm" leftIcon={<FaPen />} onClick={() => setForm(r)}>Change</Button>}
-              </div>
+                {canEdit && <Button variant="soft" size="sm" leftIcon={<FaPen />} onClick={() => setForm(r)}>Change</Button>}
+              </Card>
             </div>
           ))}
         </div>
@@ -78,7 +79,7 @@ function LogoBox({ api, reg, canEdit, onChanged }: { api: InvoicingApi; reg: Reg
   const remove = async () => { setBusy(true); try { await api.removeLogo(reg.id); toast.success("The logo is removed.", "Logo removed"); onChanged(); } catch (e) { toast.error(errText(e), "Not removed"); } finally { setBusy(false); } };
   if (!reg.has_logo && !canEdit) return null;
   return (
-    <div className="d-flex align-items-center gap-3 mb-2 p-2 rounded-3 bg-white border">
+    <div className="d-flex align-items-center gap-3 mb-3 p-2 rounded-3 border" style={{ background: "var(--bg-surface, #fff)" }}>
       <div className="d-flex align-items-center justify-content-center rounded-2 border" style={{ width: 88, height: 56, background: "#fff", overflow: "hidden" }}>
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -140,7 +141,7 @@ function RegistrationForm({ api, reg, first, onClose, onSaved }: { api: Invoicin
   };
   const e = (k: string) => (touched ? p[k] ?? null : null);
   return (
-    <Modal open onClose={onClose} title={reg ? "Change GST details" : "Add GST details"} size="lg" dismissible={!busy} dirty
+    <Modal open onClose={onClose} title={reg ? "Change GST details" : "Add GST details"} description="Printed in the “Billed by” part of every invoice." icon={<FaBuilding />} size="lg" dismissible={!busy} dirty
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button loading={busy} onClick={() => void save()}>Save</Button></>}>
       {error && <div className="alert alert-danger py-2" role="alert">{error}</div>}
       <div className="row g-3">
@@ -158,7 +159,7 @@ function RegistrationForm({ api, reg, first, onClose, onSaved }: { api: Invoicin
         <div className="col-md-6"><FormField label="Account number" error={e("account_number")}>{(x) => <input className="fv-input" {...x} value={f.bank.account_number} inputMode="numeric" maxLength={20} onChange={(ev) => setBank({ account_number: ev.target.value.replace(/\D/g, "") })} />}</FormField></div>
         <div className="col-md-4"><FormField label="IFSC" error={e("ifsc")}>{(x) => <input className="fv-input" {...x} value={f.bank.ifsc} maxLength={11} onChange={(ev) => setBank({ ifsc: ev.target.value.toUpperCase() })} />}</FormField></div>
         <div className="col-md-4"><FormField label="Bank name" error={e("bank_name")}>{(x) => <input className="fv-input" {...x} value={f.bank.bank_name} maxLength={100} onChange={(ev) => setBank({ bank_name: ev.target.value })} />}</FormField></div>
-        <div className="col-md-4"><FormField label="Account type">{(x) => <select className="fv-input" {...x} value={f.bank.account_type} onChange={(ev) => setBank({ account_type: ev.target.value as "current" | "savings" })}><option value="current">Current</option><option value="savings">Savings</option></select>}</FormField></div>
+        <div className="col-md-4"><FormField label="Account type">{(x) => <Select id={x.id} value={f.bank.account_type} onValueChange={(v) => setBank({ account_type: v as "current" | "savings" })} options={[{ value: "current", label: "Current" }, { value: "savings", label: "Savings" }]} />}</FormField></div>
         <div className="col-12"><FormField label="UPI ID" optional>{(x) => <input className="fv-input" {...x} value={f.bank.upi_id} maxLength={80} onChange={(ev) => setBank({ upi_id: ev.target.value })} />}</FormField></div>
         <div className="col-12"><FormField label="Terms printed at the bottom" optional>{(x) => <textarea className="fv-input" {...x} rows={2} maxLength={1000} value={f.terms} onChange={(ev) => set({ terms: ev.target.value })} />}</FormField></div>
         <div className="col-12 d-flex flex-column gap-2">

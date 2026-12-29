@@ -82,7 +82,7 @@ export const makeInvoicingApi = (outletId: string | null) => ({
   correct: (id: string) => coreRequest<Invoice>(`/invoicing/invoices/${id}/correct`, { outletId, method: "POST", body: {} }),
   send: (id: string, b: { channel: "email" | "whatsapp" | "link"; to?: string; message?: string }) => coreRequest<{ status: string; channel: string; to: string | null; document_url: string }>(`/invoicing/invoices/${id}/send`, { outletId, method: "POST", body: b }),
   hsn: (search = "") => coreRequest<{ verified_on: string; disclaimer: string; data: HsnEntry[] }>("/documents/catalog/hsn", { outletId, query: search ? { search } : {} }),
-  document: (id: string, format: "pdf" | "png" | "html") => coreBlob(`/invoicing/invoices/${id}/document`, { outletId, query: { format } }),
+  document: (id: string, format: "pdf" | "png" | "html", mark?: { text?: string; logo?: boolean }) => coreBlob(`/invoicing/invoices/${id}/document`, { outletId, query: { format, ...(mark?.text?.trim() ? { watermark: mark.text.trim() } : mark?.logo ? { watermark_logo: "true" } : {}) } }),
 });
 export type InvoicingApi = ReturnType<typeof makeInvoicingApi>;
 export const listOf = <T,>(r: { data: T[] } | T[]): T[] => (Array.isArray(r) ? r : r.data);

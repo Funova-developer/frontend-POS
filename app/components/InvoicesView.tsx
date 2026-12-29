@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { FaFileInvoiceDollar } from "react-icons/fa";
+import { FaPlus } from "react-icons/fa";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
 import { makeInvoicingApi, type Invoice } from "../lib/api/invoicingApi";
-import PageHeader from "./PageHeader";
+import Button from "./ui/Button";
+import { COLOR } from "./cash/ui";
+import { UnderTabs } from "./expenses/shared";
 import PlanGate from "./PlanGate";
 import ClientsTab from "./invoices/ClientsTab";
 import InvoiceDetail from "./invoices/InvoiceDetail";
@@ -21,7 +23,10 @@ const LABEL: Record<Tab, string> = { invoices: "Invoices", clients: "Clients", g
 export default function InvoicesView() {
   return (
     <div className="d-flex flex-column gap-3">
-      <PageHeader badge="GST invoices" title="Tax invoices for your business clients" icon={<FaFileInvoiceDollar />} subtitle="Make a GST invoice, check it, issue it, note the payments and send the PDF. Every invoice gets its own number that is never reused." />
+      <div>
+        <h2 style={{ margin: 0, fontSize: 28, letterSpacing: "-0.02em", fontWeight: 800 }}>GST invoices</h2>
+        <div style={{ marginTop: 2, fontSize: 14, color: COLOR.mute }}>Tax invoices for your business clients. Every invoice gets its own number that is never reused.</div>
+      </div>
       <PlanGate permissions={["bill.view"]} featureName="GST invoices">{({ outletId }) => <Inner outletId={outletId} />}</PlanGate>
     </div>
   );
@@ -41,26 +46,24 @@ function Inner({ outletId }: { outletId: string }) {
     if (next.inv !== undefined) { if (next.inv) sp.set("inv", next.inv); else sp.delete("inv"); }
     const qs = sp.toString(); router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }, [params, pathname, router]);
+  const bump = useCallback(() => setRefresh((n) => n + 1), []);
 
   const canCreate = can("bill.create", outletId);
   const canSettings = can("outlet.settings.manage", outletId);
 
   return (
-    <div className="pos-surface p-3 p-md-4">
-      {editing ? (
-        <InvoiceEditor api={api} invoice={editing === "new" ? null : editing} canCreateClient={canCreate} onBack={() => { const e = editing; setEditing(null); if (e === "new") go({ inv: null }); }} onSaved={(inv) => { setEditing(null); setRefresh((n) => n + 1); go({ tab: "invoices", inv: inv.id }); }} />
-      ) : open ? (
-        <InvoiceDetail key={open} api={api} outletId={outletId} id={open} onBack={() => { go({ inv: null }); setRefresh((n) => n + 1); }} onEdit={(inv) => setEditing(inv)} onOpen={(id) => go({ inv: id })} onChanged={() => setRefresh((n) => n + 1)} />
-      ) : (
-        <>
-          <div className="d-flex flex-wrap gap-2 mb-3" role="tablist">
-            {TABS.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={`pos-pill ${tab === t ? "active" : ""}`} onClick={() => go({ tab: t })}>{LABEL[t]}</button>)}
-          </div>
-          {tab === "invoices" && <InvoiceList api={api} canCreate={canCreate} refreshKey={refresh} onOpen={(id) => go({ inv: id })} onNew={() => setEditing("new")} />}
-          {tab === "clients" && <ClientsTab api={api} canEdit={canCreate} />}
-          {tab === "gst" && <RegistrationsTab api={api} canEdit={canSettings} />}
-        </>
-      )}
+    <div className="d-flex flex-column gap-3">
+      <div className="d-flex flex-wrap align-items-end gap-3">
+        <div className="flex-grow-1" style={{ minWidth: 260 }}><UnderTabs tabs={TABS.map((t) => ({ id: t, label: LABEL[t] }))} value={tab} onChange={(t) => go({ tab: t })} /></div>
+        {canCreate && <Button size="lg" leftIcon={<FaPlus />} onClick={() => setEditing("new")}>New invoice</Button>}
+      </div>
+      {tab === "invoices" && <InvoiceList api={api} canCreate={canCreate} refreshKey={refresh} onOpen={(id) => go({ inv: id })} onNew={() => setEditing("new")} />}
+      {tab === "clients" && <ClientsTab api={api} canEdit={canCreate} />}
+      {tab === "gst" && <RegistrationsTab api={api} canEdit={canSettings} />}
+
+      {editing && <InvoiceEditor api={api} outletId={outletId} invoice={editing === "new" ? null : editing} canCreateClient={canCreate} onClose={() => setEditing(null)}
+        onSaved={(inv) => { setEditing(null); bump(); go({ inv: inv.id }); }} />}
+      <InvoiceDetail key={open ?? "none"} api={api} outletId={outletId} id={open} onBack={() => { go({ inv: null }); bump(); }} onEdit={(inv) => setEditing(inv)} onOpen={(id) => go({ inv: id })} onChanged={bump} />
     </div>
   );
 }
