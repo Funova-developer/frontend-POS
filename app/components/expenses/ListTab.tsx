@@ -166,7 +166,7 @@ export default function ListTab({ api, refreshKey, categories, canCreate, outlet
                           </div>
                         </td>
                         <td style={{ ...td, verticalAlign: "middle", color: COLOR.mute, whiteSpace: "nowrap" }}>{r.created_by_name ?? "-"}</td>
-                        <td style={{ ...td, verticalAlign: "middle", textAlign: "right", whiteSpace: "nowrap", fontWeight: 800, fontSize: 16, color: voided ? COLOR.mute : COLOR.bad }}><Money paise={r.amount_paise} /></td>
+                        <td style={{ ...td, verticalAlign: "middle", textAlign: "right", whiteSpace: "nowrap", fontWeight: 800, fontSize: 16, color: voided ? COLOR.mute : COLOR.ink }}><Money paise={r.amount_paise} /></td>
                         <td style={{ ...td, verticalAlign: "middle", textAlign: "right", whiteSpace: "nowrap" }}>
                           <span className="d-inline-flex align-items-center gap-2 justify-content-end">
                             {r.files_count > 0 ? <BillButton api={api} expenseId={r.id} count={r.files_count} /> : <span style={{ fontSize: 12.5, color: COLOR.mute, minWidth: 56, textAlign: "center" }}>No bill</span>}

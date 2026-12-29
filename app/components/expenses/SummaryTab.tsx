@@ -42,7 +42,7 @@ export default function SummaryTab({ api, refreshKey }: { api: ExpenseApi; refre
       {s.count === 0 ? <Card><EmptyState title="Nothing was spent in this period" description="Choose another period, or write down an expense first." /></Card> : (
         <>
           <Grid min={240} gap={14}>
-            <Figure icon={<FaReceipt />} color={COLOR.bad} label="Spent" value={formatRupees(s.total_paise)} hint={`${s.count} expense${s.count === 1 ? "" : "s"}`} />
+            <Figure icon={<FaReceipt />} color="var(--accent)" label="Spent" value={formatRupees(s.total_paise)} hint={`${s.count} expense${s.count === 1 ? "" : "s"}`} />
             <Figure icon={<FaCalendarDay />} color={COLOR.counter} label="On an average day" value={formatRupees(avg)} hint={`over ${days.length} day${days.length === 1 ? "" : "s"} with expenses`} />
             <Figure icon={<FaFileInvoice />} color="var(--accent)" label="GST in the bills" value={formatRupees(gstTotal)} hint="You may be able to claim it back. Ask your accountant." />
             <Figure icon={<FaPercentage />} color={COLOR.petty} label="Without a bill" value={formatRupees(s.no_bill.amount_paise)} hint={`${s.no_bill.count} expense${s.no_bill.count === 1 ? "" : "s"} · ${s.total_paise ? Math.round((s.no_bill.amount_paise / s.total_paise) * 100) : 0}% of the spend`} />
