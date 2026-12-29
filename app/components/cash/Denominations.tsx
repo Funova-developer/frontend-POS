@@ -1,5 +1,7 @@
 "use client";
 
+import { panel } from "./ui";
+
 import { DENOMINATIONS, type Counts, denominationTotalPaise } from "../../lib/cashText";
 import { formatRupees } from "../../lib/money";
 
@@ -14,7 +16,7 @@ export default function Denominations({ value, onChange, disabled }: { value: Co
       <div className="row g-2">
         {DENOMINATIONS.map((d) => (
           <div key={d} className="col-6 col-sm-4">
-            <label className="d-flex align-items-center gap-2 pos-surface-muted rounded-3 px-2 py-1">
+            <label className="d-flex align-items-center gap-2 px-2 py-1" style={panel}>
               <span className="fw-semibold" style={{ width: 56, fontVariantNumeric: "tabular-nums" }}>₹{d}</span>
               <span className="text-secondary">×</span>
               <input className="fv-input" inputMode="numeric" autoComplete="off" placeholder="0" aria-label={`How many ${d} rupee ${d >= 20 ? "notes" : "coins or notes"}`} disabled={disabled}

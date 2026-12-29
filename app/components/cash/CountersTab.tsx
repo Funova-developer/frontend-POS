@@ -13,7 +13,7 @@ import StatusChip from "../ui/StatusChip";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
 import Denominations from "./Denominations";
 import { errText, Money, RupeeInput, useRupees, when } from "./shared";
-import { Card, Chip, COLOR, Grid, H, Tab, td, th } from "./ui";
+import { Card, Chip, COLOR, Grid, H, panel, Tab, td, th, tint } from "./ui";
 
 const METHOD_TEXT: Record<string, string> = { cash: "Cash", card: "Card", upi: "UPI", wallet: "Wallet", store_credit: "Store credit", other: "Other" };
 const OPENED_FROM: Record<string, string> = { manual: "Typed by the cashier", zero: "Started from zero", float: "Float from the safe", carry: "Carried over from the last shift" };
@@ -61,7 +61,7 @@ export default function CountersTab({ api, refreshKey, openId, onOpen, canClose,
         <H right={canEditRules ? <Button size="sm" variant="ghost" onClick={goRules}>Change in Rules</Button> : undefined}>How counters work at this outlet</H>
         <Grid min={260} gap={12}>
           {MODES.filter((m) => m.id !== "single" || registers === 1).filter((m) => registers !== 1 || m.id === "single").map((m) => (
-            <div key={m.id} style={{ border: `${mode === m.id ? 2 : 1}px solid ${mode === m.id ? COLOR.safe : COLOR.line}`, borderRadius: 12, padding: "14px 16px", background: mode === m.id ? "#F4F8FF" : undefined }}>
+            <div key={m.id} style={{ border: `${mode === m.id ? 2 : 1}px solid ${mode === m.id ? COLOR.safe : COLOR.line}`, borderRadius: 12, padding: "14px 16px", background: mode === m.id ? "var(--accent-soft)" : undefined }}>
               <div className="d-flex justify-content-between align-items-center gap-2"><strong>{m.title}</strong>{mode === m.id && <Chip tone="blue">In use</Chip>}</div>
               <div style={{ fontSize: 13.5, color: COLOR.mute, marginTop: 4 }}>{m.help}</div>
             </div>
@@ -84,7 +84,7 @@ export default function CountersTab({ api, refreshKey, openId, onOpen, canClose,
                 {rows.map((s) => {
                   const isOpen = !s.closed_at; const forgotten = isOpen && !!s.business_date && s.business_date < businessDate;
                   return (
-                    <tr key={s.id} onClick={() => onOpen(s.id)} style={{ cursor: "pointer", background: forgotten ? "#FFF5F4" : undefined }}>
+                    <tr key={s.id} onClick={() => onOpen(s.id)} style={{ cursor: "pointer", background: forgotten ? tint(COLOR.bad, 8) : undefined }}>
                       <td style={td}><div style={{ fontWeight: 700 }}>{s.register_name ?? "Counter"}</div><div style={{ fontSize: 13, color: COLOR.mute }}>{s.user_name ?? "-"}</div></td>
                       <td style={{ ...td, whiteSpace: "nowrap", color: COLOR.mute, fontSize: 13 }}>{when(s.opened_at)}<div>{isOpen ? "to now" : `to ${when(s.closed_at)}`}</div></td>
                       <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}><Money paise={s.opening_cash_paise} /></td>
@@ -144,7 +144,7 @@ function ShiftDialog({ api, id, canClose, canReopen, tolerance, businessDate, on
           {verdict && <div className={`fv-banner ${verdict.tone === "success" ? "" : "fv-banner-warn"}`} role="status">{verdict.text}</div>}
           <div className="row g-3">
             <div className="col-12 col-md-6">
-              <div className="pos-surface-muted rounded-3 p-3 h-100">
+              <div className="p-3 h-100" style={panel}>
                 <div className="fw-bold mb-1">The cash drawer</div>
                 <Row label="Started with"><Money paise={s.opening_cash_paise} /></Row>
                 {s.opening_variance_paise !== 0 && <Row label="Different from what was left"><Money paise={s.opening_variance_paise} tone="bad" /></Row>}
@@ -161,7 +161,7 @@ function ShiftDialog({ api, id, canClose, canReopen, tolerance, businessDate, on
               </div>
             </div>
             <div className="col-12 col-md-6">
-              <div className="pos-surface-muted rounded-3 p-3 h-100">
+              <div className="p-3 h-100" style={panel}>
                 <div className="fw-bold mb-1">What was sold</div>
                 <Row label={`${s.order_count} ${s.order_count === 1 ? "bill" : "bills"}`} strong><Money paise={s.sales_total_paise} strong /></Row>
                 {s.by_method.map((m) => (
@@ -176,7 +176,7 @@ function ShiftDialog({ api, id, canClose, canReopen, tolerance, businessDate, on
           </div>
 
           {(s.variance_note || s.opening_note || s.last_reopen_reason) && (
-            <div className="pos-surface-muted rounded-3 p-3">
+            <div className="p-3" style={panel}>
               <div className="fw-bold mb-1">Notes</div>
               {s.opening_note && <p className="mb-1"><span className="text-secondary">At opening: </span>{s.opening_note}</p>}
               {s.variance_note && <p className="mb-1"><span className="text-secondary">At closing: </span>{s.variance_note}</p>}
@@ -185,7 +185,7 @@ function ShiftDialog({ api, id, canClose, canReopen, tolerance, businessDate, on
           )}
 
           {s.counts.length > 0 && (
-            <div className="pos-surface-muted rounded-3 p-3">
+            <div className="p-3" style={panel}>
               <div className="fw-bold mb-2">Counts</div>
               {s.counts.map((c) => (
                 <div key={c.id} className="py-1 border-top" style={{ fontSize: "0.88rem" }}>
@@ -200,7 +200,7 @@ function ShiftDialog({ api, id, canClose, canReopen, tolerance, businessDate, on
           )}
 
           {(s.movements.length > 0 || s.ledger.length > 0) && (
-            <div className="pos-surface-muted rounded-3 p-3">
+            <div className="p-3" style={panel}>
               <div className="fw-bold mb-2">Cash moved during this shift</div>
               {s.movements.map((m) => (
                 <div key={m.id} className="d-flex justify-content-between gap-2 py-1 border-top" style={{ fontSize: "0.88rem" }}>

@@ -16,7 +16,7 @@ function Choice<T extends string>({ value, current, onPick, title, help, disable
   const on = value === current;
   return (
     <button type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onPick(value)} className="text-start rounded-3 p-3 w-100 h-100"
-      style={{ border: `2px solid ${on ? COLOR.safe : "var(--border-color)"}`, background: on ? "#F4F8FF" : "var(--bg-surface)", color: "inherit", opacity: disabled ? 0.65 : 1 }}>
+      style={{ border: `2px solid ${on ? "var(--accent)" : "var(--border-color)"}`, background: on ? "var(--accent-soft)" : "var(--bg-surface)", color: "inherit", opacity: disabled ? 0.65 : 1 }}>
       <div className="d-flex align-items-center justify-content-between gap-2">
         <span className="fw-semibold">{title}</span>
         {badge && <span className="rounded-pill px-2" style={{ fontSize: "0.68rem", background: "var(--accent)", color: "#fff" }}>{badge}</span>}

@@ -2,24 +2,30 @@
 
 import type { CSSProperties, ReactNode } from "react";
 
-/** The look of every cash screen: white cards with a thin border, big clear numbers, one colour per kind of money. */
-export const COLOR = { safe: "#1D5BD8", counter: "#0B7A75", petty: "#C27A00", way: "#7A4FE0", good: "#0B6B43", bad: "#B42318", ink: "#14181F", mute: "#5B6472", line: "var(--border-color, #E2E6EC)" } as const;
+const BASE = { green: "#12915F", red: "#D92D20", blue: "var(--accent)", teal: "#14A39B", amber: "#E39A0B", purple: "#8B63F0", grey: "var(--text-secondary)" } as const;
+/** A soft tint of a colour that reads on both the light and the dark theme. */
+export const tint = (c: string, pct = 15) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
+const ink = (c: string, pct = 72) => `color-mix(in srgb, ${c} ${pct}%, var(--text-primary, #14181F))`;
 
-export const TONES = {
-  green: { bg: "#E3F5EC", fg: "#0B6B43" }, red: { bg: "#FDE8E6", fg: "#9B1C12" }, blue: { bg: "#E8EFFD", fg: "#174AB0" }, teal: { bg: "#DDF3F1", fg: "#0A5E5A" },
-  amber: { bg: "#FFF1D6", fg: "#8A4B00" }, purple: { bg: "#EDE6FB", fg: "#4B2BA8" }, grey: { bg: "#EEF1F5", fg: "#3A4350" },
-} as const;
-export type Tone = keyof typeof TONES;
+/** The look of every cash screen: surfaces and text come from the theme, one colour per kind of money. */
+export const COLOR = { safe: "var(--accent)", counter: BASE.teal, petty: BASE.amber, way: BASE.purple, good: BASE.green, bad: BASE.red, ink: "var(--text-primary, #14181F)", mute: "var(--text-secondary, #5B6472)", line: "var(--border-color, #E2E6EC)" } as const;
+
+export type Tone = keyof typeof BASE;
+export const toneColor = (t: Tone) => BASE[t];
 
 export const cardStyle: CSSProperties = { background: "var(--bg-surface, #fff)", border: `1px solid ${COLOR.line}`, borderRadius: 14 };
+/** A quiet box inside a dialog or a card. */
+export const panel: CSSProperties = { background: "transparent", border: `1px solid ${COLOR.line}`, borderRadius: 12 };
+/** A box tinted with the theme colour, for notes. */
+export const noteStyle: CSSProperties = { background: "var(--accent-soft, rgba(29,91,216,0.1))", border: "1px solid color-mix(in srgb, var(--accent) 28%, transparent)", borderRadius: 14 };
 
 export function Card({ children, style, pad = "20px 24px", top }: { children: ReactNode; style?: CSSProperties; pad?: string; top?: string }) {
   return <div style={{ ...cardStyle, padding: pad, minWidth: 0, ...(top ? { borderTop: `4px solid ${top}` } : {}), ...style }}>{children}</div>;
 }
 
 export function Chip({ tone = "grey", children, size = "sm" }: { tone?: Tone; children: ReactNode; size?: "sm" | "md" }) {
-  const t = TONES[tone];
-  return <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: size === "md" ? 13 : 12, fontWeight: 600, padding: size === "md" ? "6px 12px" : "3px 10px", borderRadius: 999, whiteSpace: "nowrap", background: t.bg, color: t.fg }}>{children}</span>;
+  const c = BASE[tone];
+  return <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: size === "md" ? 13 : 12, fontWeight: 600, padding: size === "md" ? "6px 12px" : "3px 10px", borderRadius: 999, whiteSpace: "nowrap", background: tint(c, 16), color: ink(c) }}>{children}</span>;
 }
 
 export const H = ({ children, right, sub }: { children: ReactNode; right?: ReactNode; sub?: ReactNode }) => (
@@ -40,13 +46,20 @@ export const Num = ({ children, size = 32, color }: { children: ReactNode; size?
   <span style={{ fontSize: size, fontWeight: 700, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums", color, lineHeight: 1.1 }}>{children}</span>
 );
 
-/** A big number card with a coloured top edge. */
-export function Tile({ label, value, hint, top, dark, right, onClick }: { label: ReactNode; value: ReactNode; hint?: ReactNode; top?: string; dark?: boolean; right?: ReactNode; onClick?: () => void }) {
+const FILLS = {
+  theme: "var(--hero-fill, linear-gradient(135deg, var(--accent), #0F1B2D))",
+  amber: "linear-gradient(135deg, #F59E0B, #C2700B)",
+  teal: "linear-gradient(135deg, #14A39B, #0A6B66)",
+  dark: "linear-gradient(135deg, #1F2733, #0E131A)",
+} as const;
+
+/** A big number card. With `fill` it is a solid colour card with white text, like the main cash and petty cash cards of the old screen. */
+export function Tile({ label, value, hint, top, fill, right, onClick }: { label: ReactNode; value: ReactNode; hint?: ReactNode; top?: string; fill?: keyof typeof FILLS; right?: ReactNode; onClick?: () => void }) {
   const inner = (
-    <div style={{ ...cardStyle, padding: 20, height: "100%", textAlign: "left", ...(top ? { borderTop: `4px solid ${top}` } : {}), ...(dark ? { background: "#14181F", borderColor: "#14181F", color: "#fff" } : {}) }}>
-      <div className="d-flex justify-content-between align-items-center gap-2"><span style={{ fontSize: 14, fontWeight: 600, color: dark ? "#C9D1DC" : COLOR.mute }}>{label}</span>{right}</div>
-      <div style={{ margin: "6px 0 4px" }}><Num>{value}</Num></div>
-      {hint && <div style={{ fontSize: 13, color: dark ? "#C9D1DC" : COLOR.mute }}>{hint}</div>}
+    <div style={{ ...cardStyle, padding: "20px 22px", height: "100%", textAlign: "left", ...(top ? { borderTop: `4px solid ${top}` } : {}), ...(fill ? { background: FILLS[fill], border: "none", color: "#fff", boxShadow: "0 6px 18px rgba(0,0,0,0.12)" } : {}) }}>
+      <div className="d-flex justify-content-between align-items-center gap-2"><span style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", opacity: fill ? 0.9 : 1, color: fill ? undefined : COLOR.mute }}>{label}</span>{right}</div>
+      <div style={{ margin: "8px 0 4px" }}><Num>{value}</Num></div>
+      {hint && <div style={{ fontSize: 13, opacity: fill ? 0.88 : 1, color: fill ? undefined : COLOR.mute }}>{hint}</div>}
     </div>
   );
   return onClick ? <button type="button" onClick={onClick} className="border-0 bg-transparent p-0 w-100 h-100" style={{ textAlign: "left" }}>{inner}</button> : inner;
@@ -56,7 +69,7 @@ export function Tile({ label, value, hint, top, dark, right, onClick }: { label:
 export const Tab = ({ on, onClick, children, big }: { on: boolean; onClick: () => void; children: ReactNode; big?: boolean }) => (
   <button type="button" role={big ? "tab" : undefined} aria-selected={big ? on : undefined} aria-pressed={big ? undefined : on} onClick={onClick}
     style={{ display: "inline-flex", alignItems: "center", minHeight: big ? 44 : 38, padding: big ? "0 20px" : "0 16px", borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: "pointer",
-      border: `1px solid ${on ? COLOR.ink : COLOR.line}`, background: on ? COLOR.ink : "var(--bg-surface, #fff)", color: on ? "#fff" : "inherit" }}>{children}</button>
+      border: `1px solid ${on ? "var(--accent)" : COLOR.line}`, background: on ? "var(--accent)" : "var(--bg-surface, #fff)", color: on ? "var(--accent-contrast, #fff)" : "inherit" }}>{children}</button>
 );
 
 export const Grid = ({ children, min = 220, gap = 16 }: { children: ReactNode; min?: number; gap?: number }) => (

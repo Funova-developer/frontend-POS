@@ -55,10 +55,10 @@ export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen
       <div style={{ fontSize: 20, fontWeight: 700 }}>{dayText(d.business_date)}</div>
 
       <Grid min={220}>
-        <Tile top={COLOR.safe} label="Safe at the start" value={formatRupees(d.opening_main_paise)} />
+        <Tile fill="theme" label="Safe at the start" value={formatRupees(d.opening_main_paise)} />
         <Tile top={COLOR.good} label="Came in" value={formatRupees(d.came_in_paise)} />
         <Tile top={COLOR.bad} label="Went out" value={formatRupees(d.went_out_paise)} />
-        <Tile dark label={closed ? "Book at closing" : "Book says now"} value={formatRupees((closed ? d.book_main_paise : d.book_now_main_paise) ?? 0)} hint={`${d.entries} entries`} />
+        <Tile fill="dark" label={closed ? "Book at closing" : "Book says now"} value={formatRupees((closed ? d.book_main_paise : d.book_now_main_paise) ?? 0)} hint={`${d.entries} entries`} />
       </Grid>
 
       <div style={box}>

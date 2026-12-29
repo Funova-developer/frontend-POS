@@ -11,7 +11,7 @@ import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
 import { errText, Money, timeOnly } from "./shared";
-import { Card, Chip, COLOR, Grid, Num, Tab, td, th, type Tone } from "./ui";
+import { Card, Chip, COLOR, Grid, noteStyle, Num, Tab, td, th, tint, type Tone } from "./ui";
 
 const BOX_NAME: Record<BookBox, string> = { safe: "Safe", petty: "Petty box", counter: "Counter" };
 const GROUP_TONE: Record<BookGroup, Tone> = { sales: "green", expenses: "red", bank: "blue", moves: "purple", handovers: "purple", corrections: "amber", other: "grey" };
@@ -124,7 +124,7 @@ export default function BookTab({ api, refreshKey, pettyOn, canMove, canSeeExpen
         <Card pad="16px 20px"><div style={{ fontSize: 14, fontWeight: 600, color: COLOR.mute }}>Came in</div><Num size={28} color={COLOR.good}>+{formatRupees(s.came_in_paise)}</Num></Card>
         <Card pad="16px 20px"><div style={{ fontSize: 14, fontWeight: 600, color: COLOR.mute }}>Went out</div><Num size={28} color={COLOR.bad}>−{formatRupees(s.went_out_paise)}</Num></Card>
         <Card pad="16px 20px"><div style={{ fontSize: 14, fontWeight: 600, color: COLOR.mute }}>Net for these days</div><Num size={28} color={net >= 0 ? COLOR.good : COLOR.bad}>{net >= 0 ? "+" : "−"}{formatRupees(Math.abs(net))}</Num></Card>
-        <Card pad="16px 20px" style={{ background: "#F3EEFD", borderColor: "#DCCFF7" }}><div style={{ fontSize: 14, fontWeight: 600, color: "#4B2BA8" }}>Moved inside the outlet</div><Num size={28} color="#4B2BA8">{formatRupees(s.moved_inside_paise)}</Num><div style={{ fontSize: 12.5, color: "#4B2BA8" }}>Counter to safe. Not new money, so not counted.</div></Card>
+        <Card pad="16px 20px" style={{ background: tint(COLOR.way, 12), borderColor: tint(COLOR.way, 35) }}><div style={{ fontSize: 14, fontWeight: 600, color: COLOR.mute }}>Moved inside the outlet</div><Num size={28} color={COLOR.way}>{formatRupees(s.moved_inside_paise)}</Num><div style={{ fontSize: 12.5, color: COLOR.mute }}>Counter to safe. Not new money, so not counted.</div></Card>
       </Grid>
 
       {check && (
@@ -171,9 +171,9 @@ export default function BookTab({ api, refreshKey, pettyOn, canMove, canSeeExpen
       </Card>
       {data.meta.pages > 1 && <PagedControls page={page} pages={data.meta.pages} total={data.meta.total} limit={data.meta.limit} onPageChange={setPage} />}
 
-      <Card pad="16px 20px" style={{ background: "#E8EFFD", borderColor: "#C8D8F7" }}>
+      <Card pad="16px 20px" style={noteStyle}>
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <div style={{ fontSize: 14, color: "#1F3A73" }}><strong>Nothing here can be edited or deleted.</strong> A mistake is fixed with a new line that points back at the old one.</div>
+          <div style={{ fontSize: 14 }}><strong>Nothing here can be edited or deleted.</strong> A mistake is fixed with a new line that points back at the old one.</div>
           <Button variant="secondary" size="sm" leftIcon={<FaShieldAlt />} onClick={() => void verify()} loading={busy}>Check the history</Button>
         </div>
       </Card>

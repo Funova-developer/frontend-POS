@@ -10,12 +10,11 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
 import Select from "../ui/Select";
-import StatusChip from "../ui/StatusChip";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
 import { errText, Money, RupeeInput, useActionKey, useRupees, when } from "./shared";
+import { Card, Chip, COLOR, Grid, Num } from "./ui";
 
 const STATUS_TEXT = { pending: "On the way", received: "Received", cancelled: "Taken back" } as const;
-const STATUS_TONE = { pending: "info", received: "success", cancelled: "neutral" } as const;
 
 /** Cash sent between outlets. It leaves the sender's safe at once, and reaches the other safe only when somebody there counts it. */
 export default function HandoversTab({ api, outletId, refreshKey, onChanged, safePaise, closed }: { api: CashApi; outletId: string; refreshKey: number; onChanged: () => void; safePaise: number; closed: boolean }) {
@@ -49,47 +48,60 @@ export default function HandoversTab({ api, outletId, refreshKey, onChanged, saf
         <Button leftIcon={<FaPaperPlane />} onClick={() => setSend(true)} disabled={closed}>Send cash to another outlet</Button>
       </div>
       {pending.length > 0 && (
-        <div className="row g-3">
-          {pending.map((h) => {
-            const incoming = h.to_outlet_id === outletId;
-            return (
-              <div key={h.id} className="col-12 col-lg-6">
-                <div className="pos-surface p-3 h-100" style={{ borderLeft: `4px solid ${incoming ? "var(--accent)" : "#7A4FE0"}` }}>
-                  <div className="d-flex justify-content-between align-items-start gap-2">
-                    <div>
-                      <div className="text-secondary" style={{ fontSize: "0.8rem" }}>{incoming ? "Coming to this outlet from" : "On its way from this outlet to"}</div>
-                      <div className="fw-bold">{incoming ? h.from_outlet_name : h.to_outlet_name}</div>
-                    </div>
-                    <div className="fw-bold" style={{ fontSize: "1.5rem", fontVariantNumeric: "tabular-nums" }}><Money paise={h.amount_paise} /></div>
+        <div>
+          <div style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: COLOR.mute, marginBottom: 8 }}>Waiting · {pending.length}</div>
+          <Grid min={420} gap={14}>
+            {pending.map((h) => {
+              const incoming = h.to_outlet_id === outletId;
+              return (
+                <Card key={h.id} pad="18px 22px" style={{ borderLeft: `5px solid ${incoming ? COLOR.good : COLOR.way}` }}>
+                  <div className="d-flex flex-wrap gap-2 mb-2"><Chip tone="purple">On the way</Chip><Chip tone={incoming ? "green" : "blue"}>{incoming ? "Incoming" : "Outgoing"}</Chip></div>
+                  <div className="d-flex justify-content-between align-items-start gap-3">
+                    <div style={{ fontWeight: 700, fontSize: 16 }}>{h.from_outlet_name} <span style={{ color: COLOR.mute }}>→</span> {h.to_outlet_name}</div>
+                    <Num size={26}><Money paise={h.amount_paise} /></Num>
                   </div>
-                  <div className="text-secondary mt-1" style={{ fontSize: "0.82rem" }}>{h.note} · sent {when(h.created_at)} by {h.created_by_name ?? "-"}</div>
-                  <div className="mt-2">
+                  <div style={{ fontSize: 13.5, color: COLOR.mute, marginTop: 6 }}>Sent by <strong style={{ color: COLOR.ink }}>{h.created_by_name ?? "-"}</strong> · {when(h.created_at)}</div>
+                  {h.note && <div style={{ fontSize: 13.5, fontStyle: "italic", color: COLOR.mute }}>&ldquo;{h.note}&rdquo;</div>}
+                  <div className="mt-3">
                     {incoming ? <Button size="sm" onClick={() => setReceive(h)} disabled={closed}>Count it and put it in the safe</Button>
-                      : <Button size="sm" variant="ghost" onClick={() => { setCancelError(null); setCancel(h); }} disabled={closed}>Take it back</Button>}
+                      : <Button size="sm" variant="secondary" onClick={() => { setCancelError(null); setCancel(h); }} disabled={closed}>Take it back</Button>}
                   </div>
-                </div>
-              </div>
-            );
-          })}
+                </Card>
+              );
+            })}
+          </Grid>
         </div>
       )}
-      {!rows.length ? <EmptyState title="No cash sent or received yet" description="When cash goes to another outlet, it is on the way until somebody there counts it. Both outlets see it here." /> : (
-        <div className="pos-surface px-3 px-md-4 pb-2">
-          <div className="fw-bold pt-3 pb-1">History</div>
-          {rows.filter((h) => h.status !== "pending").map((h) => {
-            const incoming = h.to_outlet_id === outletId;
-            return (
-              <div key={h.id} className="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2" style={{ borderTop: "1px solid var(--border-color)" }}>
-                <div>
-                  <div className="fw-semibold">{incoming ? `From ${h.from_outlet_name}` : `To ${h.to_outlet_name}`} <StatusChip tone={STATUS_TONE[h.status]}>{STATUS_TEXT[h.status]}</StatusChip></div>
-                  <div className="text-secondary" style={{ fontSize: "0.8rem" }}>{h.note} · {when(h.created_at)}{h.created_by_name ? ` · ${h.created_by_name}` : ""}</div>
-                  {h.status === "received" && <div className="text-secondary" style={{ fontSize: "0.78rem" }}>Counted by {h.received_by_name}, {when(h.received_at)}{!!h.shortfall_paise && <span style={{ color: "#b42318" }}> · {formatRupees(h.shortfall_paise)} less arrived{h.receive_note ? `: ${h.receive_note}` : ""}</span>}</div>}
-                  {h.status === "cancelled" && h.cancel_reason && <div className="text-secondary" style={{ fontSize: "0.78rem" }}>{h.cancel_reason}</div>}
-                </div>
-                <div className="fw-bold" style={{ fontVariantNumeric: "tabular-nums" }}><Money paise={h.amount_paise} tone={incoming ? "good" : "bad"} /></div>
-              </div>
-            );
-          })}
+      {!rows.length ? <Card><EmptyState title="No cash sent or received yet" description="When cash goes to another outlet, it is on the way until somebody there counts it. Both outlets see it here." /></Card> : (
+        <div>
+          <div style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: COLOR.mute, margin: "4px 0 8px" }}>History</div>
+          <div className="d-flex flex-column gap-3">
+            {rows.filter((h) => h.status !== "pending").map((h) => {
+              const incoming = h.to_outlet_id === outletId;
+              const short = h.status === "received" && !!h.shortfall_paise;
+              return (
+                <Card key={h.id} pad="18px 22px">
+                  <div className="d-flex justify-content-between align-items-start gap-3">
+                    <div style={{ minWidth: 0 }}>
+                      <div className="d-flex flex-wrap gap-2 mb-2">
+                        <Chip tone={h.status === "received" ? "green" : "grey"}>{STATUS_TEXT[h.status]}</Chip>
+                        <Chip tone={incoming ? "green" : "blue"}>{incoming ? "Incoming" : "Outgoing"}</Chip>
+                      </div>
+                      <div style={{ fontWeight: 700, fontSize: 16 }}>{h.from_outlet_name} <span style={{ color: COLOR.mute }}>→</span> {h.to_outlet_name}</div>
+                      <div style={{ fontSize: 13.5, color: COLOR.mute, marginTop: 6 }}>Sent by <strong style={{ color: COLOR.ink }}>{h.created_by_name ?? "-"}</strong> · {when(h.created_at)}</div>
+                      {h.note && <div style={{ fontSize: 13.5, fontStyle: "italic", color: COLOR.mute }}>&ldquo;{h.note}&rdquo;</div>}
+                      {h.status === "received" && <div style={{ fontSize: 13.5, color: COLOR.mute }}>Received by <strong style={{ color: COLOR.ink }}>{h.received_by_name ?? "-"}</strong> · {when(h.received_at)}{h.receive_note ? ` · ${h.receive_note}` : ""}</div>}
+                      {h.status === "cancelled" && h.cancel_reason && <div style={{ fontSize: 13.5, color: COLOR.mute }}>Taken back: {h.cancel_reason}</div>}
+                    </div>
+                    <div className="text-end" style={{ flex: "none" }}>
+                      <Num size={26}><Money paise={h.amount_paise} /></Num>
+                      {h.status === "received" && <div style={{ fontSize: 13, fontWeight: 600, color: short ? COLOR.bad : COLOR.good }}>{short ? `${formatRupees(h.shortfall_paise ?? 0)} less arrived` : "matched"}</div>}
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
         </div>
       )}
       {meta.pages > 1 && <PagedControls page={page} pages={meta.pages} total={meta.total} limit={meta.limit} onPageChange={setPage} />}

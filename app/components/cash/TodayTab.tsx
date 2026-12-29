@@ -10,7 +10,7 @@ import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import { LineRow } from "./BookTab";
 import MoneyDialog, { type MoneyMode } from "./MoneyDialog";
 import { errText, Money, timeOnly, when } from "./shared";
-import { Card, Chip, COLOR, Grid, H, Line, Num, Tile, type Tone } from "./ui";
+import { Card, Chip, COLOR, Grid, H, Line, noteStyle, Num, Tile, type Tone } from "./ui";
 
 export type CashTab = "today" | "book" | "counters" | "handovers" | "day" | "rules";
 
@@ -64,12 +64,12 @@ export default function TodayTab({ api, refreshKey, onChanged, go }: { api: Cash
       )}
 
       <Grid min={220}>
-        <Tile top={COLOR.safe} label="In the safe" value={formatRupees(o.main_paise)} hint="As the book says" />
+        <Tile fill="theme" label="In the safe" value={formatRupees(o.main_paise)} hint="As the book says" />
         {pettyOn
-          ? <Tile top={COLOR.petty} label="In the petty box" value={formatRupees(o.petty_paise)} right={lowPetty ? <Chip tone="amber">Low</Chip> : undefined} hint={lowPetty ? `Below ${formatRupees(o.settings.petty_low_paise)}. Top it up from the safe.` : "For small daily spends"} />
-          : <Tile top={COLOR.petty} label="Petty box" value="Not used" hint="The owner can switch it on in Rules" />}
-        <Tile top={COLOR.counter} label="In the counters" value={formatRupees(o.in_drawers_paise)} hint={`${o.drawers.length} ${o.drawers.length === 1 ? "drawer" : "drawers"} open now`} />
-        <Tile dark label="All cash in this outlet" value={formatRupees(allCash)} hint="Safe + petty box + counters" />
+          ? <Tile fill="amber" label="In the petty box" value={formatRupees(o.petty_paise)} right={lowPetty ? <span style={{ fontSize: 12, fontWeight: 700, background: "rgba(255,255,255,0.25)", padding: "2px 10px", borderRadius: 999 }}>Low</span> : undefined} hint={lowPetty ? `Below ${formatRupees(o.settings.petty_low_paise)}. Top it up from the safe.` : "For small daily spends"} />
+          : <Tile fill="amber" label="Petty box" value="Not used" hint="The owner can switch it on in Rules" />}
+        <Tile fill="teal" label="In the counters" value={formatRupees(o.in_drawers_paise)} hint={`${o.drawers.length} ${o.drawers.length === 1 ? "drawer" : "drawers"} open now`} />
+        <Tile fill="dark" label="All cash in this outlet" value={formatRupees(allCash)} hint="Safe + petty box + counters" />
       </Grid>
 
       <Card pad="16px 22px">
@@ -142,9 +142,9 @@ export default function TodayTab({ api, refreshKey, onChanged, go }: { api: Cash
               );
             })}
           </Card>
-          <Card pad="18px 22px" style={{ background: "#E8EFFD", borderColor: "#C8D8F7" }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: "#174AB0" }}>Books are checked</div>
-            <div style={{ fontSize: 14, marginTop: 6, color: "#1F3A73" }}>Every entry is chained to the one before it, so nothing can be changed or deleted afterwards. A mistake is fixed with a new line.</div>
+          <Card pad="18px 22px" style={noteStyle}>
+            <div style={{ fontSize: 15, fontWeight: 700 }}>Books are checked</div>
+            <div style={{ fontSize: 14, marginTop: 6, color: COLOR.mute }}>Every entry is chained to the one before it, so nothing can be changed or deleted afterwards. A mistake is fixed with a new line.</div>
           </Card>
         </div>
       </div>

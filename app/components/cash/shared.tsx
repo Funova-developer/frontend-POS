@@ -5,6 +5,7 @@ import type { Account } from "../../lib/api/cashApi";
 import { ApiError } from "../../lib/apiClient";
 import { ACCOUNT_NAME, cashErrorText, newKey } from "../../lib/cashText";
 import { formatRupees, rupeesToPaise } from "../../lib/money";
+import { panel } from "./ui";
 
 /** A readable message for any failed cash call. */
 export const errText = (e: unknown): string => {
@@ -22,7 +23,7 @@ export const Stat = ({ icon, label, value, hint, tone, onClick }: {
 }) => {
   const color = tone === "danger" ? "#b42318" : tone === "warning" ? "#b54708" : tone === "good" ? "#067647" : "var(--accent)";
   const body = (
-    <div className="pos-surface-muted rounded-3 p-3 h-100 text-start w-100">
+    <div className="p-3 h-100 text-start w-100" style={panel}>
       <div className="d-flex align-items-center gap-2 text-secondary" style={{ fontSize: "0.8rem" }}><span style={{ color }}>{icon}</span>{label}</div>
       <div className="fw-bold mt-1" style={{ fontSize: "1.55rem", lineHeight: 1.1, fontVariantNumeric: "tabular-nums", color: tone ? color : undefined }}>{value}</div>
       {hint && <div className="text-secondary mt-1" style={{ fontSize: "0.76rem" }}>{hint}</div>}
