@@ -2,16 +2,17 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { CashApi, ShiftDetail, ShiftRow } from "../../lib/api/cashApi";
-import { DENOMINATIONS, varianceVerdict } from "../../lib/cashText";
+import { cleanCounts, type Counts, DENOMINATIONS, denominationTotalPaise, varianceVerdict } from "../../lib/cashText";
 import { formatRupees } from "../../lib/money";
 import { useAction } from "../../lib/useAction";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
+import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
-import Select from "../ui/Select";
 import StatusChip from "../ui/StatusChip";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
-import { errText, Money, when } from "./shared";
+import Denominations from "./Denominations";
+import { errText, Money, Pill, RupeeInput, useRupees, when } from "./shared";
 
 const METHOD_TEXT: Record<string, string> = { cash: "Cash", card: "Card", upi: "UPI", wallet: "Wallet", store_credit: "Store credit", other: "Other" };
 const OPENED_FROM: Record<string, string> = { manual: "Typed by the cashier", zero: "Started from zero", float: "Float from the safe", carry: "Carried over from the last shift" };
@@ -23,56 +24,86 @@ const DiffChip = ({ paise, open }: { paise: number | null; open: boolean }) => {
   return <StatusChip tone={paise < 0 ? "danger" : "warning"}>{paise < 0 ? "Short" : "Over"} {formatRupees(Math.abs(paise))}</StatusChip>;
 };
 
-/** Every shift of the outlet, today's and old ones, with what each cashier sold and counted. */
-export default function ShiftsTab({ api, refreshKey, openId, onOpen, canReopen, onChanged, tolerance }: {
-  api: CashApi; refreshKey: number; openId: string | null; onOpen: (id: string | null) => void; canReopen: boolean; onChanged: () => void; tolerance: number;
+type Quick = "open" | "today" | "week" | "diff" | "all";
+const addDays = (ymd: string, n: number) => { const d = new Date(`${ymd}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+/** Every counter (drawer) of the outlet: the ones open now first, then the closed ones, with what each cashier sold, counted and moved to the safe. */
+export default function CountersTab({ api, refreshKey, openId, onOpen, canClose, canReopen, onChanged, tolerance, businessDate, registers }: {
+  api: CashApi; refreshKey: number; openId: string | null; onOpen: (id: string | null) => void; canClose: boolean; canReopen: boolean; onChanged: () => void; tolerance: number; businessDate: string; registers: number | null;
 }) {
   const [rows, setRows] = useState<ShiftRow[] | null>(null);
   const [meta, setMeta] = useState({ pages: 1, total: 0, limit: 20 });
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState(""); const [diff, setDiff] = useState(false);
-  const [from, setFrom] = useState(""); const [to, setTo] = useState("");
+  const [quick, setQuick] = useState<Quick>("today");
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
-      const r = await api.shifts({ page, limit: meta.limit, status: status || undefined, with_difference: diff || undefined, from: from || undefined, to: to || undefined });
-      setRows(r.data); setMeta((m) => ({ ...m, pages: r.meta.pages, total: r.meta.total })); setError(null);
+      const q = quick === "open" ? { status: "open" } : quick === "today" ? { from: businessDate, to: businessDate } : quick === "week" ? { from: addDays(businessDate, -6), to: businessDate } : quick === "diff" ? { with_difference: true } : {};
+      const r = await api.shifts({ page, limit: meta.limit, ...q });
+      setRows((prev) => (JSON.stringify(prev) === JSON.stringify(r.data) ? prev : r.data)); setMeta((m) => ({ ...m, pages: r.meta.pages, total: r.meta.total })); setError(null);
     } catch (e) { setError(errText(e)); }
-  }, [api, page, meta.limit, status, diff, from, to]);
+  }, [api, page, meta.limit, quick, businessDate]);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load, refreshKey]);
 
   if (error && !rows) return <ErrorState message={error} onRetry={() => void load()} />;
-  if (!rows) return <LoadingState label="Loading the shifts..." />;
+  if (!rows) return <LoadingState label="Loading the counters..." />;
+  const open = rows.filter((s) => !s.closed_at); const closed = rows.filter((s) => s.closed_at);
   return (
     <div className="d-flex flex-column gap-3">
-      <div className="d-flex flex-wrap gap-2 align-items-end">
-        <div style={{ width: 170 }}><Select value={status} onValueChange={(v) => { setStatus(v); setPage(1); }} aria-label="Status" options={[{ value: "", label: "Open and closed" }, { value: "open", label: "Open now" }, { value: "closed", label: "Closed" }]} /></div>
-        <label className="d-flex flex-column text-secondary" style={{ fontSize: "0.75rem" }}>From<input type="date" className="fv-input" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setPage(1); }} /></label>
-        <label className="d-flex flex-column text-secondary" style={{ fontSize: "0.75rem" }}>To<input type="date" className="fv-input" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setPage(1); }} /></label>
-        <button type="button" className={`pos-pill ${diff ? "active" : ""}`} aria-pressed={diff} onClick={() => { setDiff((d) => !d); setPage(1); }}>Only shifts with a difference</button>
+      <div className="d-flex flex-wrap gap-2 align-items-center">
+        {([["open", "Open now"], ["today", "Today"], ["week", "Last 7 days"], ["diff", "With a difference"], ["all", "Everything"]] as Array<[Quick, string]>).map(([v, label]) => (
+          <Pill key={v} on={quick === v} onClick={() => { setQuick(v); setPage(1); }}>{label}</Pill>
+        ))}
+        {registers === 1 && <span className="text-secondary ms-2" style={{ fontSize: "0.8rem" }}>This outlet has one counter.</span>}
       </div>
-      {!rows.length ? <EmptyState title="No shifts found" description="A shift is made when a cashier opens a counter. Change the filters to see older ones." /> : (
-        <div className="table-responsive">
-          <table className="pos-table w-100">
-            <thead><tr><th>Counter</th><th>Cashier</th><th>Opened</th><th className="text-end">Should hold</th><th className="text-end">Counted</th><th>Result</th><th /></tr></thead>
-            <tbody>
-              {rows.map((s) => (
-                <tr key={s.id}>
-                  <td className="fw-semibold">{s.register_name ?? "Counter"}{s.forced_close && <div><StatusChip tone="warning">Closed by a manager</StatusChip></div>}</td>
-                  <td>{s.user_name ?? "-"}</td>
-                  <td className="text-secondary text-nowrap">{when(s.opened_at)}{s.closed_at && <div style={{ fontSize: "0.78rem" }}>closed {when(s.closed_at)}</div>}</td>
-                  <td className="text-end"><Money paise={s.expected_cash_paise} /></td>
-                  <td className="text-end"><Money paise={s.closing_cash_paise} /></td>
-                  <td><DiffChip paise={s.variance_paise} open={!s.closed_at} />{s.reopen_count > 0 && <div className="text-secondary" style={{ fontSize: "0.75rem" }}>opened again {s.reopen_count}×</div>}</td>
-                  <td className="text-end"><Button size="sm" variant="ghost" onClick={() => onOpen(s.id)}>Details</Button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {!rows.length && <EmptyState title="No counters found" description="A counter shows here when a cashier opens a shift on it. Try another filter to see older ones." />}
+      {open.length > 0 && (
+        <div className="row g-3">
+          {open.map((s) => {
+            const forgotten = !!s.business_date && s.business_date < businessDate;
+            return (
+              <div key={s.id} className="col-12 col-md-6 col-xl-4">
+                <button type="button" onClick={() => onOpen(s.id)} className="pos-surface text-start p-3 w-100 h-100 border-0" style={{ borderTop: `3px solid ${forgotten ? "#b42318" : "#0B7A75"}` }}>
+                  <div className="d-flex justify-content-between gap-2"><div className="fw-bold">{s.register_name ?? "Counter"}</div>{forgotten ? <StatusChip tone="danger">Not closed since {s.business_date}</StatusChip> : <StatusChip tone="success">Open</StatusChip>}</div>
+                  <div className="text-secondary" style={{ fontSize: "0.82rem" }}>{s.user_name ?? "Cashier"} · since {when(s.opened_at)}</div>
+                  <div className="text-secondary mt-2" style={{ fontSize: "0.78rem" }}>Should hold</div>
+                  <div className="fw-bold" style={{ fontSize: "1.5rem", fontVariantNumeric: "tabular-nums" }}><Money paise={s.expected_cash_paise ?? s.opening_cash_paise} /></div>
+                  <div className="text-secondary" style={{ fontSize: "0.78rem" }}>{s.order_count} {s.order_count === 1 ? "bill" : "bills"} · sold <Money paise={s.sales_total_paise} /></div>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {closed.length > 0 && (
+        <div className="pos-surface px-3 px-md-4 pb-2">
+          <div className="fw-bold pt-3 pb-1">Closed counters</div>
+          <div className="table-responsive">
+            <table className="pos-table w-100">
+              <thead><tr><th>Counter</th><th>Cashier</th><th>Worked</th><th className="text-end">Should hold</th><th className="text-end">Counted</th><th className="text-end">To the safe</th><th>Result</th><th /></tr></thead>
+              <tbody>
+                {closed.map((s) => (
+                  <tr key={s.id}>
+                    <td className="fw-semibold">{s.register_name ?? "Counter"}
+                      {s.auto_closed && <div><StatusChip tone="neutral">Closed by itself, not counted</StatusChip></div>}
+                      {s.auto_closed && <StatusChip tone="neutral">Closed by itself at the auto-close time. Nobody counted it.</StatusChip>}
+            {s.forced_close && <div><StatusChip tone="warning">Closed by a manager</StatusChip></div>}</td>
+                    <td>{s.user_name ?? "-"}</td>
+                    <td className="text-secondary text-nowrap">{when(s.opened_at)}<div style={{ fontSize: "0.78rem" }}>closed {when(s.closed_at)}</div></td>
+                    <td className="text-end"><Money paise={s.expected_cash_paise} /></td>
+                    <td className="text-end">{s.auto_closed ? <span className="text-secondary">not counted</span> : <Money paise={s.closing_cash_paise} />}</td>
+                    <td className="text-end"><Money paise={s.deposited_paise} /></td>
+                    <td><DiffChip paise={s.auto_closed ? 0 : s.variance_paise} open={false} />{s.reopen_count > 0 && <div className="text-secondary" style={{ fontSize: "0.75rem" }}>opened again {s.reopen_count}×</div>}</td>
+                    <td className="text-end"><Button size="sm" variant="ghost" onClick={() => onOpen(s.id)}>Details</Button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
       {meta.pages > 1 && <PagedControls page={page} pages={meta.pages} total={meta.total} limit={meta.limit} onPageChange={setPage} />}
-      {openId && <ShiftDialog api={api} id={openId} canReopen={canReopen} tolerance={tolerance} onClose={() => onOpen(null)} onChanged={() => { onChanged(); void load(); }} />}
+      {openId && <ShiftDialog api={api} id={openId} canClose={canClose} canReopen={canReopen} tolerance={tolerance} businessDate={businessDate} onClose={() => onOpen(null)} onChanged={() => { onChanged(); void load(); }} />}
     </div>
   );
 }
@@ -82,11 +113,12 @@ const Row = ({ label, children, strong }: { label: string; children: React.React
 );
 
 /** One shift from start to end: what was sold, how each customer paid, what was counted and every cash move. */
-function ShiftDialog({ api, id, canReopen, tolerance, onClose, onChanged }: { api: CashApi; id: string; canReopen: boolean; tolerance: number; onClose: () => void; onChanged: () => void }) {
+function ShiftDialog({ api, id, canClose, canReopen, tolerance, businessDate, onClose, onChanged }: { api: CashApi; id: string; canClose: boolean; canReopen: boolean; tolerance: number; businessDate: string; onClose: () => void; onChanged: () => void }) {
   const { busy, run } = useAction();
   const [s, setS] = useState<ShiftDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reopen, setReopen] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [reopenError, setReopenError] = useState<string | null>(null);
   const load = useCallback(async () => { try { setS(await api.shift(id)); setError(null); } catch (e) { setError(errText(e)); } }, [api, id]);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
@@ -95,12 +127,13 @@ function ShiftDialog({ api, id, canReopen, tolerance, onClose, onChanged }: { ap
   const verdict = s && closed && s.variance_paise !== null ? varianceVerdict(s.variance_paise, tolerance) : null;
   return (
     <Modal open onClose={onClose} size="lg" title={s ? `${s.register_name ?? "Counter"}, ${s.user_name ?? "cashier"}` : "Shift"} description={s ? `${when(s.opened_at)}${s.closed_at ? ` to ${when(s.closed_at)}` : ", still open"}` : undefined}
-      footer={<>{canReopen && closed && <Button variant="soft" onClick={() => { setReopenError(null); setReopen(true); }}>Open this shift again</Button>}<Button variant="secondary" onClick={onClose}>Close</Button></>}>
+      footer={<>{canClose && s && !closed && <Button onClick={() => setClosing(true)}>Count and close this counter</Button>}{canReopen && closed && s?.business_date === businessDate && <Button variant="soft" onClick={() => { setReopenError(null); setReopen(true); }}>Open this shift again</Button>}{closed && s && s.business_date !== businessDate && <span className="text-secondary align-self-center" style={{ fontSize: "0.78rem" }}>A shift can only be opened again on the day it was worked.</span>}<Button variant="secondary" onClick={onClose}>Close</Button></>}>
       {error && !s ? <ErrorState message={error} onRetry={() => void load()} /> : !s ? <LoadingState label="Loading the shift..." /> : (
         <div className="d-flex flex-column gap-3">
           <div className="d-flex flex-wrap gap-2">
             <StatusChip tone={closed ? "neutral" : "info"}>{closed ? "Closed" : "Open"}</StatusChip>
             <StatusChip tone="neutral">{OPENED_FROM[s.opening_source] ?? s.opening_source}</StatusChip>
+            {s.auto_closed && <StatusChip tone="neutral">Closed by itself at the auto-close time. Nobody counted it.</StatusChip>}
             {s.forced_close && <StatusChip tone="warning">Closed by {s.closed_by_name ?? "a manager"}, not the cashier</StatusChip>}
             {s.reopen_count > 0 && <StatusChip tone="warning">Opened again {s.reopen_count}×</StatusChip>}
           </div>
@@ -181,6 +214,7 @@ function ShiftDialog({ api, id, canReopen, tolerance, onClose, onChanged }: { ap
           )}
         </div>
       )}
+      {closing && s && <CloseForDialog api={api} shift={s} onClose={() => setClosing(false)} onDone={() => { setClosing(false); onChanged(); void load(); }} />}
       <ConfirmDialog open={reopen} title="Open this shift again?" confirmLabel="Open it again" requireReason reasonLabel="Why is it being opened again?" submitting={busy} error={reopenError}
         description="The cashier can then correct the count. What already went to the safe is taken back by a new entry, and the first count stays in the history."
         onCancel={() => setReopen(false)}
@@ -189,6 +223,41 @@ function ShiftDialog({ api, id, canReopen, tolerance, onClose, onChanged }: { ap
           const done = await run(() => api.reopenShift(id, reason ?? ""), { silent: true, success: "Shift opened again", onError: (_m, e) => setReopenError(errText(e)) });
           if (done) { setReopen(false); onChanged(); void load(); }
         }} />
+    </Modal>
+  );
+}
+
+/** A manager counts the drawer and closes it for a cashier who has gone home or forgot. */
+function CloseForDialog({ api, shift, onClose, onDone }: { api: CashApi; shift: ShiftDetail; onClose: () => void; onDone: () => void }) {
+  const { busy, run } = useAction();
+  const amount = useRupees();
+  const [useNotes, setUseNotes] = useState(false);
+  const [notes, setNotes] = useState<Counts>({});
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const counted = useNotes ? denominationTotalPaise(notes) : amount.paise;
+  const ready = counted !== null && !amount.invalid;
+  const submit = async () => {
+    setError(null);
+    const r = await run(() => api.closeShift(shift.id, { ...(useNotes ? { denominations: cleanCounts(notes) } : { closing_cash_paise: counted as number }), note: note.trim() || undefined }), {
+      silent: true, success: "The counter is closed", onError: (_m, e) => setError(errText(e)),
+    });
+    if (r) onDone();
+  };
+  return (
+    <Modal open onClose={onClose} size="md" title={`Close ${shift.register_name ?? "the counter"}`} description={`${shift.user_name ?? "The cashier"} did not close it. Count the cash in the drawer and close it for them. The cash goes to the safe and your name is kept as the one who closed it.`}
+      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void submit()} loading={busy} disabled={!ready || busy}>Close the counter</Button></>}>
+      <div className="d-flex flex-column gap-3">
+        {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{error}</div>}
+        <div className="d-flex gap-2" role="radiogroup" aria-label="How to count">
+          <button type="button" role="radio" aria-checked={!useNotes} className={`pos-pill ${!useNotes ? "active" : ""}`} onClick={() => setUseNotes(false)}>Type the total</button>
+          <button type="button" role="radio" aria-checked={useNotes} className={`pos-pill ${useNotes ? "active" : ""}`} onClick={() => setUseNotes(true)}>Count notes and coins</button>
+        </div>
+        {useNotes ? <Denominations value={notes} onChange={setNotes} /> : (
+          <FormField label="Cash counted in the drawer" required error={amount.invalid ? "Type an amount like 12500" : null}>{(p) => <RupeeInput {...p} value={amount.text} onChange={amount.setText} invalid={amount.invalid} autoFocus />}</FormField>
+        )}
+        <FormField label="Note" optional hint="If the count is different from what the drawer should hold, say why.">{(p) => <input {...p} className="fv-input" value={note} maxLength={400} onChange={(e) => setNote(e.target.value)} />}</FormField>
+      </div>
     </Modal>
   );
 }

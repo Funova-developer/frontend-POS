@@ -52,7 +52,7 @@ function Rupees({ label, hint, paise, onChange, disabled }: { label: string; hin
 }
 
 /** The owner's rules for cash at this outlet. A change counts from the NEXT shift, so a cashier is never surprised in the middle of a shift. */
-export default function SettingsTab({ api, refreshKey, canEdit, onChanged }: { api: CashApi; refreshKey: number; canEdit: boolean; onChanged: () => void }) {
+export default function SettingsTab({ api, refreshKey, canEdit, onChanged, registers }: { api: CashApi; refreshKey: number; canEdit: boolean; onChanged: () => void; registers: number | null }) {
   const [doc, setDoc] = useState<SettingsDoc | null>(null);
   const [draft, setDraft] = useState<CashSettings | null>(null);
   const [reason, setReason] = useState("");
@@ -104,12 +104,24 @@ export default function SettingsTab({ api, refreshKey, canEdit, onChanged }: { a
         {floatMissing && <div className="text-danger mt-1" style={{ fontSize: "0.82rem" }}>Choose the float amount.</div>}
       </Section>
 
-      <Section title="Who may use a drawer" help="Whether a drawer belongs to the person who opened it.">
+      <Section title="Close the day by itself" help="If nobody closes the day, the system does it at this time. Forgotten counters go to the safe as the book expects, marked &quot;not counted&quot;.">
+        <Toggle on={draft.auto_close_enabled} onChange={(v) => set("auto_close_enabled", v)} disabled={!canEdit} label="Close the day automatically" help="Counters still open are closed, the cash day is closed and the day's sales report (Z-report) is closed too." />
+        {draft.auto_close_enabled && (
+          <div className="mt-3" style={{ maxWidth: 260 }}>
+            <FormField label="Close at" hint="Outlet time. A time after midnight, like 02:00, belongs to the day that just ended.">{(p) => <input {...p} type="time" className="fv-input" disabled={!canEdit} value={draft.auto_close_time} onChange={(e) => e.target.value && set("auto_close_time", e.target.value)} />}</FormField>
+          </div>
+        )}
+        <div className="text-secondary mt-3" style={{ fontSize: "0.82rem" }}>
+          The owner&apos;s day report is sent when the day closes. Create it once in <a href="/reports?tab=schedules">Reports, then Schedules</a>, and choose &quot;when the day closes&quot;. A day with no sales and no cash moves is skipped. A day with open bills is tried again until the bills are settled.
+        </div>
+      </Section>
+
+      {registers !== 1 && <Section title="Who may use a drawer" help="Whether a drawer belongs to the person who opened it.">
         <div className="row g-2" role="radiogroup" aria-label="Drawer owner">
           <div className="col-12 col-md-6"><Choice<DrawerMode> value="shared" current={draft.drawer_mode} onPick={(v) => set("drawer_mode", v)} disabled={!canEdit} title="Shared counter" help="Any cashier can take payment on an open drawer, and any cashier can close it. Fits a counter where people swap." /></div>
           <div className="col-12 col-md-6"><Choice<DrawerMode> value="personal" current={draft.drawer_mode} onPick={(v) => set("drawer_mode", v)} disabled={!canEdit} title="One drawer per cashier" help="Only the cashier who opened the drawer takes cash on it. A manager can step in. Every rupee has one name on it." /></div>
         </div>
-      </Section>
+      </Section>}
 
       <Section title="Counting at closing" help="What the cashier sees while he counts, and how.">
         <div className="row g-2" role="radiogroup" aria-label="Blind count">

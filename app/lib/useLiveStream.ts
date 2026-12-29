@@ -14,7 +14,7 @@ import { CORE_API_BASE_URL, coreRequest } from "./coreApiClient";
 export const SERVICE_EVENTS = [
   "guest.order.pending", "guest.order.auto", "guest.order.cancelled", "guest.request", "guest.request.done", "guest.session.opened", "guest.session.closed", "guest.table.state",
   "guest.payment.claimed", "guest.payment.paid", "guest.payment.refund_due", "guest.feedback.low", "guest.look", "guest.settings", "lane.updated", "qr.state", "request.updated",
-  "order.changed", "order.updated", "item.ready", "session.closed",
+  "order.changed", "order.updated", "item.ready", "session.closed", "cash.changed",
 ] as const;
 export const KDS_EVENTS = ["ticket.new", "ticket.moved", "item.cancelled", "item.status", "item.fired", "item.served", "order.cancelled", "table.changed", "settings.changed"] as const;
 /** The messages that mean "a guest needs somebody": the console plays a sound for these. */

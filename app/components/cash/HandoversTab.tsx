@@ -37,48 +37,59 @@ export default function HandoversTab({ api, outletId, refreshKey, onChanged, saf
     } catch (e) { setError(errText(e)); }
   }, [api, page, meta.limit, status]);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load, refreshKey]);
-  useEffect(() => {
-    const id = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 8000);
-    return () => clearInterval(id);
-  }, [load]);
 
   if (error && !rows) return <ErrorState message={error} onRetry={() => void load()} />;
   if (!rows) return <LoadingState label="Loading the cash between outlets..." />;
   const done = () => { onChanged(); void load(); };
+  const pending = rows.filter((h) => h.status === "pending");
   return (
     <div className="d-flex flex-column gap-3">
       <div className="d-flex flex-wrap justify-content-between gap-2">
         <div style={{ width: 200 }}><Select value={status} onValueChange={(v) => { setStatus(v); setPage(1); }} aria-label="Status" options={[{ value: "", label: "All" }, { value: "pending", label: "On the way" }, { value: "received", label: "Received" }, { value: "cancelled", label: "Taken back" }]} /></div>
         <Button leftIcon={<FaPaperPlane />} onClick={() => setSend(true)} disabled={closed}>Send cash to another outlet</Button>
       </div>
+      {pending.length > 0 && (
+        <div className="row g-3">
+          {pending.map((h) => {
+            const incoming = h.to_outlet_id === outletId;
+            return (
+              <div key={h.id} className="col-12 col-lg-6">
+                <div className="pos-surface p-3 h-100" style={{ borderLeft: `4px solid ${incoming ? "var(--accent)" : "#7A4FE0"}` }}>
+                  <div className="d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                      <div className="text-secondary" style={{ fontSize: "0.8rem" }}>{incoming ? "Coming to this outlet from" : "On its way from this outlet to"}</div>
+                      <div className="fw-bold">{incoming ? h.from_outlet_name : h.to_outlet_name}</div>
+                    </div>
+                    <div className="fw-bold" style={{ fontSize: "1.5rem", fontVariantNumeric: "tabular-nums" }}><Money paise={h.amount_paise} /></div>
+                  </div>
+                  <div className="text-secondary mt-1" style={{ fontSize: "0.82rem" }}>{h.note} · sent {when(h.created_at)} by {h.created_by_name ?? "-"}</div>
+                  <div className="mt-2">
+                    {incoming ? <Button size="sm" onClick={() => setReceive(h)} disabled={closed}>Count it and put it in the safe</Button>
+                      : <Button size="sm" variant="ghost" onClick={() => { setCancelError(null); setCancel(h); }} disabled={closed}>Take it back</Button>}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {!rows.length ? <EmptyState title="No cash sent or received yet" description="When cash goes to another outlet, it is on the way until somebody there counts it. Both outlets see it here." /> : (
-        <div className="table-responsive">
-          <table className="pos-table w-100">
-            <thead><tr><th>Sent</th><th>From</th><th>To</th><th className="text-end">Amount</th><th>Status</th><th /></tr></thead>
-            <tbody>
-              {rows.map((h) => {
-                const incoming = h.to_outlet_id === outletId;
-                return (
-                  <tr key={h.id}>
-                    <td className="text-nowrap text-secondary">{when(h.created_at)}<div style={{ fontSize: "0.78rem" }}>{h.created_by_name ?? ""}</div></td>
-                    <td className="fw-semibold">{h.from_outlet_name}{!incoming && <span className="text-secondary fw-normal"> (this outlet)</span>}</td>
-                    <td className="fw-semibold">{h.to_outlet_name}{incoming && <span className="text-secondary fw-normal"> (this outlet)</span>}
-                      <div className="text-secondary fw-normal" style={{ fontSize: "0.78rem" }}>{h.note}</div>
-                    </td>
-                    <td className="text-end"><Money paise={h.amount_paise} strong />
-                      {h.status === "received" && !!h.shortfall_paise && <div style={{ fontSize: "0.78rem", color: "#b42318" }}>{formatRupees(h.shortfall_paise)} less arrived{h.receive_note ? `: ${h.receive_note}` : ""}</div>}
-                      {h.status === "cancelled" && h.cancel_reason && <div className="text-secondary" style={{ fontSize: "0.78rem" }}>{h.cancel_reason}</div>}
-                    </td>
-                    <td><StatusChip tone={STATUS_TONE[h.status]}>{STATUS_TEXT[h.status]}</StatusChip>{h.status === "received" && <div className="text-secondary" style={{ fontSize: "0.75rem" }}>{h.received_by_name}, {when(h.received_at)}</div>}</td>
-                    <td className="text-end text-nowrap">
-                      {h.status === "pending" && incoming && <Button size="sm" variant="soft" onClick={() => setReceive(h)} disabled={closed}>Count it</Button>}
-                      {h.status === "pending" && !incoming && <Button size="sm" variant="ghost" onClick={() => { setCancelError(null); setCancel(h); }} disabled={closed}>Take it back</Button>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="pos-surface px-3 px-md-4 pb-2">
+          <div className="fw-bold pt-3 pb-1">History</div>
+          {rows.filter((h) => h.status !== "pending").map((h) => {
+            const incoming = h.to_outlet_id === outletId;
+            return (
+              <div key={h.id} className="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2" style={{ borderTop: "1px solid var(--border-color)" }}>
+                <div>
+                  <div className="fw-semibold">{incoming ? `From ${h.from_outlet_name}` : `To ${h.to_outlet_name}`} <StatusChip tone={STATUS_TONE[h.status]}>{STATUS_TEXT[h.status]}</StatusChip></div>
+                  <div className="text-secondary" style={{ fontSize: "0.8rem" }}>{h.note} · {when(h.created_at)}{h.created_by_name ? ` · ${h.created_by_name}` : ""}</div>
+                  {h.status === "received" && <div className="text-secondary" style={{ fontSize: "0.78rem" }}>Counted by {h.received_by_name}, {when(h.received_at)}{!!h.shortfall_paise && <span style={{ color: "#b42318" }}> · {formatRupees(h.shortfall_paise)} less arrived{h.receive_note ? `: ${h.receive_note}` : ""}</span>}</div>}
+                  {h.status === "cancelled" && h.cancel_reason && <div className="text-secondary" style={{ fontSize: "0.78rem" }}>{h.cancel_reason}</div>}
+                </div>
+                <div className="fw-bold" style={{ fontVariantNumeric: "tabular-nums" }}><Money paise={h.amount_paise} tone={incoming ? "good" : "bad"} /></div>
+              </div>
+            );
+          })}
         </div>
       )}
       {meta.pages > 1 && <PagedControls page={page} pages={meta.pages} total={meta.total} limit={meta.limit} onPageChange={setPage} />}

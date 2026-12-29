@@ -58,3 +58,8 @@ export const RupeeInput = ({ id, value, onChange, invalid, placeholder = "0", au
 
 export const when = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "-";
 export const timeOnly = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "-";
+
+/** A round filter button. */
+export function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return <button type="button" aria-pressed={on} className={`pos-pill ${on ? "active" : ""}`} onClick={onClick}>{children}</button>;
+}

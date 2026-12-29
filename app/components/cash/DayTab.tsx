@@ -18,8 +18,8 @@ import { errText, Money, RupeeInput, Stat, useRupees, when } from "./shared";
 const Diff = ({ paise }: { paise: number | null }) => paise === null ? <span>-</span> : paise === 0 ? <StatusChip tone="success">Matches</StatusChip> : <StatusChip tone={paise < 0 ? "danger" : "warning"}>{paise < 0 ? "Short" : "Over"} {formatRupees(Math.abs(paise))}</StatusChip>;
 
 /** The end of the business day: count the safe and the petty box, compare with the book, and lock the day. */
-export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen, pettyOn, businessDate }: {
-  api: CashApi; refreshKey: number; onChanged: () => void; canClose: boolean; canReopen: boolean; pettyOn: boolean; businessDate: string;
+export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen, pettyOn, businessDate, autoClose, go }: {
+  api: CashApi; refreshKey: number; onChanged: () => void; canClose: boolean; canReopen: boolean; pettyOn: boolean; businessDate: string; autoClose: { enabled: boolean; time: string }; go: (tab: "counters") => void;
 }) {
   const [date, setDate] = useState(businessDate);
   const [d, setD] = useState<DayDoc | null>(null);
@@ -43,9 +43,10 @@ export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen
           {!isCurrent && <Button size="sm" variant="ghost" onClick={() => setDate(businessDate)}>Back to today</Button>}
         </div>
         <div className="d-flex align-items-center gap-2">
-          <StatusChip tone={closed ? "neutral" : "success"}>{closed ? "Closed" : "Open"}</StatusChip>
+          <StatusChip tone={closed ? "neutral" : "success"}>{closed ? (d.auto_closed ? "Closed by itself" : "Closed") : "Open"}</StatusChip>
           {!closed && canClose && <Button leftIcon={<FaLock />} onClick={() => setClosing(true)}>Close this day</Button>}
-          {closed && canReopen && <Button leftIcon={<FaLockOpen />} variant="soft" onClick={() => { setReopenError(null); setReopen(true); }}>Open this day again</Button>}
+          {closed && canReopen && isCurrent && <Button leftIcon={<FaLockOpen />} variant="soft" onClick={() => { setReopenError(null); setReopen(true); }}>Open this day again</Button>}
+          {closed && !isCurrent && <span className="text-secondary" style={{ fontSize: "0.78rem" }}>A day can only be opened again on the same day.</span>}
         </div>
       </div>
       <div className="fw-bold" style={{ fontSize: "1.05rem" }}>{dayText(d.business_date)}</div>
@@ -58,13 +59,22 @@ export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen
       </div>
 
       <div className="pos-surface-muted rounded-3 p-3">
-        <div className="fw-bold mb-2">Shifts of the day</div>
-        <div className="d-flex flex-wrap gap-3">
-          <span><strong>{d.shifts_closed}</strong> closed</span>
-          <span style={{ color: d.shifts_open ? "#b54708" : undefined }}><strong>{d.shifts_open}</strong> still open</span>
-          <span style={{ color: d.shifts_with_difference ? "#b42318" : undefined }}><strong>{d.shifts_with_difference}</strong> with a difference</span>
+        <div className="fw-bold mb-2">{closed ? "How this day ended" : "Closing this day, step by step"}</div>
+        {[
+          { ok: d.shifts_open === 0, title: d.shifts_open === 0 ? `All ${d.shifts_closed} ${d.shifts_closed === 1 ? "counter is" : "counters are"} closed` : `${d.shifts_open} ${d.shifts_open === 1 ? "counter is" : "counters are"} still open`,
+            help: d.shifts_open === 0 ? (d.shifts_with_difference ? `${d.shifts_with_difference} had a difference. Look at them under Counters.` : "No difference found.") : "Every counter must be counted and closed first.", action: d.shifts_open > 0 && !closed ? () => go("counters") : undefined, actionLabel: "Open Counters" },
+          { ok: closed, title: closed ? "The safe" + (pettyOn ? " and the petty box were counted" : " was counted") : "Count the safe" + (pettyOn ? " and the petty box" : ""), help: closed ? `Book ${d.book_main_paise === null ? "-" : formatRupees(d.book_main_paise)}, counted ${d.counted_main_paise === null ? "-" : formatRupees(d.counted_main_paise)}.` : "Count what is really there. A difference is saved as its own entry with your reason." },
+          { ok: closed, title: closed ? "The day is locked" : "The day gets locked", help: closed ? "No cash can move on this day until it is opened again, and that is possible only on the same day." : "After this, nothing can be added or taken out of this day." },
+        ].map((st, i) => (
+          <div key={i} className="d-flex align-items-start gap-3 py-2" style={{ borderTop: i ? "1px solid var(--border-color)" : undefined }}>
+            <span className="d-flex align-items-center justify-content-center rounded-circle" style={{ width: 26, height: 26, flex: "none", background: st.ok ? "#06764722" : "var(--bg-surface)", border: `1px solid ${st.ok ? "#067647" : "var(--border-color)"}`, color: st.ok ? "#067647" : "inherit", fontSize: 12 }}>{st.ok ? "✓" : i + 1}</span>
+            <div className="flex-grow-1"><div className="fw-semibold">{st.title}</div><div className="text-secondary" style={{ fontSize: "0.82rem" }}>{st.help}</div></div>
+            {st.action && <Button size="sm" variant="soft" onClick={st.action}>{st.actionLabel}</Button>}
+          </div>
+        ))}
+        <div className="text-secondary mt-2 pt-2" style={{ fontSize: "0.82rem", borderTop: "1px solid var(--border-color)" }}>
+          {autoClose.enabled ? `If nobody closes it, the system closes this day by itself at ${autoClose.time}: forgotten counters go to the safe as the book expects, marked not counted. The day report then goes to the owner.` : "Auto-close is off. The owner can switch it on in Rules."}
         </div>
-        {!closed && d.shifts_open > 0 && <p className="text-secondary mt-2 mb-0" style={{ fontSize: "0.85rem" }}>Every shift must be closed before the day can be closed.</p>}
       </div>
 
       {closed && (
