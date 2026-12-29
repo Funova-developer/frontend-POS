@@ -8,9 +8,11 @@ import { formatRupees } from "../../lib/money";
 import Button from "../ui/Button";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import { LineRow } from "./BookTab";
+import FlowCard from "./FlowCard";
+import OpenCounters from "./OpenCounters";
 import MoneyDialog, { type MoneyMode } from "./MoneyDialog";
-import { errText, Money, timeOnly, when } from "./shared";
-import { Card, Chip, COLOR, Grid, H, Line, noteStyle, Num, Tile, type Tone } from "./ui";
+import { errText, Money, when } from "./shared";
+import { Card, Chip, COLOR, Grid, H, noteStyle, Tile, type Tone } from "./ui";
 
 export type CashTab = "today" | "book" | "counters" | "handovers" | "day" | "rules";
 
@@ -41,7 +43,6 @@ export default function TodayTab({ api, refreshKey, onChanged, go }: { api: Cash
   const grp = (g: BookGroup) => bk.summary.by_group.find((x) => x.group === g);
   const inRows = IN_ROWS.map(([g, label]) => ({ label, v: grp(g)?.in_paise ?? 0, n: grp(g)?.lines ?? 0 }));
   const outRows = OUT_ROWS.map(([g, label]) => ({ label, v: grp(g)?.out_paise ?? 0, n: grp(g)?.lines ?? 0 }));
-  const shown = (rows: typeof inRows) => rows.filter((r, i) => r.v > 0 || i < 3);
   const allCash = o.main_paise + o.petty_paise + o.in_drawers_paise;
 
   return (
@@ -92,35 +93,12 @@ export default function TodayTab({ api, refreshKey, onChanged, go }: { api: Cash
         </div>
       )}
 
-      <Grid min={380}>
-        <Card>
-          <H right={<span style={{ fontSize: 20, fontWeight: 700, color: COLOR.good }}>+{formatRupees(bk.summary.came_in_paise)}</span>} sub="Where today's money came from">Came in today</H>
-          {shown(inRows).map((r, i) => <Line key={r.label} first={i === 0} muted={r.v === 0} right={formatRupees(r.v)}>{r.label}{r.n > 0 && <span style={{ color: COLOR.mute }}> · {r.n} {r.n === 1 ? "entry" : "entries"}</span>}</Line>)}
-          <div style={{ marginTop: 8 }}><Button variant="ghost" size="sm" onClick={() => go("book")}>See every sale in the cash book</Button></div>
-        </Card>
-        <Card>
-          <H right={<span style={{ fontSize: 20, fontWeight: 700, color: COLOR.bad }}>−{formatRupees(bk.summary.went_out_paise)}</span>} sub="Where today's money went">Went out today</H>
-          {shown(outRows).map((r, i) => <Line key={r.label} first={i === 0} muted={r.v === 0} right={formatRupees(r.v)}>{r.label}{r.n > 0 && <span style={{ color: COLOR.mute }}> · {r.n} {r.n === 1 ? "entry" : "entries"}</span>}</Line>)}
-          <div style={{ marginTop: 8 }}><Button variant="ghost" size="sm" onClick={() => go("book")}>See every expense with its bill</Button></div>
-        </Card>
+      <Grid min={400}>
+        <FlowCard kind="in" title="Came in today" sub="Where today's money came from" total={bk.summary.came_in_paise} rows={inRows} action={{ label: "See every sale in the cash book", onClick: () => go("book") }} />
+        <FlowCard kind="out" title="Went out today" sub="Where today's money went" total={bk.summary.went_out_paise} rows={outRows} action={{ label: "See every expense with its bill", onClick: () => go("book") }} />
       </Grid>
 
-      <Card>
-        <H right={<Button size="sm" variant="ghost" onClick={() => go("counters")}>All counters</Button>}>Counters open right now</H>
-        {!o.drawers.length ? <p style={{ fontSize: 14, color: COLOR.mute, margin: "8px 0 0" }}>No counter is open. When a cashier opens a shift, the drawer shows up here, live.</p> : (
-          <Grid min={320} gap={14}>
-            {o.drawers.map((d) => (
-              <button key={d.shift_id} type="button" onClick={() => go("counters", d.shift_id)} className="bg-transparent" style={{ textAlign: "left", border: `1px solid ${d.forgotten ? COLOR.bad : COLOR.line}`, borderRadius: 12, padding: "16px 18px", marginTop: 8 }}>
-                <div className="d-flex justify-content-between align-items-center"><div style={{ fontWeight: 700, fontSize: 16 }}>{d.register_name}</div>{d.forgotten ? <Chip tone="red">Not closed since {d.business_date}</Chip> : <Chip tone="teal">Open since {timeOnly(d.opened_at)}</Chip>}</div>
-                <div style={{ fontSize: 13, color: COLOR.mute, margin: "2px 0 12px" }}>{d.cashier_name ?? "Cashier"}</div>
-                <Line first right={formatRupees(d.opening_cash_paise)}><span style={{ color: COLOR.mute }}>Started with</span></Line>
-                <Line first right={formatRupees(d.cash_taken_paise)}><span style={{ color: COLOR.mute }}>Cash sales</span></Line>
-                <div className="d-flex justify-content-between" style={{ fontSize: 15, padding: "8px 0 0", borderTop: `1px solid ${COLOR.line}`, marginTop: 6 }}><strong>Should hold</strong><Num size={18}>{formatRupees(d.expected_cash_paise)}</Num></div>
-              </button>
-            ))}
-          </Grid>
-        )}
-      </Card>
+      <OpenCounters drawers={o.drawers} onAll={() => go("counters")} onOpen={(id) => go("counters", id)} />
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, alignItems: "start" }}>
         <Card style={{ gridColumn: "span 2" }}>
