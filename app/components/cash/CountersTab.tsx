@@ -9,11 +9,10 @@ import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
-import StatusChip from "../ui/StatusChip";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
 import Denominations from "./Denominations";
 import { errText, Money, RupeeInput, useRupees, when } from "./shared";
-import { Card, Chip, COLOR, Grid, H, panel, Tab, td, th, tint } from "./ui";
+import { Card, Chip, COLOR, errorStyle, Grid, H, panel, Tab, td, th, tint } from "./ui";
 
 const METHOD_TEXT: Record<string, string> = { cash: "Cash", card: "Card", upi: "UPI", wallet: "Wallet", store_credit: "Store credit", other: "Other" };
 const OPENED_FROM: Record<string, string> = { manual: "Typed by the cashier", zero: "Started from zero", float: "Float from the safe", carry: "Carried over from the last shift" };
@@ -135,11 +134,11 @@ function ShiftDialog({ api, id, canClose, canReopen, tolerance, businessDate, on
       {error && !s ? <ErrorState message={error} onRetry={() => void load()} /> : !s ? <LoadingState label="Loading the shift..." /> : (
         <div className="d-flex flex-column gap-3">
           <div className="d-flex flex-wrap gap-2">
-            <StatusChip tone={closed ? "neutral" : "info"}>{closed ? "Closed" : "Open"}</StatusChip>
-            <StatusChip tone="neutral">{OPENED_FROM[s.opening_source] ?? s.opening_source}</StatusChip>
-            {s.auto_closed && <StatusChip tone="neutral">Closed by itself at the auto-close time. Nobody counted it.</StatusChip>}
-            {s.forced_close && <StatusChip tone="warning">Closed by {s.closed_by_name ?? "a manager"}, not the cashier</StatusChip>}
-            {s.reopen_count > 0 && <StatusChip tone="warning">Opened again {s.reopen_count}×</StatusChip>}
+            <Chip tone={closed ? "grey" : "blue"}>{closed ? "Closed" : "Open"}</Chip>
+            <Chip tone="grey">{OPENED_FROM[s.opening_source] ?? s.opening_source}</Chip>
+            {s.auto_closed && <Chip tone="grey">Closed by itself at the auto-close time. Nobody counted it.</Chip>}
+            {s.forced_close && <Chip tone="amber">Closed by {s.closed_by_name ?? "a manager"}, not the cashier</Chip>}
+            {s.reopen_count > 0 && <Chip tone="amber">Opened again {s.reopen_count}×</Chip>}
           </div>
           {verdict && <div className={`fv-banner ${verdict.tone === "success" ? "" : "fv-banner-warn"}`} role="status">{verdict.text}</div>}
           <div className="row g-3">
@@ -252,7 +251,7 @@ function CloseForDialog({ api, shift, onClose, onDone }: { api: CashApi; shift: 
     <Modal open onClose={onClose} size="md" title={`Close ${shift.register_name ?? "the counter"}`} description={`${shift.user_name ?? "The cashier"} did not close it. Count the cash in the drawer and close it for them. The cash goes to the safe and your name is kept as the one who closed it.`}
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void submit()} loading={busy} disabled={!ready || busy}>Close the counter</Button></>}>
       <div className="d-flex flex-column gap-3">
-        {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{error}</div>}
+        {error && <div role="alert" style={errorStyle}>{error}</div>}
         <div className="d-flex gap-2" role="radiogroup" aria-label="How to count">
           <button type="button" role="radio" aria-checked={!useNotes} className={`pos-pill ${!useNotes ? "active" : ""}`} onClick={() => setUseNotes(false)}>Type the total</button>
           <button type="button" role="radio" aria-checked={useNotes} className={`pos-pill ${useNotes ? "active" : ""}`} onClick={() => setUseNotes(true)}>Count notes and coins</button>

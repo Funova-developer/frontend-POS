@@ -19,6 +19,9 @@ export const panel: CSSProperties = { background: "transparent", border: `1px so
 /** A box tinted with the theme colour, for notes. */
 export const noteStyle: CSSProperties = { background: "var(--accent-soft, rgba(29,91,216,0.1))", border: "1px solid color-mix(in srgb, var(--accent) 28%, transparent)", borderRadius: 14 };
 
+/** An error message box that reads on light and dark. */
+export const errorStyle: CSSProperties = { background: tint(BASE.red, 12), border: `1px solid ${tint(BASE.red, 35)}`, color: ink(BASE.red, 60), borderRadius: 12, padding: "10px 14px", fontSize: 14 };
+
 export function Card({ children, style, pad = "20px 24px", top }: { children: ReactNode; style?: CSSProperties; pad?: string; top?: string }) {
   return <div style={{ ...cardStyle, padding: pad, minWidth: 0, ...(top ? { borderTop: `4px solid ${top}` } : {}), ...style }}>{children}</div>;
 }
@@ -49,6 +52,7 @@ export const Num = ({ children, size = 32, color }: { children: ReactNode; size?
 const FILLS = {
   theme: "var(--hero-fill, linear-gradient(135deg, var(--accent), #0F1B2D))",
   amber: "linear-gradient(135deg, #F59E0B, #C2700B)",
+  purple: "linear-gradient(135deg, #8B63F0, #5A34C4)",
   teal: "linear-gradient(135deg, #14A39B, #0A6B66)",
   dark: "linear-gradient(135deg, #1F2733, #0E131A)",
 } as const;

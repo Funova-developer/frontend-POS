@@ -10,13 +10,12 @@ import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
-import StatusChip from "../ui/StatusChip";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import Denominations from "./Denominations";
-import { Chip as UiChip, COLOR, cardStyle, Grid, Tile } from "./ui";
+import { cardStyle, Chip, COLOR, errorStyle, Grid, Tile, td, th } from "./ui";
 import { errText, Money, RupeeInput, useRupees, when } from "./shared";
 
-const Diff = ({ paise }: { paise: number | null }) => paise === null ? <span>-</span> : paise === 0 ? <StatusChip tone="success">Matches</StatusChip> : <StatusChip tone={paise < 0 ? "danger" : "warning"}>{paise < 0 ? "Short" : "Over"} {formatRupees(Math.abs(paise))}</StatusChip>;
+const Diff = ({ paise }: { paise: number | null }) => paise === null ? <span>-</span> : paise === 0 ? <Chip tone="green">Matches</Chip> : <Chip tone={paise < 0 ? "red" : "amber"}>{paise < 0 ? "Short" : "Over"} {formatRupees(Math.abs(paise))}</Chip>;
 
 /** The end of the business day: count the safe and the petty box, compare with the book, and lock the day. */
 const box: React.CSSProperties = { ...cardStyle, padding: "20px 24px" };
@@ -46,7 +45,7 @@ export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen
           {!isCurrent && <Button size="sm" variant="ghost" onClick={() => setDate(businessDate)}>Back to today</Button>}
         </div>
         <div className="d-flex align-items-center gap-2">
-          <UiChip tone={closed ? "grey" : "green"} size="md">{closed ? (d.auto_closed ? "Closed by itself" : "Closed") : "Open"}</UiChip>
+          <Chip tone={closed ? "grey" : "green"} size="md">{closed ? (d.auto_closed ? "Closed by itself" : "Closed") : "Open"}</Chip>
           {!closed && canClose && <Button leftIcon={<FaLock />} onClick={() => setClosing(true)}>Close this day</Button>}
           {closed && canReopen && isCurrent && <Button leftIcon={<FaLockOpen />} variant="soft" onClick={() => { setReopenError(null); setReopen(true); }}>Open this day again</Button>}
           {closed && !isCurrent && <span className="text-secondary" style={{ fontSize: "0.78rem" }}>A day can only be opened again on the same day.</span>}
@@ -84,11 +83,11 @@ export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen
         <div style={box}>
           <div className="fw-bold mb-2">How the day was closed</div>
           <div className="table-responsive">
-            <table className="pos-table w-100">
-              <thead><tr><th>Box</th><th className="text-end">Book said</th><th className="text-end">Counted</th><th>Result</th></tr></thead>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr><th style={th}>Box</th><th style={{ ...th, textAlign: "right" }}>Book said</th><th style={{ ...th, textAlign: "right" }}>Counted</th><th style={th}>Result</th></tr></thead>
               <tbody>
-                <tr><td className="fw-semibold">Safe</td><td className="text-end"><Money paise={d.book_main_paise} /></td><td className="text-end"><Money paise={d.counted_main_paise} strong /></td><td><Diff paise={d.variance_main_paise} /></td></tr>
-                {pettyOn && <tr><td className="fw-semibold">Petty box</td><td className="text-end"><Money paise={d.book_petty_paise} /></td><td className="text-end"><Money paise={d.counted_petty_paise} strong /></td><td><Diff paise={d.variance_petty_paise} /></td></tr>}
+                <tr><td style={{ ...td, fontWeight: 600 }}>Safe</td><td style={{ ...td, textAlign: "right" }}><Money paise={d.book_main_paise} /></td><td style={{ ...td, textAlign: "right" }}><Money paise={d.counted_main_paise} strong /></td><td style={td}><Diff paise={d.variance_main_paise} /></td></tr>
+                {pettyOn && <tr><td style={{ ...td, fontWeight: 600 }}>Petty box</td><td style={{ ...td, textAlign: "right" }}><Money paise={d.book_petty_paise} /></td><td style={{ ...td, textAlign: "right" }}><Money paise={d.counted_petty_paise} strong /></td><td style={td}><Diff paise={d.variance_petty_paise} /></td></tr>}
               </tbody>
             </table>
           </div>
@@ -146,7 +145,7 @@ function CloseDialog({ api, d, pettyOn, onClose, onDone }: { api: CashApi; d: Da
     <Modal open onClose={onClose} size="lg" title="Close the day" description="Count what is really in the safe and the petty box, then compare with the book. Any difference is saved as its own entry, so the book matches again." dismissible={!busy} dirty={main.text !== "" || petty.text !== ""}
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void submit()} loading={busy} disabled={!ready || needNote || busy}>Close the day</Button></>}>
       <div className="d-flex flex-column gap-3">
-        {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{error}</div>}
+        {error && <div role="alert" style={errorStyle}>{error}</div>}
         <div className="d-flex gap-2" role="radiogroup" aria-label="How to count">
           <button type="button" role="radio" aria-checked={!useNotes} className={`pos-pill ${!useNotes ? "active" : ""}`} onClick={() => setUseNotes(false)}>Type the totals</button>
           <button type="button" role="radio" aria-checked={useNotes} className={`pos-pill ${useNotes ? "active" : ""}`} onClick={() => setUseNotes(true)}>Count notes and coins</button>

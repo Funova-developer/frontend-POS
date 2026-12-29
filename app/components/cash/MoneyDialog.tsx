@@ -10,6 +10,7 @@ import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
 import Select from "../ui/Select";
 import { accountOptions, errText, RupeeInput, useActionKey, useRupees } from "./shared";
+import { errorStyle } from "./ui";
 
 export type MoneyMode = "add" | "takeOut" | "bank" | "transfer" | "adjust";
 
@@ -70,7 +71,7 @@ export default function MoneyDialog({ api, mode, open, onClose, onDone, pettyOn,
     <Modal open={open} onClose={onClose} title={copy.title} description={copy.description} dismissible={!busy} dirty={amount.text !== "" || reason !== ""} size="md"
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void submit()} loading={busy} disabled={!canSave}>{copy.button}</Button></>}>
       <div className="d-flex flex-column gap-3">
-        {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{error}</div>}
+        {error && <div role="alert" style={errorStyle}>{error}</div>}
         {mode === "bank" && (
           <div className="d-flex gap-2" role="radiogroup" aria-label="Direction">
             <button type="button" role="radio" aria-checked={direction === "deposit"} className={`pos-pill ${direction === "deposit" ? "active" : ""}`} onClick={() => setDirection("deposit")}>Put cash in the bank</button>

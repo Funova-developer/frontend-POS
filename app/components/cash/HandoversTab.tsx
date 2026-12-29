@@ -12,7 +12,7 @@ import Modal from "../ui/Modal";
 import Select from "../ui/Select";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
 import { errText, Money, RupeeInput, useActionKey, useRupees, when } from "./shared";
-import { Card, Chip, COLOR, Grid, Num } from "./ui";
+import { Card, Chip, COLOR, errorStyle, Grid, Num } from "./ui";
 
 const STATUS_TEXT = { pending: "On the way", received: "Received", cancelled: "Taken back" } as const;
 
@@ -139,7 +139,7 @@ function SendDialog({ api, safePaise, onClose, onDone }: { api: CashApi; safePai
     <Modal open onClose={onClose} title="Send cash to another outlet" description="It leaves your safe now. The other outlet counts it when it arrives, and then it goes into their safe." dismissible={!busy} dirty={amount.text !== "" || note !== ""}
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void submit()} loading={busy} disabled={!ok || busy}>Send cash</Button></>}>
       <div className="d-flex flex-column gap-3">
-        {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{error}</div>}
+        {error && <div role="alert" style={errorStyle}>{error}</div>}
         {targets && !targets.length && !error && <div className="fv-banner fv-banner-warn">There is no other outlet to send cash to.</div>}
         <FormField label="Send to" required>{(p) => <Select id={p.id} value={to} onValueChange={setTo} placeholder="Choose an outlet" options={(targets ?? []).map((t) => ({ value: t.id, label: t.name, description: t.code ?? undefined }))} aria-label="Outlet" />}</FormField>
         <FormField label="Amount" required error={amount.invalid ? "Type an amount like 5000" : tooMuch ? `There is only ${formatRupees(safePaise)} in the safe.` : null} hint={`In the safe now: ${formatRupees(safePaise)}`}>{(p) => <RupeeInput {...p} value={amount.text} onChange={amount.setText} invalid={amount.invalid || tooMuch} />}</FormField>
@@ -166,7 +166,7 @@ function ReceiveDialog({ api, h, onClose, onDone }: { api: CashApi; h: Handover;
     <Modal open onClose={onClose} title="Count the cash" description={`${h.from_outlet_name ?? "Another outlet"} sent ${formatRupees(h.amount_paise)}${h.note ? `: ${h.note}` : ""}. Count what you really got.`} dismissible={!busy}
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void submit()} loading={busy} disabled={!ok || busy}>Put it in the safe</Button></>}>
       <div className="d-flex flex-column gap-3">
-        {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{error}</div>}
+        {error && <div role="alert" style={errorStyle}>{error}</div>}
         <FormField label="Cash you counted" required error={counted.invalid ? "Type an amount like 5000" : more ? `More than ${formatRupees(h.amount_paise)} cannot be received.` : null}>{(p) => <RupeeInput {...p} value={counted.text} onChange={counted.setText} invalid={counted.invalid || more} autoFocus />}</FormField>
         {less && <div className="fv-banner fv-banner-warn" role="status">{formatRupees(h.amount_paise - (counted.paise ?? 0))} less than what was sent. Write what happened. Both outlets will see it.</div>}
         <FormField label={less ? "What happened?" : "Note"} required={less} optional={!less}>{(p) => <input {...p} className="fv-input" value={note} maxLength={400} onChange={(e) => setNote(e.target.value)} />}</FormField>

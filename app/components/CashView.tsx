@@ -13,7 +13,7 @@ import DayTab from "./cash/DayTab";
 import HandoversTab from "./cash/HandoversTab";
 import OwnerHome from "./cash/OwnerHome";
 import SettingsTab from "./cash/SettingsTab";
-import { Chip, COLOR, Tab } from "./cash/ui";
+import { Card, Chip, COLOR, Tab } from "./cash/ui";
 import TodayTab, { type CashTab } from "./cash/TodayTab";
 import { EmptyState, ErrorState, LoadingState } from "./ui/StateBoxes";
 
@@ -37,7 +37,7 @@ export default function CashView() {
   let body: React.ReactNode;
   if (loading) body = <LoadingState label="Opening the cash book..." />;
   else if (error) body = <ErrorState message={error} />;
-  else if (!outlets.length) body = <div className="pos-surface p-3 p-md-4"><EmptyState title="No outlet to show" description="You are not set up for any outlet yet. Ask the owner." /></div>;
+  else if (!outlets.length) body = <Card><EmptyState title="No outlet to show" description="You are not set up for any outlet yet. Ask the owner." /></Card>;
   else if (!outletId) body = <Home outletIds={outlets.map((o) => o.id)} onPick={pick} />;
   else body = <Outlet key={outletId} outletId={outletId} name={outlets.find((o) => o.id === outletId)?.name ?? ""} multi={outlets.length > 1} onBack={() => pick(null)} />;
   return (

@@ -10,7 +10,7 @@ import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import { errText, RupeeInput, when } from "./shared";
-import { COLOR, cardStyle } from "./ui";
+import { cardStyle, COLOR, errorStyle } from "./ui";
 
 function Choice<T extends string>({ value, current, onPick, title, help, disabled, badge }: { value: T; current: T; onPick: (v: T) => void; title: string; help: string; disabled?: boolean; badge?: string }) {
   const on = value === current;
@@ -166,7 +166,7 @@ export default function SettingsTab({ api, refreshKey, canEdit, onChanged, regis
 
       {canEdit && (
         <div className="d-flex flex-column gap-3" style={{ ...cardStyle, padding: "16px 20px", position: "sticky", bottom: 8, boxShadow: "0 -4px 16px rgba(0,0,0,0.08)" }}>
-          {saveError && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{saveError} {saveError.includes("changed these settings") && <Button size="sm" variant="secondary" onClick={() => { setSaveError(null); void load(); }}>Reload</Button>}</div>}
+          {saveError && <div role="alert" style={errorStyle}>{saveError} {saveError.includes("changed these settings") && <Button size="sm" variant="secondary" onClick={() => { setSaveError(null); void load(); }}>Reload</Button>}</div>}
           <FormField label="Why are you changing it?" optional hint="Saved with this version, so everybody can see later why it was changed.">{(p) => <input {...p} className="fv-input" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />}</FormField>
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span className="text-secondary" style={{ fontSize: "0.82rem" }}>Version {doc.version}{doc.changed_by_name ? `, last changed by ${doc.changed_by_name}` : ""}{doc.updated_at ? ` on ${when(doc.updated_at)}` : ""}</span>

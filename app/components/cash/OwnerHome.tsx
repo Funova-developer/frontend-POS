@@ -1,123 +1,114 @@
 "use client";
 
-import { FaCashRegister, FaChevronRight, FaExchangeAlt, FaExclamationTriangle, FaMoon, FaPiggyBank, FaWallet } from "react-icons/fa";
+import { FaArrowRight, FaCashRegister, FaExclamationTriangle, FaMoon, FaPiggyBank, FaWallet } from "react-icons/fa";
 import type { AllOutlets, OutletLine } from "../../lib/api/cashApi";
-import StatusChip from "../ui/StatusChip";
+import Button from "../ui/Button";
 import { Money } from "./shared";
+import { Card, Chip, COLOR, Grid, Num, Tile, tint } from "./ui";
 
-const COLORS = { safe: "var(--accent)", counters: "#0B7A75", petty: "#C27A00", way: "#7A4FE0" };
-
-const Legend = ({ color, label, paise }: { color: string; label: string; paise: number }) => (
-  <div>
-    <div className="d-flex align-items-center gap-2 text-secondary" style={{ fontSize: "0.82rem" }}><span style={{ width: 10, height: 10, borderRadius: 3, background: color, flex: "none" }} />{label}</div>
-    <div className="fw-bold" style={{ fontSize: "1.2rem", fontVariantNumeric: "tabular-nums" }}><Money paise={paise} /></div>
+const Mini = ({ icon, label, paise, color }: { icon: React.ReactNode; label: string; paise: number; color: string }) => (
+  <div style={{ background: tint(color, 12), border: `1px solid ${tint(color, 28)}`, borderRadius: 12, padding: "10px 12px", minWidth: 0 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: COLOR.mute }}><span style={{ color }}>{icon}</span>{label}</div>
+    <div style={{ fontSize: 16, fontWeight: 700, fontVariantNumeric: "tabular-nums", marginTop: 2 }}><Money paise={paise} /></div>
   </div>
 );
 
 /** What needs the owner, across outlets, in plain words. */
-function attention(d: AllOutlets): { key: string; text: string; outletId: string; tone: "danger" | "warning" | "info" }[] {
-  const out: { key: string; text: string; outletId: string; tone: "danger" | "warning" | "info" }[] = [];
+function attention(d: AllOutlets): { key: string; text: string; outletId: string; bad: boolean }[] {
+  const out: { key: string; text: string; outletId: string; bad: boolean }[] = [];
   for (const o of d.outlets) {
-    if (o.forgotten_shifts > 0) out.push({ key: `f${o.outlet_id}`, outletId: o.outlet_id, tone: "danger", text: `${o.name}: ${o.forgotten_shifts} ${o.forgotten_shifts === 1 ? "counter was" : "counters were"} not closed on an earlier day. Its cash is still in the drawer.` });
-    if (o.handovers_waiting > 0) out.push({ key: `h${o.outlet_id}`, outletId: o.outlet_id, tone: "info", text: `${o.name}: cash sent from another outlet is waiting to be counted.` });
+    if (o.forgotten_shifts > 0) out.push({ key: `f${o.outlet_id}`, outletId: o.outlet_id, bad: true, text: `${o.name}: ${o.forgotten_shifts} ${o.forgotten_shifts === 1 ? "counter was" : "counters were"} not closed on an earlier day. Its cash is still in the drawer.` });
+    if (o.handovers_waiting > 0) out.push({ key: `h${o.outlet_id}`, outletId: o.outlet_id, bad: false, text: `${o.name}: cash sent from another outlet is waiting to be counted.` });
   }
   return out;
 }
 
 const OutletCard = ({ o, onPick }: { o: OutletLine; onPick: (id: string) => void }) => {
   const total = o.main_paise + o.petty_paise + o.in_drawers_paise;
+  const closed = o.day_status === "closed";
   return (
-    <button type="button" onClick={() => onPick(o.outlet_id)} className="pos-surface text-start p-3 p-md-4 w-100 h-100 border-0" style={{ cursor: "pointer" }} aria-label={`Open the cash of ${o.name}`}>
-      <div className="d-flex justify-content-between align-items-start gap-2">
-        <div>
-          <div className="fw-bold" style={{ fontSize: "1.1rem" }}>{o.name}</div>
-          <div className="text-secondary" style={{ fontSize: "0.8rem" }}>{o.code ?? "Outlet"} · {o.open_shifts} {o.open_shifts === 1 ? "counter" : "counters"} open</div>
+    <Card pad="0" style={{ overflow: "hidden", height: "100%" }}>
+      <div style={{ background: "var(--hero-fill, linear-gradient(135deg, var(--accent), #0F1B2D))", color: "#fff", padding: "18px 22px" }}>
+        <div className="d-flex justify-content-between align-items-start gap-2">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 18, fontWeight: 700 }}>{o.name}</div>
+            <div style={{ fontSize: 13, opacity: 0.85 }}>{o.code ?? "Outlet"} · {o.open_shifts} {o.open_shifts === 1 ? "counter" : "counters"} open</div>
+          </div>
+          <span style={{ background: "rgba(255,255,255,0.18)", borderRadius: 999, padding: "3px 10px", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" }}>{closed ? "Day closed" : "Day open"}</span>
         </div>
-        <StatusChip tone={o.day_status === "closed" ? "neutral" : "success"}>{o.day_status === "closed" ? "Day closed" : "Day open"}</StatusChip>
+        <div style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", opacity: 0.85, marginTop: 14 }}>Cash at this outlet</div>
+        <Num size={34}><Money paise={total} /></Num>
       </div>
-      <div className="text-secondary mt-3" style={{ fontSize: "0.8rem" }}>Cash at this outlet</div>
-      <div className="fw-bold" style={{ fontSize: "1.9rem", lineHeight: 1.1, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}><Money paise={total} /></div>
-      <div className="row g-2 mt-2" style={{ fontSize: "0.82rem" }}>
-        <div className="col-4"><div className="text-secondary d-flex align-items-center gap-1"><FaPiggyBank size={11} />Safe</div><div className="fw-semibold"><Money paise={o.main_paise} /></div></div>
-        <div className="col-4"><div className="text-secondary d-flex align-items-center gap-1"><FaCashRegister size={11} />Counters</div><div className="fw-semibold"><Money paise={o.in_drawers_paise} /></div></div>
-        <div className="col-4"><div className="text-secondary d-flex align-items-center gap-1"><FaWallet size={11} />Petty</div><div className="fw-semibold"><Money paise={o.petty_paise} /></div></div>
-      </div>
-      <div className="d-flex justify-content-between align-items-center mt-3 pt-2" style={{ borderTop: "1px solid var(--border-color)", fontSize: "0.82rem" }}>
-        <span className="text-secondary">Today <Money paise={o.today_came_in_paise} tone="good" /> in · <Money paise={o.today_went_out_paise} tone="bad" /> out</span>
-        <FaChevronRight className="text-secondary" size={11} />
-      </div>
-      {(o.forgotten_shifts > 0 || o.handovers_waiting > 0 || o.on_the_way_paise > 0 || o.auto_close_enabled) && (
-        <div className="d-flex flex-wrap gap-1 mt-2">
-          {o.forgotten_shifts > 0 && <StatusChip tone="danger"><FaExclamationTriangle size={10} className="me-1" />{o.forgotten_shifts} not closed</StatusChip>}
-          {o.handovers_waiting > 0 && <StatusChip tone="info">{o.handovers_waiting} to count</StatusChip>}
-          {o.on_the_way_paise > 0 && <StatusChip tone="neutral">On the way</StatusChip>}
-          {o.auto_close_enabled && <StatusChip tone="neutral"><FaMoon size={10} className="me-1" />Auto-close</StatusChip>}
+      <div style={{ padding: "16px 22px 18px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+          <Mini icon={<FaPiggyBank size={12} />} label="Safe" paise={o.main_paise} color="var(--accent)" />
+          <Mini icon={<FaCashRegister size={12} />} label="Counters" paise={o.in_drawers_paise} color={COLOR.counter} />
+          <Mini icon={<FaWallet size={12} />} label="Petty" paise={o.petty_paise} color={COLOR.petty} />
         </div>
-      )}
-    </button>
+        <div className="d-flex justify-content-between align-items-center gap-2 mt-3" style={{ fontSize: 13.5 }}>
+          <span style={{ color: COLOR.mute }}>Today <Money paise={o.today_came_in_paise} tone="good" /> in · <Money paise={o.today_went_out_paise} tone="bad" /> out</span>
+        </div>
+        {(o.forgotten_shifts > 0 || o.handovers_waiting > 0 || o.on_the_way_paise > 0 || o.auto_close_enabled) && (
+          <div className="d-flex flex-wrap gap-2 mt-2">
+            {o.forgotten_shifts > 0 && <Chip tone="red"><FaExclamationTriangle size={10} />{o.forgotten_shifts} not closed</Chip>}
+            {o.handovers_waiting > 0 && <Chip tone="blue">{o.handovers_waiting} to count</Chip>}
+            {o.on_the_way_paise > 0 && <Chip tone="purple">Cash on the way</Chip>}
+            {o.auto_close_enabled && <Chip tone="grey"><FaMoon size={10} />Auto-close</Chip>}
+          </div>
+        )}
+        <div className="mt-3"><Button size="sm" rightIcon={<FaArrowRight size={11} />} onClick={() => onPick(o.outlet_id)} aria-label={`Open the cash of ${o.name}`}>Open this outlet</Button></div>
+      </div>
+    </Card>
   );
 };
 
 /** The owner's first screen: all the cash of all outlets, without opening any outlet. A card opens that outlet. */
 export default function OwnerHome({ d, onPick }: { d: AllOutlets; onPick: (id: string) => void }) {
   const total = d.total_main_paise + d.total_petty_paise + d.total_in_drawers_paise + d.total_on_the_way_paise;
-  const share = (v: number) => (total > 0 ? Math.max(v > 0 ? 1.5 : 0, (v / total) * 100) : 0);
   const net = d.total_today_came_in_paise - d.total_today_went_out_paise;
   const alerts = attention(d);
   return (
     <div className="d-flex flex-column gap-3">
       <div>
         <h2 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>Cash across your business</h2>
-        <div style={{ marginTop: 2, fontSize: 14, color: "var(--text-secondary)" }}>{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · {d.outlets.length} {d.outlets.length === 1 ? "outlet" : "outlets"} · updates live</div>
-      </div>
-      <div className="pos-surface p-3 p-md-4">
-        <div className="row g-4">
-          <div className="col-12 col-lg-8">
-            <div className="text-secondary fw-semibold" style={{ fontSize: "0.9rem" }}>Total cash across {d.outlets.length} {d.outlets.length === 1 ? "outlet" : "outlets"}</div>
-            <div className="fw-bold my-1" style={{ fontSize: "clamp(2rem, 5vw, 3rem)", lineHeight: 1.05, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}><Money paise={total} /></div>
-            <div className="d-flex gap-1 my-3" style={{ height: 14 }} role="img" aria-label="How the cash is split between safes, counters, petty boxes and cash on the way">
-              {[[d.total_main_paise, COLORS.safe], [d.total_in_drawers_paise, COLORS.counters], [d.total_petty_paise, COLORS.petty], [d.total_on_the_way_paise, COLORS.way]].map(([v, c], i) => (
-                (v as number) > 0 ? <div key={i} style={{ width: `${share(v as number)}%`, background: c as string, borderRadius: 7 }} /> : null
-              ))}
-            </div>
-            <div className="d-flex flex-wrap gap-4">
-              <Legend color={COLORS.safe} label="In the safes" paise={d.total_main_paise} />
-              <Legend color={COLORS.counters} label="In the counters" paise={d.total_in_drawers_paise} />
-              <Legend color={COLORS.petty} label="In petty boxes" paise={d.total_petty_paise} />
-              {d.total_on_the_way_paise > 0 && <Legend color={COLORS.way} label="On the way" paise={d.total_on_the_way_paise} />}
-            </div>
-          </div>
-          <div className="col-12 col-lg-4">
-            <div className="h-100 d-flex flex-column justify-content-center gap-2 ps-lg-4" style={{ borderLeft: "1px solid var(--border-color)" }}>
-              <div className="text-secondary fw-semibold" style={{ fontSize: "0.9rem" }}>Today, all outlets</div>
-              <div className="d-flex justify-content-between align-items-baseline"><span>Came in</span><span className="fw-bold fs-5"><Money paise={d.total_today_came_in_paise} tone="good" /></span></div>
-              <div className="d-flex justify-content-between align-items-baseline"><span>Went out</span><span className="fw-bold fs-5"><Money paise={d.total_today_went_out_paise} tone="bad" /></span></div>
-              <div className="d-flex justify-content-between align-items-baseline pt-2" style={{ borderTop: "1px solid var(--border-color)" }}><span className="fw-semibold">Net today</span><span className="fw-bold fs-5"><Money paise={Math.abs(net)} tone={net >= 0 ? "good" : "bad"} /> <span className="text-secondary fw-normal" style={{ fontSize: "0.8rem" }}>{net >= 0 ? "more" : "less"}</span></span></div>
-              <div className="text-secondary" style={{ fontSize: "0.75rem" }}>Counted in the safes and petty boxes. Takings that only move from a counter into the safe are not counted twice.</div>
-            </div>
-          </div>
-        </div>
+        <div style={{ marginTop: 2, fontSize: 14, color: COLOR.mute }}>{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · {d.outlets.length} {d.outlets.length === 1 ? "outlet" : "outlets"} · updates live</div>
       </div>
 
-      {alerts.length > 0 && (
-        <div className="pos-surface p-3 p-md-4">
-          <div className="fw-bold mb-2">Needs your attention · {alerts.length}</div>
-          <div className="d-flex flex-column">
-            {alerts.map((a) => (
-              <button key={a.key} type="button" onClick={() => onPick(a.outletId)} className="d-flex align-items-center justify-content-between gap-3 text-start border-0 bg-transparent py-2" style={{ borderTop: "1px solid var(--border-color)" }}>
-                <span className="d-flex align-items-start gap-2"><FaExclamationTriangle style={{ color: a.tone === "danger" ? "#b42318" : a.tone === "warning" ? "#b54708" : "var(--accent)", marginTop: 4, flex: "none" }} /><span style={{ fontSize: "0.92rem" }}>{a.text}</span></span>
-                <span className="text-secondary text-nowrap" style={{ fontSize: "0.82rem" }}>Open <FaChevronRight size={9} /></span>
-              </button>
-            ))}
+      <Grid min={230} gap={16}>
+        <Tile fill="theme" label={`Total cash, ${d.outlets.length} ${d.outlets.length === 1 ? "outlet" : "outlets"}`} value={<Money paise={total} />} hint="Safes + petty boxes + counters" />
+        <Tile fill="theme" label="In the safes" value={<Money paise={d.total_main_paise} />} hint="Counted into the books" />
+        <Tile fill="teal" label="In the counters" value={<Money paise={d.total_in_drawers_paise} />} hint="Still in open drawers" />
+        <Tile fill="amber" label="In petty boxes" value={<Money paise={d.total_petty_paise} />} hint="Small daily spends" />
+        {d.total_on_the_way_paise > 0 && <Tile fill="purple" label="On the way" value={<Money paise={d.total_on_the_way_paise} />} hint="Sent, not counted yet" />}
+      </Grid>
+
+      <Card>
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div style={{ fontSize: 17, fontWeight: 700 }}>Today, all outlets</div>
+          <div className="d-flex flex-wrap gap-4 align-items-baseline">
+            <span>Came in <Num size={22} color={COLOR.good}><Money paise={d.total_today_came_in_paise} /></Num></span>
+            <span>Went out <Num size={22} color={COLOR.bad}><Money paise={d.total_today_went_out_paise} /></Num></span>
+            <span style={{ fontWeight: 600 }}>Net <Num size={22} color={net >= 0 ? COLOR.good : COLOR.bad}><Money paise={Math.abs(net)} /></Num> <span style={{ color: COLOR.mute, fontWeight: 400, fontSize: 13 }}>{net >= 0 ? "more" : "less"}</span></span>
           </div>
         </div>
+        <div style={{ fontSize: 12.5, color: COLOR.mute, marginTop: 8 }}>Counted in the safes and petty boxes. Takings that only move from a counter into the safe are not counted twice.</div>
+      </Card>
+
+      {alerts.length > 0 && (
+        <Card pad="16px 22px" style={{ background: tint(COLOR.bad, 8), border: `1px solid ${tint(COLOR.bad, 30)}` }}>
+          <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>Needs your attention · {alerts.length}</div>
+          {alerts.map((a, i) => (
+            <div key={a.key} className="d-flex align-items-center justify-content-between gap-3 flex-wrap" style={{ padding: "10px 0", borderTop: i ? `1px solid ${COLOR.line}` : undefined }}>
+              <span className="d-flex align-items-start gap-2"><FaExclamationTriangle style={{ color: a.bad ? COLOR.bad : "var(--accent)", marginTop: 4, flex: "none" }} /><span style={{ fontSize: 14.5 }}>{a.text}</span></span>
+              <Button size="sm" variant="secondary" onClick={() => onPick(a.outletId)}>Open</Button>
+            </div>
+          ))}
+        </Card>
       )}
 
       <div>
-        <div className="fw-bold mb-2 d-flex align-items-center gap-2"><FaExchangeAlt style={{ color: "var(--accent)" }} />Your outlets <span className="text-secondary fw-normal" style={{ fontSize: "0.85rem" }}>Tap one to see its safe, counters and book</span></div>
-        <div className="row g-3">
-          {d.outlets.map((o) => <div key={o.outlet_id} className="col-12 col-md-6 col-xl-4"><OutletCard o={o} onPick={onPick} /></div>)}
-        </div>
+        <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 10 }}>Your outlets <span style={{ fontSize: 13.5, fontWeight: 400, color: COLOR.mute }}>Open one to see its safe, counters and book</span></div>
+        <Grid min={340} gap={16}>{d.outlets.map((o) => <OutletCard key={o.outlet_id} o={o} onPick={onPick} />)}</Grid>
       </div>
     </div>
   );
