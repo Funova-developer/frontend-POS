@@ -31,7 +31,7 @@ function MoneyRow({ out, icon, title, sub, paise }: { out: boolean; icon: React.
     <li className="d-flex align-items-center gap-3" style={{ ...panel, padding: "10px 14px" }}>
       <span aria-hidden="true" className="d-inline-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 36, height: 36, borderRadius: 12, background: tint(out ? COLOR.bad : COLOR.good, 14), color: out ? COLOR.bad : COLOR.good }}>{icon}</span>
       <span className="flex-grow-1" style={{ minWidth: 0 }}><span className="d-block" style={{ fontWeight: 700, fontSize: 14.5 }}>{title}</span><span className="d-block" style={{ fontSize: 13, color: COLOR.mute }}>{sub}</span></span>
-      <span style={{ fontWeight: 700, fontSize: 16, whiteSpace: "nowrap", color: COLOR.ink }}>{out ? "−" : "+"}<Money paise={paise} /></span>
+      <span style={{ fontWeight: 700, fontSize: 16, whiteSpace: "nowrap", color: out ? "#E5383B" : COLOR.good }}>{out ? "−" : "+"}<Money paise={paise} /></span>
     </li>
   );
 }
@@ -101,7 +101,7 @@ export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onCha
                   <div className="d-flex flex-wrap gap-2 mb-2"><Chip tone="grey">{e.category_name ?? "-"}</Chip><BillChip type={e.bill_type} files={e.files_count} />{cancelled && <Chip tone="red">Cancelled</Chip>}{e.revision > 1 && !cancelled && <Chip tone="amber">Corrected</Chip>}</div>
                   <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.3, textDecoration: cancelled ? "line-through" : undefined }}>{e.description}</div>
                 </div>
-                <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: "-0.02em", color: cancelled ? COLOR.mute : COLOR.ink, lineHeight: 1 }}><Money paise={e.amount_paise} /></div>
+                <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: "-0.02em", color: cancelled ? COLOR.mute : "#E5383B", lineHeight: 1 }}><Money paise={e.amount_paise} /></div>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 18, marginTop: 20, paddingTop: 18, borderTop: `1px solid ${COLOR.line}` }}>
                 <Fact label="Paid from">{PAID_FROM_TEXT[e.paid_from].title.replace("a counter's drawer", e.counter_name ? `${e.counter_name}'s drawer` : "a counter's drawer")}{e.reference ? <span style={{ color: COLOR.mute, fontWeight: 400 }}> · {e.reference}</span> : null}</Fact>

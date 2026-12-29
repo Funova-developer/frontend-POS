@@ -27,6 +27,9 @@ const PAID_SHORT: Record<PaidFrom, { text: string; tone: Tone }> = {
 export const CAT_COLORS = ["var(--accent)", "#14A39B", "#E39A0B", "#8B63F0", "#D92D20", "#12915F", "#E0589B", "#7C8DA6"];
 const pct = (now: number, before: number) => (before > 0 ? Math.round(((now - before) / before) * 1000) / 10 : null);
 
+/** Money going out: a red that reads on white and on the dark theme. */
+const OUT_RED = "#E5383B";
+const HOVER = "color-mix(in srgb, var(--accent) 9%, transparent)";
 const HEAD = { ...th, textTransform: "uppercase" as const, letterSpacing: "0.05em", fontSize: 12, padding: "12px 14px" };
 const IconBtn = ({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) => (
   <button type="button" aria-label={label} title={label} onClick={(e) => { e.stopPropagation(); onClick(); }} className="border-0 d-inline-flex align-items-center justify-content-center"
@@ -155,7 +158,7 @@ export default function ListTab({ api, refreshKey, categories, canCreate, outlet
                     const voided = r.status === "voided"; const pf = PAID_SHORT[r.paid_from];
                     return (
                       <tr key={r.id} onClick={() => onOpen(r.id)} style={{ cursor: "pointer", opacity: voided ? 0.62 : 1 }}
-                        onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bg-surface-muted, rgba(127,127,127,0.07))"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
+                        onMouseEnter={(e) => { e.currentTarget.style.background = HOVER; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
                         <td style={{ ...td, whiteSpace: "nowrap", verticalAlign: "middle" }}><div style={{ fontWeight: 600 }}>{r.expense_date}</div><div style={{ fontSize: 12.5, color: COLOR.mute }}>{timeOnly(r.created_at)}</div></td>
                         <td style={{ ...td, verticalAlign: "middle" }}><div className="d-flex flex-wrap gap-2"><Chip tone="grey">{r.category_name ?? "-"}</Chip><Chip tone={pf.tone}>{r.paid_from === "drawer" && r.counter_name ? `${r.counter_name}'s drawer` : pf.text}</Chip></div></td>
                         <td style={{ ...td, verticalAlign: "middle", maxWidth: 360 }}>
@@ -166,7 +169,7 @@ export default function ListTab({ api, refreshKey, categories, canCreate, outlet
                           </div>
                         </td>
                         <td style={{ ...td, verticalAlign: "middle", color: COLOR.mute, whiteSpace: "nowrap" }}>{r.created_by_name ?? "-"}</td>
-                        <td style={{ ...td, verticalAlign: "middle", textAlign: "right", whiteSpace: "nowrap", fontWeight: 800, fontSize: 16, color: voided ? COLOR.mute : COLOR.ink }}><Money paise={r.amount_paise} /></td>
+                        <td style={{ ...td, verticalAlign: "middle", textAlign: "right", whiteSpace: "nowrap", fontWeight: 800, fontSize: 16, color: voided ? COLOR.mute : OUT_RED }}><Money paise={r.amount_paise} /></td>
                         <td style={{ ...td, verticalAlign: "middle", textAlign: "right", whiteSpace: "nowrap" }}>
                           <span className="d-inline-flex align-items-center gap-2 justify-content-end">
                             {r.files_count > 0 ? <BillButton api={api} expenseId={r.id} count={r.files_count} /> : <span style={{ fontSize: 12.5, color: COLOR.mute, minWidth: 56, textAlign: "center" }}>No bill</span>}
@@ -180,7 +183,7 @@ export default function ListTab({ api, refreshKey, categories, canCreate, outlet
                 </tbody>
               </table>
             </div>
-            <div className="d-flex justify-content-between align-items-center" style={{ padding: "14px 20px", background: "var(--bg-surface-muted, transparent)" }}>
+            <div className="d-flex justify-content-between align-items-center" style={{ padding: "14px 20px", borderTop: `2px solid ${COLOR.line}` }}>
               <span style={{ color: COLOR.mute, fontSize: 14 }}>Total of the {meta.total} {meta.total === 1 ? "expense" : "expenses"} found{status === "" ? " (active ones)" : ""}</span>
               <span style={{ fontWeight: 800, fontSize: 18, fontVariantNumeric: "tabular-nums" }}><Money paise={meta.total_amount_paise} /></span>
             </div>
