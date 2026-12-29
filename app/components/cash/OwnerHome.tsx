@@ -5,6 +5,7 @@ import { FaArrowDown, FaArrowRight, FaArrowUp, FaBalanceScale, FaCashRegister, F
 import type { AllOutlets, OutletLine } from "../../lib/api/cashApi";
 import Button from "../ui/Button";
 import { formatRupees } from "../../lib/money";
+import { Donut, Legend, type Part, StackBar } from "./Charts";
 import { Seg } from "./CountCard";
 import { Money } from "./shared";
 import { Card, Chip, COLOR, Figure, Grid, Num, th, td, Tile, tint } from "./ui";
@@ -64,6 +65,45 @@ const OutletCard = ({ o, onPick }: { o: OutletLine; onPick: (id: string) => void
     </Card>
   );
 };
+
+const SPLIT = { safe: "var(--accent)", counters: COLOR.counter, petty: COLOR.petty, way: COLOR.way };
+
+/** Where the money sits: a ring for the whole business and one bar per outlet. */
+function Split({ d, total, onPickOutlet }: { d: AllOutlets; total: number; onPickOutlet: (id: string) => void }) {
+  const parts: Part[] = [
+    { key: "safe", label: "In the safes", value: d.total_main_paise, color: SPLIT.safe },
+    { key: "counters", label: "In the counters", value: d.total_in_drawers_paise, color: SPLIT.counters },
+    { key: "petty", label: "In petty boxes", value: d.total_petty_paise, color: SPLIT.petty },
+    ...(d.total_on_the_way_paise > 0 ? [{ key: "way", label: "On the way", value: d.total_on_the_way_paise, color: SPLIT.way }] : []),
+  ];
+  const ranked = d.outlets.map((o) => ({ o, sum: o.main_paise + o.petty_paise + o.in_drawers_paise })).sort((a, b) => b.sum - a.sum);
+  const top = ranked.slice(0, 6);
+  const max = top[0]?.sum ?? 0;
+  return (
+    <Grid min={380} gap={16}>
+      <Card>
+        <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 2 }}>Where the cash is</div>
+        <div style={{ fontSize: 13.5, color: COLOR.mute, marginBottom: 14 }}>All outlets together</div>
+        <div className="d-flex flex-wrap align-items-center gap-4">
+          <Donut parts={parts} centre={<Money paise={total} />} sub="in total" />
+          <Legend parts={parts} />
+        </div>
+      </Card>
+      <Card>
+        <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 2 }}>Cash by outlet</div>
+        <div style={{ fontSize: 13.5, color: COLOR.mute, marginBottom: 14 }}>{ranked.length > top.length ? `The ${top.length} outlets with the most cash. See all of them below.` : "Safe, counters and petty box of each outlet"}</div>
+        <div className="d-flex flex-column gap-3">
+          {top.map(({ o, sum }) => (
+            <button key={o.outlet_id} type="button" onClick={() => onPickOutlet(o.outlet_id)} className="border-0 bg-transparent p-0 text-start" aria-label={`Open the cash of ${o.name}`}>
+              <div className="d-flex justify-content-between gap-2" style={{ fontSize: 14.5, marginBottom: 5 }}><strong style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.name}</strong><span style={{ fontVariantNumeric: "tabular-nums" }}><Money paise={sum} strong /></span></div>
+              <StackBar max={max} parts={[{ key: "safe", label: "Safe", value: o.main_paise, color: SPLIT.safe }, { key: "counters", label: "Counters", value: o.in_drawers_paise, color: SPLIT.counters }, { key: "petty", label: "Petty box", value: o.petty_paise, color: SPLIT.petty }]} />
+            </button>
+          ))}
+        </div>
+      </Card>
+    </Grid>
+  );
+}
 
 /** Few outlets: big cards. Many outlets: a compact list with a search box, so ten or fifty outlets stay easy to scan. */
 function Outlets({ d, onPick }: { d: AllOutlets; onPick: (id: string) => void }) {
@@ -133,12 +173,14 @@ export default function OwnerHome({ d, onPick }: { d: AllOutlets; onPick: (id: s
       </div>
 
       <Grid min={230} gap={16}>
-        <Tile fill="theme" label={`Total cash, ${d.outlets.length} ${d.outlets.length === 1 ? "outlet" : "outlets"}`} value={<Money paise={total} />} hint="Safes + petty boxes + counters" />
+        <Tile fill="dark" label={`Total cash, ${d.outlets.length} ${d.outlets.length === 1 ? "outlet" : "outlets"}`} value={<Money paise={total} />} hint="Safes + petty boxes + counters" />
         <Tile fill="theme" label="In the safes" value={<Money paise={d.total_main_paise} />} hint="Counted into the books" />
         <Tile fill="teal" label="In the counters" value={<Money paise={d.total_in_drawers_paise} />} hint="Still in open drawers" />
         <Tile fill="amber" label="In petty boxes" value={<Money paise={d.total_petty_paise} />} hint="Small daily spends" />
         {d.total_on_the_way_paise > 0 && <Tile fill="purple" label="On the way" value={<Money paise={d.total_on_the_way_paise} />} hint="Sent, not counted yet" />}
       </Grid>
+
+      <Split d={d} total={total} onPickOutlet={onPick} />
 
       <div>
         <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 10 }}>Today, all outlets <span style={{ fontSize: 13.5, fontWeight: 400, color: COLOR.mute }}>Money that moved in the safes and petty boxes</span></div>

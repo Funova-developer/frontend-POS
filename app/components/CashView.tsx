@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { FaArrowLeft } from "react-icons/fa";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
 import { type AllOutlets, cashOutlets, makeCashApi } from "../lib/api/cashApi";
@@ -15,6 +16,8 @@ import OwnerHome from "./cash/OwnerHome";
 import SettingsTab from "./cash/SettingsTab";
 import { Card, Chip, COLOR, Tab } from "./cash/ui";
 import TodayTab, { type CashTab } from "./cash/TodayTab";
+import Button from "./ui/Button";
+import Select from "./ui/Select";
 import { EmptyState, ErrorState, LoadingState } from "./ui/StateBoxes";
 
 const LABEL: Record<CashTab, string> = { today: "Today", book: "Cash book", counters: "Counters", handovers: "Other outlets", day: "Close the day", rules: "Rules" };
@@ -39,7 +42,7 @@ export default function CashView() {
   else if (error) body = <ErrorState message={error} />;
   else if (!outlets.length) body = <Card><EmptyState title="No outlet to show" description="You are not set up for any outlet yet. Ask the owner." /></Card>;
   else if (!outletId) body = <Home outletIds={outlets.map((o) => o.id)} onPick={pick} />;
-  else body = <Outlet key={outletId} outletId={outletId} name={outlets.find((o) => o.id === outletId)?.name ?? ""} multi={outlets.length > 1} onBack={() => pick(null)} />;
+  else body = <Outlet key={outletId} outletId={outletId} name={outlets.find((o) => o.id === outletId)?.name ?? ""} multi={outlets.length > 1} all={outlets.map((o) => ({ id: o.id, name: o.name }))} onSwitch={(id) => pick(id)} onBack={() => pick(null)} />;
   return (
     <div className="d-flex flex-column gap-3">
       {body}
@@ -64,7 +67,7 @@ function Home({ outletIds, onPick }: { outletIds: string[]; onPick: (id: string)
   return <OwnerHome d={d} onPick={onPick} />;
 }
 
-function Outlet({ outletId, name, multi, onBack }: { outletId: string; name: string; multi: boolean; onBack: () => void }) {
+function Outlet({ outletId, name, multi, all, onSwitch, onBack }: { outletId: string; name: string; multi: boolean; all: { id: string; name: string }[]; onSwitch: (id: string) => void; onBack: () => void }) {
   const { can } = useAuth();
   const router = useRouter(); const pathname = usePathname(); const params = useSearchParams();
   const api = useMemo(() => makeCashApi(outletId), [outletId]);
@@ -102,16 +105,14 @@ function Outlet({ outletId, name, multi, onBack }: { outletId: string; name: str
 
   return (
     <div className="d-flex flex-column gap-3">
-      <div className="d-flex flex-wrap justify-content-between align-items-end gap-2">
-        <div>
-          <div style={{ fontSize: 14 }}>
-            {multi ? <button type="button" onClick={onBack} className="border-0 bg-transparent p-0" style={{ color: "var(--accent)", fontWeight: 600 }}>All outlets</button> : <span style={{ color: COLOR.mute }}>Cash</span>}
-            <span style={{ color: COLOR.mute }}> / {name}</span>
-          </div>
-          <h2 style={{ margin: "4px 0 0", fontSize: 28, letterSpacing: "-0.02em", fontWeight: 700 }}>{name}</h2>
-          <div style={{ marginTop: 2, fontSize: 14, color: COLOR.mute }}>{dayText(info.businessDate)}</div>
+      <div className="d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <div className="d-flex flex-column gap-2" style={{ minWidth: 0 }}>
+          {multi && <div><Button variant="secondary" size="sm" leftIcon={<FaArrowLeft size={11} />} onClick={onBack}>All outlets</Button></div>}
+          <h2 style={{ margin: 0, fontSize: 28, letterSpacing: "-0.02em", fontWeight: 700 }}>{name}</h2>
+          <div style={{ fontSize: 14, color: COLOR.mute }}>{dayText(info.businessDate)}</div>
         </div>
-        <div className="d-flex align-items-center gap-2">
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          {multi && <div style={{ width: 230 }}><Select value={outletId} onValueChange={(v) => v && v !== outletId && onSwitch(v)} aria-label="Switch outlet" options={all.map((o) => ({ value: o.id, label: o.name }))} /></div>}
           <Chip tone={info.closed ? "grey" : "green"} size="md">{info.closed ? "Day closed" : "Day open"}</Chip>
           <span style={{ fontSize: 12.5, color: COLOR.mute, display: "inline-flex", alignItems: "center", gap: 6 }}><span className="rounded-circle" style={{ width: 8, height: 8, background: live ? "#12b76a" : "#f79009" }} />{live ? "Live" : "Checking every few seconds"}</span>
         </div>

@@ -86,7 +86,8 @@ export const td: CSSProperties = { padding: "12px", fontSize: 14, borderBottom: 
 /** A figure with a coloured icon badge: money in, money out, net. Easy to spot at a glance, on light and dark. */
 export function Figure({ icon, color, label, value, hint }: { icon: ReactNode; color: string; label: ReactNode; value: ReactNode; hint?: ReactNode }) {
   return (
-    <div style={{ ...cardStyle, padding: "18px 20px", background: tint(color, 10), border: `1px solid ${tint(color, 38)}`, minWidth: 0, height: "100%" }}>
+    <div style={{ ...cardStyle, padding: "18px 20px 18px 24px", position: "relative", overflow: "hidden", background: `linear-gradient(135deg, ${tint(color, 14)}, transparent 65%), var(--bg-surface, #fff)`, border: `1px solid ${tint(color, 32)}`, boxShadow: "0 1px 2px rgba(15,27,45,0.05)", minWidth: 0, height: "100%" }}>
+      <span aria-hidden="true" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 6, background: color }} />
       <div className="d-flex align-items-center gap-2">
         <span style={{ width: 34, height: 34, borderRadius: 11, background: tint(color, 24), color, display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{icon}</span>
         <span style={{ fontSize: 13.5, fontWeight: 700, color: COLOR.mute }}>{label}</span>

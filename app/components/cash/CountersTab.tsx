@@ -13,8 +13,10 @@ import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/State
 import CountCard, { Seg } from "./CountCard";
 import Denominations from "./Denominations";
 import { errText, Money, RupeeInput, useRupees, when } from "./shared";
-import { Card, Chip, COLOR, errorStyle, Grid, H, panel, Tab, td, th, tint } from "./ui";
+import { StackBar } from "./Charts";
+import { Card, cardStyle, Chip, COLOR, errorStyle, Grid, H, Num, panel, Tab, td, th, tint } from "./ui";
 
+const METHOD_COLOR: Record<string, string> = { cash: COLOR.good, upi: COLOR.way, card: "var(--accent)", wallet: COLOR.counter, store_credit: COLOR.petty, credit: COLOR.bad, other: COLOR.mute };
 const METHOD_TEXT: Record<string, string> = { cash: "Cash", card: "Card", upi: "UPI", wallet: "Wallet", store_credit: "Store credit", other: "Other" };
 const OPENED_FROM: Record<string, string> = { manual: "Typed by the cashier", zero: "Started from zero", float: "Float from the safe", carry: "Carried over from the last shift" };
 
@@ -113,7 +115,7 @@ export default function CountersTab({ api, refreshKey, openId, onOpen, canClose,
 }
 
 const Row = ({ label, children, strong }: { label: string; children: React.ReactNode; strong?: boolean }) => (
-  <div className="d-flex justify-content-between gap-3 py-1"><span className="text-secondary">{label}</span><span className={strong ? "fw-bold" : "fw-semibold"} style={{ fontVariantNumeric: "tabular-nums", textAlign: "right" }}>{children}</span></div>
+  <div className="d-flex justify-content-between gap-3" style={{ padding: "9px 0", borderBottom: `1px solid ${COLOR.line}`, fontSize: 14.5 }}><span style={{ color: COLOR.mute }}>{label}</span><span className={strong ? "fw-bold" : "fw-semibold"} style={{ fontVariantNumeric: "tabular-nums", textAlign: "right" }}>{children}</span></div>
 );
 
 /** One shift from start to end: what was sold, how each customer paid, what was counted and every cash move. */
@@ -143,34 +145,39 @@ function ShiftDialog({ api, id, canClose, canReopen, tolerance, businessDate, on
           </div>
           {verdict && <div className={`fv-banner ${verdict.tone === "success" ? "" : "fv-banner-warn"}`} role="status">{verdict.text}</div>}
           <div className="row g-3">
-            <div className="col-12 col-md-6">
-              <div className="p-3 h-100" style={panel}>
-                <div className="fw-bold mb-1">The cash drawer</div>
-                <Row label="Started with"><Money paise={s.opening_cash_paise} /></Row>
-                {s.opening_variance_paise !== 0 && <Row label="Different from what was left"><Money paise={s.opening_variance_paise} tone="bad" /></Row>}
-                <Row label="Cash sales, after change and refunds"><Money paise={(s.by_method.find((m) => m.method === "cash")?.taken_paise ?? 0) - (s.by_method.find((m) => m.method === "cash")?.refunded_paise ?? 0)} /></Row>
-                {s.paid_in_paise > 0 && <Row label="Cash put in"><Money paise={s.paid_in_paise} /></Row>}
-                {s.paid_out_paise > 0 && <Row label="Paid out"><Money paise={s.paid_out_paise} /></Row>}
-                {s.drops_paise > 0 && <Row label="Moved to the safe"><Money paise={s.drops_paise} /></Row>}
-                {s.expenses_paise > 0 && <Row label="Expenses paid"><Money paise={s.expenses_paise} /></Row>}
-                <hr className="my-2" />
-                <Row label="Should hold" strong><Money paise={s.expected_cash_paise} strong /></Row>
-                <Row label="Counted" strong><Money paise={s.closing_cash_paise} strong /></Row>
-                {closed && <Row label="Went to the safe"><Money paise={s.deposited_paise} /></Row>}
-                {closed && s.retained_paise > 0 && <Row label="Stayed in the drawer"><Money paise={s.retained_paise} /></Row>}
+            <div className="col-12 col-lg-6">
+              <div style={{ ...cardStyle, overflow: "hidden", height: "100%" }}>
+                <div style={{ background: "var(--hero-fill, linear-gradient(135deg, var(--accent), #0F1B2D))", color: "#fff", padding: "18px 22px" }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", opacity: 0.9 }}>The cash drawer should hold</div>
+                  <Num size={36}><Money paise={s.expected_cash_paise} /></Num>
+                  <div style={{ fontSize: 13.5, opacity: 0.9, marginTop: 2 }}>{s.closing_cash_paise === null ? "Not counted yet" : <>Counted <strong><Money paise={s.closing_cash_paise} /></strong>{s.variance_paise ? ` · ${s.variance_paise < 0 ? "short" : "extra"} ${formatRupees(Math.abs(s.variance_paise))}` : " · matches"}</>}</div>
+                </div>
+                <div style={{ padding: "8px 22px 14px" }}>
+                  <Row label="Started with"><Money paise={s.opening_cash_paise} /></Row>
+                  {s.opening_variance_paise !== 0 && <Row label="Different from what was left"><Money paise={s.opening_variance_paise} tone="bad" /></Row>}
+                  <Row label="+ Cash sales, after change and refunds"><Money paise={(s.by_method.find((m) => m.method === "cash")?.taken_paise ?? 0) - (s.by_method.find((m) => m.method === "cash")?.refunded_paise ?? 0)} tone="good" /></Row>
+                  {s.paid_in_paise > 0 && <Row label="+ Cash put in"><Money paise={s.paid_in_paise} tone="good" /></Row>}
+                  {s.paid_out_paise > 0 && <Row label="− Paid out"><Money paise={s.paid_out_paise} tone="bad" /></Row>}
+                  {s.drops_paise > 0 && <Row label="− Moved to the safe"><Money paise={s.drops_paise} tone="bad" /></Row>}
+                  {s.expenses_paise > 0 && <Row label="− Expenses paid"><Money paise={s.expenses_paise} tone="bad" /></Row>}
+                  {closed && <Row label="Went to the safe"><Money paise={s.deposited_paise} /></Row>}
+                  {closed && s.retained_paise > 0 && <Row label="Stayed in the drawer"><Money paise={s.retained_paise} /></Row>}
+                </div>
               </div>
             </div>
-            <div className="col-12 col-md-6">
-              <div className="p-3 h-100" style={panel}>
-                <div className="fw-bold mb-1">What was sold</div>
-                <Row label={`${s.order_count} ${s.order_count === 1 ? "bill" : "bills"}`} strong><Money paise={s.sales_total_paise} strong /></Row>
-                {s.by_method.map((m) => (
-                  <Row key={m.method} label={`${METHOD_TEXT[m.method] ?? m.method} (${m.count})`}>
-                    <Money paise={m.taken_paise} />{!!m.refunded_paise && <span className="text-secondary fw-normal"> · refunded <Money paise={m.refunded_paise} /></span>}
-                  </Row>
+            <div className="col-12 col-lg-6">
+              <div style={{ ...cardStyle, padding: "18px 22px", height: "100%" }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: COLOR.mute }}>What was sold</div>
+                <div className="d-flex align-items-baseline justify-content-between gap-2 mt-1"><Num size={30}><Money paise={s.sales_total_paise} /></Num><span style={{ color: COLOR.mute, fontSize: 14 }}>{s.order_count} {s.order_count === 1 ? "bill" : "bills"}</span></div>
+                <div className="mt-2 mb-2"><StackBar max={s.sales_total_paise} height={12} parts={s.by_method.map((m) => ({ key: m.method, label: METHOD_TEXT[m.method] ?? m.method, value: m.taken_paise ?? 0, color: METHOD_COLOR[m.method] ?? COLOR.mute }))} /></div>
+                {s.by_method.filter((m) => m.count > 0 || (m.taken_paise ?? 0) > 0).map((m) => (
+                  <div key={m.method} className="d-flex align-items-center justify-content-between gap-3" style={{ padding: "8px 0", borderTop: `1px solid ${COLOR.line}`, fontSize: 14.5 }}>
+                    <span className="d-flex align-items-center gap-2"><span style={{ width: 11, height: 11, borderRadius: 4, background: METHOD_COLOR[m.method] ?? COLOR.mute }} />{METHOD_TEXT[m.method] ?? m.method} <span style={{ color: COLOR.mute }}>· {m.count}</span></span>
+                    <span style={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}><Money paise={m.taken_paise} />{!!m.refunded_paise && <span style={{ color: COLOR.mute, fontWeight: 400 }}> · refunded <Money paise={m.refunded_paise} /></span>}</span>
+                  </div>
                 ))}
                 {!!s.change_given_paise && <Row label="Change given back (already taken off cash)"><Money paise={s.change_given_paise} /></Row>}
-                <div className="text-secondary mt-2" style={{ fontSize: "0.78rem" }}>UPI, card and wallet money does not go into the drawer. It is shown here so the day&apos;s sales add up.</div>
+                <div style={{ fontSize: 12.5, color: COLOR.mute, marginTop: 10 }}>UPI, card and wallet money does not go into the drawer. It is shown here so the day&apos;s sales add up.</div>
               </div>
             </div>
           </div>
