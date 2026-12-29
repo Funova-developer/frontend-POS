@@ -8,7 +8,7 @@ import { formatRupees } from "../../lib/money";
 import { Donut, Legend, type Part, StackBar } from "./Charts";
 import { Seg } from "./CountCard";
 import { Money } from "./shared";
-import { Card, Chip, COLOR, Figure, Grid, Num, th, td, Tile, tint } from "./ui";
+import { Card, Chip, COLOR, Figure, Grid, Num, th, td, Tile, tint, THEME_FILL } from "./ui";
 
 const Mini = ({ icon, label, paise, color }: { icon: React.ReactNode; label: string; paise: number; color: string }) => (
   <div style={{ background: tint(color, 12), border: `1px solid ${tint(color, 28)}`, borderRadius: 12, padding: "10px 12px", minWidth: 0 }}>
@@ -32,7 +32,7 @@ const OutletCard = ({ o, onPick }: { o: OutletLine; onPick: (id: string) => void
   const closed = o.day_status === "closed";
   return (
     <Card pad="0" style={{ overflow: "hidden", height: "100%" }}>
-      <div style={{ background: "var(--hero-fill, linear-gradient(135deg, var(--accent), #0F1B2D))", color: "#fff", padding: "18px 22px" }}>
+      <div style={{ background: THEME_FILL, color: "#fff", padding: "18px 22px" }}>
         <div className="d-flex justify-content-between align-items-start gap-2">
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 18, fontWeight: 700 }}>{o.name}</div>

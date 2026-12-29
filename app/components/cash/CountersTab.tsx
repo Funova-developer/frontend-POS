@@ -14,7 +14,7 @@ import CountCard, { Seg } from "./CountCard";
 import Denominations from "./Denominations";
 import { errText, Money, RupeeInput, useRupees, when } from "./shared";
 import { StackBar } from "./Charts";
-import { Card, cardStyle, Chip, COLOR, errorStyle, Grid, H, Num, panel, Tab, td, th, tint } from "./ui";
+import { Card, cardStyle, Chip, COLOR, errorStyle, Grid, H, Num, panel, Tab, td, th, tint, THEME_FILL } from "./ui";
 
 const METHOD_COLOR: Record<string, string> = { cash: COLOR.good, upi: COLOR.way, card: "var(--accent)", wallet: COLOR.counter, store_credit: COLOR.petty, credit: COLOR.bad, other: COLOR.mute };
 const METHOD_TEXT: Record<string, string> = { cash: "Cash", card: "Card", upi: "UPI", wallet: "Wallet", store_credit: "Store credit", other: "Other" };
@@ -147,7 +147,7 @@ function ShiftDialog({ api, id, canClose, canReopen, tolerance, businessDate, on
           <div className="row g-3">
             <div className="col-12 col-lg-6">
               <div style={{ ...cardStyle, overflow: "hidden", height: "100%" }}>
-                <div style={{ background: "var(--hero-fill, linear-gradient(135deg, var(--accent), #0F1B2D))", color: "#fff", padding: "18px 22px" }}>
+                <div style={{ background: THEME_FILL, color: "#fff", padding: "18px 22px" }}>
                   <div style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", opacity: 0.9 }}>The cash drawer should hold</div>
                   <Num size={36}><Money paise={s.expected_cash_paise} /></Num>
                   <div style={{ fontSize: 13.5, opacity: 0.9, marginTop: 2 }}>{s.closing_cash_paise === null ? "Not counted yet" : <>Counted <strong><Money paise={s.closing_cash_paise} /></strong>{s.variance_paise ? ` · ${s.variance_paise < 0 ? "short" : "extra"} ${formatRupees(Math.abs(s.variance_paise))}` : " · matches"}</>}</div>

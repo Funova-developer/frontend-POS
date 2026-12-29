@@ -49,12 +49,17 @@ export const Num = ({ children, size = 32, color }: { children: ReactNode; size?
   <span style={{ fontSize: size, fontWeight: 700, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums", color, lineHeight: 1.1 }}>{children}</span>
 );
 
+/** The theme colour as a clean gradient: bright at the top left, deeper at the bottom right, never black. */
+export const THEME_FILL = "linear-gradient(135deg, color-mix(in srgb, var(--accent) 88%, #fff), color-mix(in srgb, var(--accent) 62%, #000))";
+/** Deep slate with a soft glow of the theme colour, so it is not a flat black. */
+export const INK_FILL = "radial-gradient(circle at 90% 0%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 58%), linear-gradient(135deg, #2A3650, #121A2B)";
+
 const FILLS = {
-  theme: "var(--hero-fill, linear-gradient(135deg, var(--accent), #0F1B2D))",
+  theme: THEME_FILL,
   amber: "linear-gradient(135deg, #F59E0B, #C2700B)",
   purple: "linear-gradient(135deg, #8B63F0, #5A34C4)",
   teal: "linear-gradient(135deg, #14A39B, #0A6B66)",
-  dark: "linear-gradient(135deg, #1F2733, #0E131A)",
+  dark: INK_FILL,
 } as const;
 
 /** A big number card. With `fill` it is a solid colour card with white text, like the main cash and petty cash cards of the old screen. */
