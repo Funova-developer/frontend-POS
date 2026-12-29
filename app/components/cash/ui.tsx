@@ -82,3 +82,17 @@ export const Grid = ({ children, min = 220, gap = 16 }: { children: ReactNode; m
 
 export const th: CSSProperties = { padding: "10px 12px", fontSize: 12.5, fontWeight: 600, color: COLOR.mute, textAlign: "left", borderBottom: `1px solid ${COLOR.line}`, whiteSpace: "nowrap" };
 export const td: CSSProperties = { padding: "12px", fontSize: 14, borderBottom: `1px solid ${COLOR.line}`, verticalAlign: "top" };
+
+/** A figure with a coloured icon badge: money in, money out, net. Easy to spot at a glance, on light and dark. */
+export function Figure({ icon, color, label, value, hint }: { icon: ReactNode; color: string; label: ReactNode; value: ReactNode; hint?: ReactNode }) {
+  return (
+    <div style={{ ...cardStyle, padding: "18px 20px", background: tint(color, 10), border: `1px solid ${tint(color, 38)}`, minWidth: 0, height: "100%" }}>
+      <div className="d-flex align-items-center gap-2">
+        <span style={{ width: 34, height: 34, borderRadius: 11, background: tint(color, 24), color, display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{icon}</span>
+        <span style={{ fontSize: 13.5, fontWeight: 700, color: COLOR.mute }}>{label}</span>
+      </div>
+      <div style={{ margin: "10px 0 2px" }}><Num size={30} color={color}>{value}</Num></div>
+      {hint && <div style={{ fontSize: 12.5, color: COLOR.mute }}>{hint}</div>}
+    </div>
+  );
+}

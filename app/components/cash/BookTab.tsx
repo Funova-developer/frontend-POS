@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { FaShieldAlt } from "react-icons/fa";
+import { FaArrowDown, FaArrowUp, FaBalanceScale, FaExchangeAlt, FaShieldAlt } from "react-icons/fa";
 import type { BookBox, BookGroup, BookLine, BookPage, CashApi, VerifyRow } from "../../lib/api/cashApi";
 import { ACCOUNT_NAME } from "../../lib/cashText";
 import { formatRupees } from "../../lib/money";
 import { useAction } from "../../lib/useAction";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
+import DatePicker from "../ui/DatePicker";
+import Select from "../ui/Select";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
 import { errText, Money, timeOnly } from "./shared";
-import { Card, Chip, COLOR, Grid, noteStyle, Num, Tab, td, th, tint, type Tone } from "./ui";
+import { Card, Chip, COLOR, Figure, Grid, noteStyle, Tab, td, th, type Tone } from "./ui";
 
 const BOX_NAME: Record<BookBox, string> = { safe: "Safe", petty: "Petty box", counter: "Counter" };
 const GROUP_TONE: Record<BookGroup, Tone> = { sales: "green", expenses: "red", bank: "blue", moves: "purple", handovers: "purple", corrections: "amber", other: "grey" };
@@ -101,18 +103,14 @@ export default function BookTab({ api, refreshKey, pettyOn, canMove, canSeeExpen
       <Card pad="16px 18px">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, alignItems: "end" }}>
           <label className="d-flex flex-column gap-1" style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute }}>Dates
-            <select className="fv-input" style={field} value={preset} onChange={(e) => pick(setPreset)(e.target.value as Preset)}>
-              <option value="today">Today</option><option value="yesterday">Yesterday</option><option value="week">Last 7 days</option><option value="month">This month</option><option value="all">All time</option><option value="custom">Pick dates...</option>
-            </select>
+            <Select value={preset} onValueChange={(v) => pick(setPreset)(v as Preset)} aria-label="Dates" options={[{ value: "today", label: "Today" }, { value: "yesterday", label: "Yesterday" }, { value: "week", label: "Last 7 days" }, { value: "month", label: "This month" }, { value: "all", label: "All time" }, { value: "custom", label: "Pick dates..." }]} />
           </label>
           {preset === "custom" && <>
-            <label className="d-flex flex-column gap-1" style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute }}>From<input type="date" className="fv-input" style={field} value={from} max={to || undefined} onChange={(e) => pick(setFrom)(e.target.value)} /></label>
-            <label className="d-flex flex-column gap-1" style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute }}>To<input type="date" className="fv-input" style={field} value={to} min={from || undefined} onChange={(e) => pick(setTo)(e.target.value)} /></label>
+            <label className="d-flex flex-column gap-1" style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute }}>From<DatePicker value={from} max={to || businessDate} onChange={pick(setFrom)} aria-label="From date" /></label>
+            <label className="d-flex flex-column gap-1" style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute }}>To<DatePicker value={to} min={from || undefined} max={businessDate} onChange={pick(setTo)} aria-label="To date" /></label>
           </>}
           <label className="d-flex flex-column gap-1" style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute }}>Box
-            <select className="fv-input" style={field} value={box} onChange={(e) => pick(setBox)(e.target.value as "" | BookBox)}>
-              <option value="">All boxes</option><option value="safe">{ACCOUNT_NAME.main}</option>{pettyOn && <option value="petty">{ACCOUNT_NAME.petty}</option>}<option value="counter">Counters</option>
-            </select>
+            <Select value={box} onValueChange={(v) => pick(setBox)(v as "" | BookBox)} aria-label="Box" options={[{ value: "", label: "All boxes" }, { value: "safe", label: ACCOUNT_NAME.main }, ...(pettyOn ? [{ value: "petty", label: ACCOUNT_NAME.petty }] : []), { value: "counter", label: "Counters" }]} />
           </label>
           <label className="d-flex flex-column gap-1" style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute }}>Person<input className="fv-input" style={field} placeholder="Anyone" value={person} onChange={(e) => setPerson(e.target.value)} /></label>
           <label className="d-flex flex-column gap-1" style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute, gridColumn: "span 2" }}>Search<input className="fv-input" style={field} placeholder="Bill number, note, slip number" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
@@ -121,10 +119,10 @@ export default function BookTab({ api, refreshKey, pettyOn, canMove, canSeeExpen
       </Card>
 
       <Grid min={200} gap={14}>
-        <Card pad="16px 20px"><div style={{ fontSize: 14, fontWeight: 600, color: COLOR.mute }}>Came in</div><Num size={28} color={COLOR.good}>+{formatRupees(s.came_in_paise)}</Num></Card>
-        <Card pad="16px 20px"><div style={{ fontSize: 14, fontWeight: 600, color: COLOR.mute }}>Went out</div><Num size={28} color={COLOR.bad}>−{formatRupees(s.went_out_paise)}</Num></Card>
-        <Card pad="16px 20px"><div style={{ fontSize: 14, fontWeight: 600, color: COLOR.mute }}>Net for these days</div><Num size={28} color={net >= 0 ? COLOR.good : COLOR.bad}>{net >= 0 ? "+" : "−"}{formatRupees(Math.abs(net))}</Num></Card>
-        <Card pad="16px 20px" style={{ background: tint(COLOR.way, 12), borderColor: tint(COLOR.way, 35) }}><div style={{ fontSize: 14, fontWeight: 600, color: COLOR.mute }}>Moved inside the outlet</div><Num size={28} color={COLOR.way}>{formatRupees(s.moved_inside_paise)}</Num><div style={{ fontSize: 12.5, color: COLOR.mute }}>Counter to safe. Not new money, so not counted.</div></Card>
+        <Figure icon={<FaArrowDown />} color={COLOR.good} label="Came in" value={`+${formatRupees(s.came_in_paise)}`} hint="Sales, cash added, other outlets" />
+        <Figure icon={<FaArrowUp />} color={COLOR.bad} label="Went out" value={`−${formatRupees(s.went_out_paise)}`} hint="Expenses, bank, cash taken out" />
+        <Figure icon={<FaBalanceScale />} color={net >= 0 ? COLOR.good : COLOR.bad} label="Net for these days" value={`${net >= 0 ? "+" : "−"}${formatRupees(Math.abs(net))}`} hint="Came in minus went out" />
+        <Figure icon={<FaExchangeAlt />} color={COLOR.way} label="Moved inside the outlet" value={formatRupees(s.moved_inside_paise)} hint="Between boxes, not counted twice" />
       </Grid>
 
       {check && (

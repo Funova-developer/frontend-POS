@@ -10,6 +10,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
+import CountCard, { Seg } from "./CountCard";
 import Denominations from "./Denominations";
 import { errText, Money, RupeeInput, useRupees, when } from "./shared";
 import { Card, Chip, COLOR, errorStyle, Grid, H, panel, Tab, td, th, tint } from "./ui";
@@ -252,11 +253,9 @@ function CloseForDialog({ api, shift, onClose, onDone }: { api: CashApi; shift: 
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void submit()} loading={busy} disabled={!ready || busy}>Close the counter</Button></>}>
       <div className="d-flex flex-column gap-3">
         {error && <div role="alert" style={errorStyle}>{error}</div>}
-        <div className="d-flex gap-2" role="radiogroup" aria-label="How to count">
-          <button type="button" role="radio" aria-checked={!useNotes} className={`pos-pill ${!useNotes ? "active" : ""}`} onClick={() => setUseNotes(false)}>Type the total</button>
-          <button type="button" role="radio" aria-checked={useNotes} className={`pos-pill ${useNotes ? "active" : ""}`} onClick={() => setUseNotes(true)}>Count notes and coins</button>
-        </div>
-        {useNotes ? <Denominations value={notes} onChange={setNotes} /> : (
+        <CountCard title={`${shift.register_name ?? "Counter"} drawer`} expected={shift.expected_cash_paise} counted={counted} />
+        <Seg label="How to count" value={useNotes ? "notes" : "total"} onChange={(v) => setUseNotes(v === "notes")} options={[{ value: "total", label: "Type the total" }, { value: "notes", label: "Count notes and coins" }]} />
+        {useNotes ? <Denominations value={notes} onChange={setNotes} hideTotal /> : (
           <FormField label="Cash counted in the drawer" required error={amount.invalid ? "Type an amount like 12500" : null}>{(p) => <RupeeInput {...p} value={amount.text} onChange={amount.setText} invalid={amount.invalid} autoFocus />}</FormField>
         )}
         <FormField label="Note" optional hint="If the count is different from what the drawer should hold, say why.">{(p) => <input {...p} className="fv-input" value={note} maxLength={400} onChange={(e) => setNote(e.target.value)} />}</FormField>
