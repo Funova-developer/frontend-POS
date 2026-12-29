@@ -11,7 +11,7 @@ import { useAction } from "../../lib/useAction";
 import { Money, when } from "../cash/shared";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
-import Modal from "../ui/Modal";
+import SidePanel from "./SidePanel";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import BillPicker from "./BillPicker";
 import BillViewer, { BillThumb } from "./BillViewer";
@@ -78,7 +78,8 @@ export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onCha
 
   return (
     <>
-      <Modal open={open} onClose={onClose} size="lg" title={e ? e.label : "Expense"} description={e ? `${dayLabel(e.expense_date)} · written by ${e.created_by_name ?? "someone"}` : undefined}
+      <SidePanel open={open} onClose={onClose} title={e ? e.label : "Expense"} subtitle={e ? `${dayLabel(e.expense_date)} · written by ${e.created_by_name ?? "someone"}` : undefined}
+        badge={e && cancelled ? <Chip tone="red">Cancelled</Chip> : undefined}
         footer={e && !cancelled ? (
           <>
             {e.can.void && <Button variant="danger-soft" leftIcon={<FaBan />} onClick={() => { setCancelError(null); setCancelling(true); }}>Cancel this expense</Button>}
@@ -187,7 +188,7 @@ export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onCha
             </Card>
           </div>
         )}
-      </Modal>
+      </SidePanel>
 
       <BillViewer api={api} file={viewing !== null ? files[viewing] ?? null : null} index={viewing ?? 0} count={files.length} onClose={() => setViewing(null)} onStep={(d) => setViewing((v) => (v === null ? v : Math.min(files.length - 1, Math.max(0, v + d))))} />
       <ConfirmDialog open={cancelling} danger title="Cancel this expense?" confirmLabel="Cancel the expense" requireReason reasonLabel="Why is it being cancelled?" submitting={busy} error={cancelError}

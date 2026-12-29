@@ -37,6 +37,8 @@ describe("periods", () => {
     assert.deepEqual(rangeFor("week", "2026-03-03"), { from: "2026-02-25", to: "2026-03-03" });
   });
   it("knows this month and last month, also in January", () => {
+    assert.deepEqual(rangeFor("quarter", "2026-11-25"), { from: "2026-10-01", to: "2026-11-25" });
+    assert.deepEqual(rangeFor("year", "2026-12-25"), { from: "2026-01-01", to: "2026-12-25" });
     assert.deepEqual(rangeFor("month", "2026-12-25"), { from: "2026-12-01", to: "2026-12-25" });
     assert.deepEqual(rangeFor("last_month", "2026-12-25"), { from: "2026-11-01", to: "2026-11-30" });
     assert.deepEqual(rangeFor("last_month", "2026-01-10"), { from: "2025-12-01", to: "2025-12-31" });

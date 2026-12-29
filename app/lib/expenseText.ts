@@ -41,9 +41,9 @@ export const splitTotal = (s: Split): number => s.taxable_paise + s.cgst_paise +
 export const looksLikeGstin = (g: string): boolean => /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/.test(g.trim().toUpperCase());
 
 // ------------------------------------------------------------------------------------------------------------------ periods
-export type Period = "today" | "yesterday" | "week" | "month" | "last_month" | "all" | "custom";
-export const PERIOD_TEXT: Record<Period, string> = { today: "Today", yesterday: "Yesterday", week: "Last 7 days", month: "This month", last_month: "Last month", all: "All time", custom: "Pick dates" };
-export const PERIOD_ORDER: Period[] = ["today", "yesterday", "week", "month", "last_month", "all", "custom"];
+export type Period = "today" | "yesterday" | "week" | "month" | "last_month" | "quarter" | "year" | "all" | "custom";
+export const PERIOD_TEXT: Record<Period, string> = { today: "Today", yesterday: "Yesterday", week: "Last 7 days", month: "This month", last_month: "Last month", quarter: "This quarter", year: "This year", all: "All time", custom: "Pick dates" };
+export const PERIOD_ORDER: Period[] = ["today", "yesterday", "week", "month", "last_month", "quarter", "year", "all", "custom"];
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -56,6 +56,8 @@ export function rangeFor(period: Period, today: string): { from: string; to: str
   if (period === "week") return { from: ymd(new Date(y, m - 1, d - 6)), to: today };
   if (period === "month") return { from: ymd(new Date(base.getFullYear(), base.getMonth(), 1)), to: today };
   if (period === "last_month") return { from: ymd(new Date(y, m - 2, 1)), to: ymd(new Date(y, m - 1, 0)) };
+  if (period === "quarter") return { from: ymd(new Date(y, Math.floor((m - 1) / 3) * 3, 1)), to: today };
+  if (period === "year") return { from: ymd(new Date(y, 0, 1)), to: today };
   return { from: "", to: "" };
 }
 
@@ -123,6 +125,11 @@ export function changeLines(changes: Record<string, [unknown, unknown]>): string
     if (!Array.isArray(pair)) continue;
     const name = FIELD_NAME[field] ?? field.replace(/_/g, " ");
     if (field === "category_id" || field === "shift_id") out.push(`${name} was changed`);
+    else if (field === "file") {
+      const bytes = /(\d+) bytes/.exec(String(pair[1] ?? ""))?.[1];
+      const kb = bytes ? Math.max(1, Math.round(Number(bytes) / 1024)) : null;
+      out.push(`A bill ${/pdf/i.test(String(pair[1])) ? "PDF" : "photo"} was added${kb ? ` (${kb} KB)` : ""}`);
+    }
     else out.push(`${name}: ${valueText(field, pair[0])} → ${valueText(field, pair[1])}`);
   }
   return out;

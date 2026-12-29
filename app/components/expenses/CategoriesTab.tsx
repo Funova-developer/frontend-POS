@@ -10,7 +10,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import { Card, Chip, COLOR } from "../cash/ui";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import { CategoryDialog, SuggestionsDialog } from "./CategoryDialogs";
-import { errText } from "./shared";
+import { CatAvatar, errText } from "./shared";
 
 const NO_GROUP = "Other";
 
@@ -22,6 +22,7 @@ export default function CategoriesTab({ api, outletName, canManage, canBusiness,
   const { busy, run } = useAction();
   const [rows, setRows] = useState<Category[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [find, setFind] = useState("");
   const [showOff, setShowOff] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [dialog, setDialog] = useState<{ editing: Category | null } | null>(null);
@@ -36,9 +37,9 @@ export default function CategoriesTab({ api, outletName, canManage, canBusiness,
 
   const groups = useMemo(() => {
     const m = new Map<string, Category[]>();
-    for (const c of rows ?? []) { const g = c.group_name || NO_GROUP; m.set(g, [...(m.get(g) ?? []), c]); }
+    for (const c of (rows ?? []).filter((x) => !find.trim() || x.name.toLowerCase().includes(find.trim().toLowerCase()))) { const g = c.group_name || NO_GROUP; m.set(g, [...(m.get(g) ?? []), c]); }
     return [...m.entries()].sort((a, b) => (a[0] === NO_GROUP ? 1 : b[0] === NO_GROUP ? -1 : a[0].localeCompare(b[0])));
-  }, [rows]);
+  }, [rows, find]);
   const groupNames = useMemo(() => groups.map(([g]) => g).filter((g) => g !== NO_GROUP), [groups]);
 
   const toggle = async (c: Category) => {
@@ -61,6 +62,7 @@ export default function CategoriesTab({ api, outletName, canManage, canBusiness,
       <div className="d-flex flex-wrap gap-2 align-items-center">
         {canManage && <Button leftIcon={<FaPlus />} onClick={() => setDialog({ editing: null })}>New category</Button>}
         {canManage && <Button variant="soft" leftIcon={<FaMagic />} onClick={() => setSuggest(true)}>Add ready-made categories</Button>}
+        <input type="search" className="fv-input" style={{ minHeight: 40, width: 220 }} placeholder="Find a category" aria-label="Find a category" value={find} onChange={(e) => setFind(e.target.value)} />
         <div className="ms-auto d-flex flex-wrap gap-3">
           <label className="d-flex align-items-center gap-2" style={{ fontSize: "0.85rem" }}><input type="checkbox" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} />Show switched-off</label>
           {canSeeAll && <label className="d-flex align-items-center gap-2" style={{ fontSize: "0.85rem" }}><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />Show every outlet&apos;s categories</label>}
@@ -83,7 +85,8 @@ export default function CategoriesTab({ api, outletName, canManage, canBusiness,
           <ul className="list-unstyled mb-0">
             {items.map((c, i) => (
               <li key={c.id} className="d-flex flex-wrap align-items-center gap-2" style={{ padding: "12px 20px", borderTop: i ? `1px solid ${COLOR.line}` : undefined, opacity: c.is_active ? 1 : 0.6 }}>
-                <span style={{ fontWeight: 600, flexGrow: 1, minWidth: 140, fontSize: 15 }}>{c.name}</span>
+                <CatAvatar name={c.name} size={34} />
+                <span style={{ fontWeight: 700, flexGrow: 1, minWidth: 140, fontSize: 15 }}>{c.name}</span>
                 {c.scope === "business" ? <Chip tone="blue">All outlets</Chip> : <Chip tone="grey">{c.outlet_name ?? outletName} only</Chip>}
                 {!c.is_active && <Chip tone="amber">Switched off</Chip>}
                 <span style={{ fontSize: 13, color: COLOR.mute, minWidth: 100, textAlign: "right", whiteSpace: "nowrap" }}>{c.used ? `${c.used} expense${c.used === 1 ? "" : "s"}` : "not used yet"}</span>

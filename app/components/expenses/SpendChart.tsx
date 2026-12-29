@@ -5,7 +5,7 @@ import { FaChartBar, FaChartLine } from "react-icons/fa";
 import { addDays, daysBetween, longDate } from "../../lib/calendar";
 import { formatRupees } from "../../lib/money";
 import { Seg } from "../cash/CountCard";
-import { Card, COLOR } from "../cash/ui";
+import { cardStyle, COLOR } from "../cash/ui";
 
 type Day = { date: string; amount_paise: number; count: number };
 
@@ -16,7 +16,7 @@ const compact = (paise: number) => {
 const niceMax = (v: number) => { if (v <= 0) return 100; const p = 10 ** Math.floor(Math.log10(v)); const n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; };
 
 /** Spend day by day, as bars or as a line. Days with nothing are drawn as zero so the shape is honest. Hover or tap a day to read it. */
-export default function SpendChart({ days, title = "Spend over time" }: { days: Day[]; title?: string }) {
+export default function SpendChart({ days, title = "Spend over time", bare }: { days: Day[]; title?: string; bare?: boolean }) {
   const [mode, setMode] = useState<"bars" | "line">("bars");
   const [hover, setHover] = useState<number | null>(null);
   const series = useMemo(() => {
@@ -42,7 +42,7 @@ export default function SpendChart({ days, title = "Spend over time" }: { days: 
   const labelAt = series.length > 1 ? [0, Math.floor((series.length - 1) / 2), series.length - 1] : [0];
 
   return (
-    <Card>
+    <div style={bare ? { padding: "18px 20px 10px" } : { ...cardStyle, padding: "20px 24px", minWidth: 0 }}>
       <div className="d-flex flex-wrap align-items-start justify-content-between gap-2" style={{ marginBottom: 10 }}>
         <div>
           <div style={{ fontSize: 17, fontWeight: 700 }}>{title}</div>
@@ -82,6 +82,6 @@ export default function SpendChart({ days, title = "Spend over time" }: { days: 
           {labelAt.map((i) => <text key={i} x={mode === "bars" ? L + i * slot + slot / 2 : x(i)} y={H - 8} textAnchor={i === 0 && series.length > 1 ? "start" : i === series.length - 1 && series.length > 1 ? "end" : "middle"} fontSize="11" fill="var(--text-secondary)">{longDate(series[i].date).replace(/^\w+, /, "").replace(/ \d{4}$/, "")}</text>)}
         </svg>
       )}
-    </Card>
+    </div>
   );
 }

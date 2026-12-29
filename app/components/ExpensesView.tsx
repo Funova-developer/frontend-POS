@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FaPlus, FaReceipt } from "react-icons/fa";
+import { FaPlus } from "react-icons/fa";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
 import { makeExpenseApi, type Category, type ExpenseDetail } from "../lib/api/expenseApi";
@@ -11,9 +11,9 @@ import ExpenseDetailDialog from "./expenses/ExpenseDetailDialog";
 import ExpenseForm from "./expenses/ExpenseForm";
 import ListTab from "./expenses/ListTab";
 import SummaryTab from "./expenses/SummaryTab";
-import { errText } from "./expenses/shared";
+import { errText, UnderTabs } from "./expenses/shared";
 import CashStrip from "./expenses/CashStrip";
-import { Card, Chip, COLOR, errorStyle, Tab } from "./cash/ui";
+import { Card, COLOR, errorStyle } from "./cash/ui";
 import Button from "./ui/Button";
 import Select from "./ui/Select";
 import { EmptyState, ErrorState, LoadingState } from "./ui/StateBoxes";
@@ -34,9 +34,8 @@ export default function ExpensesView() {
     <div className="d-flex flex-column gap-3">
       <div className="d-flex flex-wrap align-items-end justify-content-between gap-3">
         <div style={{ minWidth: 0 }}>
-          <div style={{ marginBottom: 6 }}><Chip tone="blue" size="md"><FaReceipt size={11} />Expenses</Chip></div>
-          <h2 style={{ margin: 0, fontSize: 28, letterSpacing: "-0.02em", fontWeight: 700 }}>What the outlet spends</h2>
-          <div style={{ marginTop: 2, fontSize: 14, color: COLOR.mute, maxWidth: 720 }}>Gas, vegetables, rent, salary. Write it down once, add the bill, and see where the money goes. Nothing is ever deleted: a mistake is corrected and the old version stays in the history.</div>
+          <h2 style={{ margin: 0, fontSize: 28, letterSpacing: "-0.02em", fontWeight: 800 }}>Expenses</h2>
+          <div style={{ marginTop: 2, fontSize: 14, color: COLOR.mute }}>What the outlet spends: write it down once, keep the bill, see where the money goes.</div>
         </div>
         {outlets.length > 1 && <div style={{ width: 260 }}><Select value={outletId} onValueChange={setOutletId} options={outlets.map((o) => ({ value: o.id, label: o.name }))} aria-label="Outlet" /></div>}
       </div>
@@ -78,21 +77,19 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
   return (
     <div className="d-flex flex-column gap-3">
       {caps.cash && <CashStrip outletId={outletId} refreshKey={refresh} />}
-      <div className="d-flex flex-wrap align-items-center gap-2">
-        <div className="d-flex flex-wrap gap-2 flex-grow-1" role="tablist">
-          {visible.map((t) => <Tab big key={t} on={tab === t} onClick={() => go({ tab: t })}>{LABEL[t]}</Tab>)}
-        </div>
-        {caps.create && <Button leftIcon={<FaPlus />} onClick={() => setForm({ editing: null })}>New expense</Button>}
+      <div className="d-flex flex-wrap align-items-end gap-3">
+        <div className="flex-grow-1" style={{ minWidth: 260 }}><UnderTabs tabs={visible.map((t) => ({ id: t, label: LABEL[t] }))} value={tab} onChange={(t) => go({ tab: t })} /></div>
+        {caps.create && <Button size="lg" leftIcon={<FaPlus />} onClick={() => setForm({ editing: null })}>New expense</Button>}
       </div>
       {catError && <div role="alert" style={errorStyle}>{catError}</div>}
-      {tab === "list" && <ListTab api={api} refreshKey={refresh} categories={categories} canCreate={caps.create} onOpen={(id) => go({ open: id })} onNew={() => setForm({ editing: null })} />}
+      {tab === "list" && <ListTab api={api} outletName={outletName} refreshKey={refresh} categories={categories} canCreate={caps.create} onOpen={(id) => go({ open: id })} onNew={() => setForm({ editing: null })} />}
       {tab === "summary" && <SummaryTab api={api} refreshKey={refresh} />}
       {tab === "categories" && <CategoriesTab api={api} outletName={outletName} canManage={caps.manage} canBusiness={caps.business} canSeeAll={caps.business} refreshKey={refresh} onChanged={changed} />}
 
       <ExpenseDetailDialog api={api} id={openId} refreshKey={refresh} canCashView={caps.cash} onClose={() => go({ open: null })} onChanged={changed} onCorrect={(e) => setForm({ editing: e })} />
       <ExpenseForm api={api} outletId={outletId} outletName={outletName} open={!!form} editing={form?.editing ?? null} onClose={() => setForm(null)}
         categories={categories} canManageCategories={caps.manage} canBusiness={caps.business} onCategoriesChanged={changed} canSeeCash={caps.cash} canBackdate={caps.past}
-        onSaved={() => { setForm(null); changed(); }} />
+        onSaved={() => { if (form?.editing) go({ open: null }); setForm(null); changed(); }} />
     </div>
   );
 }

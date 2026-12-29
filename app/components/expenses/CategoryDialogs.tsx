@@ -115,13 +115,13 @@ export function SuggestionsDialog({ api, open, onClose, onAdded, canBusiness, ou
               <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())} disabled={!picked.size}>Select none</Button>
               {!free.length && <span className="text-secondary" style={{ fontSize: "0.84rem" }}>Everything on this list is already added.</span>}
             </div>
-            <div className="row g-3">
+            <div className="row g-3 align-items-start">
               {groups.map(([g, items]) => {
                 const left = items.filter((s) => !s.already_added);
                 const all = left.length > 0 && left.every((s) => picked.has(s.key));
                 return (
                   <div key={g} className="col-12 col-md-6">
-                    <div style={{ border: `1px solid ${COLOR.line}`, borderRadius: 14, overflow: "hidden", height: "100%" }}>
+                    <div style={{ border: `1px solid ${COLOR.line}`, borderRadius: 14, overflow: "hidden" }}>
                       <div className="d-flex justify-content-between align-items-center" style={{ padding: "10px 14px", background: "var(--bg-surface-muted, transparent)", borderBottom: `1px solid ${COLOR.line}` }}>
                         <span style={{ fontWeight: 700, fontSize: 14 }}>{g}</span>
                         {left.length > 0 && <button type="button" className="border-0 bg-transparent" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--accent)" }}
