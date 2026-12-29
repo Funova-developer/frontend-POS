@@ -1,61 +1,56 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FaArrowDown, FaArrowUp, FaCashRegister, FaExclamationCircle, FaInfoCircle, FaLock, FaMoon, FaPiggyBank, FaWallet } from "react-icons/fa";
-import type { BookLine, CashApi, Overview } from "../../lib/api/cashApi";
-import { ATTENTION_TONE, dayText, rulesLine } from "../../lib/cashText";
+import { FaArrowDown, FaArrowUp, FaLock, FaMoon } from "react-icons/fa";
+import type { BookGroup, BookPage, CashApi, Overview } from "../../lib/api/cashApi";
+import { dayText, rulesLine } from "../../lib/cashText";
+import { formatRupees } from "../../lib/money";
 import Button from "../ui/Button";
-import StatusChip from "../ui/StatusChip";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import { LineRow } from "./BookTab";
 import MoneyDialog, { type MoneyMode } from "./MoneyDialog";
 import { errText, Money, timeOnly, when } from "./shared";
+import { Card, Chip, COLOR, Grid, H, Line, Num, Tile, type Tone } from "./ui";
 
 export type CashTab = "today" | "book" | "counters" | "handovers" | "day" | "rules";
 
-const Box = ({ icon, label, value, hint, tone, color }: { icon: React.ReactNode; label: string; value: React.ReactNode; hint?: React.ReactNode; tone?: "warning"; color: string }) => (
-  <div className="pos-surface p-3 h-100" style={{ borderTop: `3px solid ${color}` }}>
-    <div className="d-flex align-items-center gap-2 text-secondary" style={{ fontSize: "0.85rem" }}><span style={{ color }}>{icon}</span>{label}</div>
-    <div className="fw-bold mt-1" style={{ fontSize: "1.9rem", lineHeight: 1.1, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em", color: tone === "warning" ? "#b54708" : undefined }}>{value}</div>
-    {hint && <div className="text-secondary mt-1" style={{ fontSize: "0.78rem" }}>{hint}</div>}
-  </div>
-);
+const IN_ROWS: Array<[BookGroup, string]> = [["sales", "Cash sales at counters"], ["other", "Cash added by managers"], ["handovers", "Received from other outlets"], ["bank", "Taken out of the bank"], ["corrections", "Corrections"]];
+const OUT_ROWS: Array<[BookGroup, string]> = [["expenses", "Expenses"], ["bank", "Deposited in the bank"], ["other", "Cash taken out"], ["handovers", "Sent to other outlets"], ["sales", "Cash given back to guests"], ["corrections", "Corrections"]];
 
-/** The state of the outlet's cash right now: where the money is, what needs a look, the open counters and the latest things that happened. */
+/** The state of the outlet's cash right now: where the money is, where today's money came from and went, the open counters and the latest things that happened. */
 export default function TodayTab({ api, refreshKey, onChanged, go }: { api: CashApi; refreshKey: number; onChanged: () => void; go: (tab: CashTab, shiftId?: string) => void }) {
   const [o, setO] = useState<Overview | null>(null);
-  const [recent, setRecent] = useState<BookLine[] | null>(null);
+  const [bk, setBk] = useState<BookPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<MoneyMode | null>(null);
   const load = useCallback(async () => {
     try {
-      const [ov, bk] = await Promise.all([api.overview(), api.book({ limit: 8 })]);
-      setO((prev) => (JSON.stringify(prev) === JSON.stringify(ov) ? prev : ov)); setRecent(bk.data); setError(null);
+      const ov = await api.overview();
+      const b = await api.book({ limit: 6, from: ov.business_date, to: ov.business_date });
+      setO((prev) => (JSON.stringify(prev) === JSON.stringify(ov) ? prev : ov)); setBk((prev) => (JSON.stringify(prev) === JSON.stringify(b) ? prev : b)); setError(null);
     } catch (e) { setError(errText(e)); }
   }, [api]);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load, refreshKey]);
 
   if (error && !o) return <ErrorState message={error} onRetry={() => void load()} />;
-  if (!o) return <LoadingState label="Counting the cash..." />;
+  if (!o || !bk) return <LoadingState label="Counting the cash..." />;
   const pettyOn = o.settings.petty_enabled;
   const closed = o.day.status === "closed";
   const lowPetty = pettyOn && o.settings.petty_low_paise > 0 && o.petty_paise < o.settings.petty_low_paise;
   const run = o.auto_close.last_run;
+  const grp = (g: BookGroup) => bk.summary.by_group.find((x) => x.group === g);
+  const inRows = IN_ROWS.map(([g, label]) => ({ label, v: grp(g)?.in_paise ?? 0, n: grp(g)?.lines ?? 0 }));
+  const outRows = OUT_ROWS.map(([g, label]) => ({ label, v: grp(g)?.out_paise ?? 0, n: grp(g)?.lines ?? 0 }));
+  const shown = (rows: typeof inRows) => rows.filter((r, i) => r.v > 0 || i < 3);
+  const allCash = o.main_paise + o.petty_paise + o.in_drawers_paise;
 
   return (
     <div className="d-flex flex-column gap-3">
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div>
-          <div className="fw-bold" style={{ fontSize: "1.15rem" }}>{dayText(o.business_date)}</div>
-          <div className="text-secondary" style={{ fontSize: "0.82rem" }}>{rulesLine(o.settings)}</div>
-        </div>
-        <div className="d-flex align-items-center gap-2 flex-wrap">
-          {o.auto_close.enabled
-            ? <StatusChip tone="neutral"><FaMoon className="me-1" size={10} />Closes by itself at {o.auto_close.time}</StatusChip>
-            : <StatusChip tone="neutral">Auto-close is off</StatusChip>}
-          {closed ? <StatusChip tone="neutral"><FaLock className="me-1" size={10} />Day closed</StatusChip> : <StatusChip tone="success">Day open</StatusChip>}
-          {error && <StatusChip tone="warning">Not updating</StatusChip>}
-        </div>
+      <div className="d-flex flex-wrap align-items-center gap-2">
+        {o.auto_close.enabled ? <Chip tone="grey"><FaMoon size={10} />Closes by itself at {o.auto_close.time}</Chip> : <Chip tone="grey">Auto-close is off</Chip>}
+        {closed ? <Chip tone="grey" size="md"><FaLock size={10} />Day closed</Chip> : <Chip tone="green" size="md">Day open</Chip>}
+        <span style={{ fontSize: 13, color: COLOR.mute }}>{rulesLine(o.settings)}</span>
+        {error && <Chip tone="amber">Not updating</Chip>}
       </div>
 
       {run && (run.problem || run.shifts_closed > 0) && (
@@ -68,87 +63,90 @@ export default function TodayTab({ api, refreshKey, onChanged, go }: { api: Cash
         </div>
       )}
 
-      <div className="row g-3">
-        <div className="col-6 col-lg-3"><Box color="var(--accent)" icon={<FaPiggyBank />} label="In the safe" value={<Money paise={o.main_paise} />} hint="As the book says" /></div>
-        <div className="col-6 col-lg-3">
-          {pettyOn
-            ? <Box color="#C27A00" icon={<FaWallet />} label="In the petty box" value={<Money paise={o.petty_paise} />} tone={lowPetty ? "warning" : undefined} hint={lowPetty ? "Running low. Top it up from the safe." : "For small daily costs"} />
-            : <Box color="#C27A00" icon={<FaWallet />} label="Petty box" value="Not used" hint="The owner can switch it on in Rules" />}
-        </div>
-        <div className="col-6 col-lg-3"><Box color="#0B7A75" icon={<FaCashRegister />} label="In the counters" value={<Money paise={o.in_drawers_paise} />} hint={`${o.drawers.length} ${o.drawers.length === 1 ? "drawer" : "drawers"} open now`} /></div>
-        <div className="col-6 col-lg-3"><Box color="#7A4FE0" icon={<FaArrowDown />} label="Today in the safe and petty box" value={<span style={{ fontSize: "1.3rem" }}><Money paise={o.today_came_in_paise} tone="good" /> <span className="text-secondary" style={{ fontSize: "0.8rem" }}>in</span></span>} hint={<><Money paise={o.today_went_out_paise} tone="bad" /> went out</>} /></div>
-      </div>
+      <Grid min={220}>
+        <Tile top={COLOR.safe} label="In the safe" value={formatRupees(o.main_paise)} hint="As the book says" />
+        {pettyOn
+          ? <Tile top={COLOR.petty} label="In the petty box" value={formatRupees(o.petty_paise)} right={lowPetty ? <Chip tone="amber">Low</Chip> : undefined} hint={lowPetty ? `Below ${formatRupees(o.settings.petty_low_paise)}. Top it up from the safe.` : "For small daily spends"} />
+          : <Tile top={COLOR.petty} label="Petty box" value="Not used" hint="The owner can switch it on in Rules" />}
+        <Tile top={COLOR.counter} label="In the counters" value={formatRupees(o.in_drawers_paise)} hint={`${o.drawers.length} ${o.drawers.length === 1 ? "drawer" : "drawers"} open now`} />
+        <Tile dark label="All cash in this outlet" value={formatRupees(allCash)} hint="Safe + petty box + counters" />
+      </Grid>
 
-      {o.attention.length > 0 && (
-        <div className="pos-surface p-3 p-md-4">
-          <div className="fw-bold mb-2">Needs a look · {o.attention.length}</div>
-          <div className="d-flex flex-column gap-2">
-            {o.attention.map((a, i) => {
-              const tone = ATTENTION_TONE[a.severity];
-              const color = tone === "danger" ? "#b42318" : tone === "warning" ? "#b54708" : "var(--accent)";
-              const Icon = a.severity === "info" ? FaInfoCircle : FaExclamationCircle;
+      <Card pad="16px 22px">
+        <div className="d-flex flex-wrap align-items-center gap-2" style={{ fontSize: 14 }}>
+          <strong style={{ marginRight: 4 }}>How cash moves here</strong>
+          <Chip tone="teal" size="md">Sale at a counter</Chip><span style={{ color: COLOR.mute }}>→ shift closes →</span>
+          <Chip tone="blue" size="md">Safe</Chip><span style={{ color: COLOR.mute }}>→ bank, expenses, other outlets</span>
+          {pettyOn && <><span style={{ color: COLOR.mute }}>·</span><Chip tone="amber" size="md">Petty box</Chip><span style={{ color: COLOR.mute }}>for small spends</span></>}
+        </div>
+      </Card>
+
+      {o.can.move && (
+        <div className="d-flex flex-wrap gap-2 align-items-center">
+          <Button leftIcon={<FaArrowDown />} onClick={() => setDialog("add")} disabled={closed}>Add cash</Button>
+          <Button leftIcon={<FaArrowUp />} variant="secondary" onClick={() => setDialog("takeOut")} disabled={closed}>Take cash out</Button>
+          <Button variant="secondary" onClick={() => setDialog("bank")} disabled={closed}>Deposit in bank</Button>
+          {pettyOn && <Button variant="secondary" onClick={() => setDialog("transfer")} disabled={closed}>Move between safe and petty box</Button>}
+          {o.can.adjust && <Button variant="ghost" onClick={() => setDialog("adjust")} disabled={closed}>Correct a balance</Button>}
+          {closed && <span style={{ fontSize: 13, color: COLOR.mute }}>The day is closed. Open it again from &ldquo;Close the day&rdquo; to move cash.</span>}
+        </div>
+      )}
+
+      <Grid min={380}>
+        <Card>
+          <H right={<span style={{ fontSize: 20, fontWeight: 700, color: COLOR.good }}>+{formatRupees(bk.summary.came_in_paise)}</span>} sub="Where today's money came from">Came in today</H>
+          {shown(inRows).map((r, i) => <Line key={r.label} first={i === 0} muted={r.v === 0} right={formatRupees(r.v)}>{r.label}{r.n > 0 && <span style={{ color: COLOR.mute }}> · {r.n} {r.n === 1 ? "entry" : "entries"}</span>}</Line>)}
+          <div style={{ marginTop: 8 }}><Button variant="ghost" size="sm" onClick={() => go("book")}>See every sale in the cash book</Button></div>
+        </Card>
+        <Card>
+          <H right={<span style={{ fontSize: 20, fontWeight: 700, color: COLOR.bad }}>−{formatRupees(bk.summary.went_out_paise)}</span>} sub="Where today's money went">Went out today</H>
+          {shown(outRows).map((r, i) => <Line key={r.label} first={i === 0} muted={r.v === 0} right={formatRupees(r.v)}>{r.label}{r.n > 0 && <span style={{ color: COLOR.mute }}> · {r.n} {r.n === 1 ? "entry" : "entries"}</span>}</Line>)}
+          <div style={{ marginTop: 8 }}><Button variant="ghost" size="sm" onClick={() => go("book")}>See every expense with its bill</Button></div>
+        </Card>
+      </Grid>
+
+      <Card>
+        <H right={<Button size="sm" variant="ghost" onClick={() => go("counters")}>All counters</Button>}>Counters open right now</H>
+        {!o.drawers.length ? <p style={{ fontSize: 14, color: COLOR.mute, margin: "8px 0 0" }}>No counter is open. When a cashier opens a shift, the drawer shows up here, live.</p> : (
+          <Grid min={320} gap={14}>
+            {o.drawers.map((d) => (
+              <button key={d.shift_id} type="button" onClick={() => go("counters", d.shift_id)} className="bg-transparent" style={{ textAlign: "left", border: `1px solid ${d.forgotten ? COLOR.bad : COLOR.line}`, borderRadius: 12, padding: "16px 18px", marginTop: 8 }}>
+                <div className="d-flex justify-content-between align-items-center"><div style={{ fontWeight: 700, fontSize: 16 }}>{d.register_name}</div>{d.forgotten ? <Chip tone="red">Not closed since {d.business_date}</Chip> : <Chip tone="teal">Open since {timeOnly(d.opened_at)}</Chip>}</div>
+                <div style={{ fontSize: 13, color: COLOR.mute, margin: "2px 0 12px" }}>{d.cashier_name ?? "Cashier"}</div>
+                <Line first right={formatRupees(d.opening_cash_paise)}><span style={{ color: COLOR.mute }}>Started with</span></Line>
+                <Line first right={formatRupees(d.cash_taken_paise)}><span style={{ color: COLOR.mute }}>Cash sales</span></Line>
+                <div className="d-flex justify-content-between" style={{ fontSize: 15, padding: "8px 0 0", borderTop: `1px solid ${COLOR.line}`, marginTop: 6 }}><strong>Should hold</strong><Num size={18}>{formatRupees(d.expected_cash_paise)}</Num></div>
+              </button>
+            ))}
+          </Grid>
+        )}
+      </Card>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, alignItems: "start" }}>
+        <Card style={{ gridColumn: "span 2" }}>
+          <H right={<Button size="sm" variant="ghost" onClick={() => go("book")}>Open cash book</Button>}>Latest movements</H>
+          {!bk.data.length ? <p style={{ fontSize: 14, color: COLOR.mute, margin: "8px 0 0" }}>Nothing yet today. Every sale, expense and cash move will be listed here with who did it.</p> : bk.data.map((l) => <LineRow key={l.id} l={l} />)}
+        </Card>
+        <div className="d-flex flex-column gap-3">
+          <Card pad="20px 22px">
+            <H>Needs a look{o.attention.length > 0 && ` · ${o.attention.length}`}</H>
+            {!o.attention.length ? <div style={{ fontSize: 14, color: COLOR.mute, paddingTop: 6 }}>Nothing. All counters and boxes are in order.</div> : o.attention.map((a, i) => {
+              const t: Tone = a.severity === "critical" ? "red" : a.severity === "warning" ? "amber" : "blue";
               const target = a.code === "HANDOVER_WAITING" ? () => go("handovers") : a.code === "DAY_CLOSED" ? () => go("day") : a.shift_id ? () => go("counters", a.shift_id) : undefined;
               return (
-                <div key={`${a.code}-${i}`} className="d-flex align-items-start justify-content-between gap-2">
-                  <div className="d-flex gap-2"><Icon style={{ color, marginTop: 3, flex: "none" }} /><span style={{ fontSize: "0.9rem" }}>{a.text}</span></div>
+                <div key={`${a.code}-${i}`} className="d-flex align-items-start gap-2" style={{ padding: "10px 0", borderTop: `1px solid ${COLOR.line}` }}>
+                  <Chip tone={t}>{a.severity === "critical" ? "Act now" : a.severity === "warning" ? "Check" : "Note"}</Chip>
+                  <span style={{ fontSize: 14, flex: 1 }}>{a.text}</span>
                   {target && <Button size="sm" variant="ghost" onClick={target}>Open</Button>}
                 </div>
               );
             })}
-          </div>
+          </Card>
+          <Card pad="18px 22px" style={{ background: "#E8EFFD", borderColor: "#C8D8F7" }}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: "#174AB0" }}>Books are checked</div>
+            <div style={{ fontSize: 14, marginTop: 6, color: "#1F3A73" }}>Every entry is chained to the one before it, so nothing can be changed or deleted afterwards. A mistake is fixed with a new line.</div>
+          </Card>
         </div>
-      )}
-
-      {o.can.move && (
-        <div className="d-flex flex-wrap gap-2 align-items-center">
-          <Button leftIcon={<FaArrowDown />} variant="soft" onClick={() => setDialog("add")} disabled={closed}>Add cash</Button>
-          <Button leftIcon={<FaArrowUp />} variant="soft" onClick={() => setDialog("takeOut")} disabled={closed}>Take cash out</Button>
-          <Button variant="secondary" onClick={() => setDialog("bank")} disabled={closed}>Bank</Button>
-          {pettyOn && <Button variant="secondary" onClick={() => setDialog("transfer")} disabled={closed}>Safe ⇄ Petty box</Button>}
-          {o.can.adjust && <Button variant="ghost" onClick={() => setDialog("adjust")} disabled={closed}>Correct a balance</Button>}
-          {closed && <span className="text-secondary" style={{ fontSize: "0.82rem" }}>The day is closed. Open it again from &ldquo;Close the day&rdquo; to move cash.</span>}
-        </div>
-      )}
-
-      <div className="pos-surface p-3 p-md-4">
-        <div className="d-flex justify-content-between align-items-center mb-2">
-          <div className="fw-bold">Counters open now</div>
-          <Button size="sm" variant="ghost" onClick={() => go("counters")}>All counters</Button>
-        </div>
-        {!o.drawers.length ? (
-          <p className="text-secondary mb-0" style={{ fontSize: "0.9rem" }}>No counter is open. When a cashier opens a shift, the drawer shows up here, live.</p>
-        ) : (
-          <div className="row g-3">
-            {o.drawers.map((d) => (
-              <div key={d.shift_id} className="col-12 col-md-6 col-xl-4">
-                <button type="button" onClick={() => go("counters", d.shift_id)} className="text-start w-100 h-100 rounded-3 p-3 bg-transparent" style={{ border: `1px solid ${d.forgotten ? "#b42318" : "var(--border-color)"}` }}>
-                  <div className="d-flex justify-content-between gap-2">
-                    <div><div className="fw-semibold">{d.register_name}</div><div className="text-secondary" style={{ fontSize: "0.8rem" }}>{d.cashier_name ?? "Cashier"} · since {d.forgotten ? `${d.business_date} ` : ""}{timeOnly(d.opened_at)}</div></div>
-                    {d.forgotten ? <StatusChip tone="danger">Not closed</StatusChip> : <StatusChip tone="success">Open</StatusChip>}
-                  </div>
-                  <div className="text-secondary mt-2" style={{ fontSize: "0.78rem" }}>Should hold</div>
-                  <div className="fw-bold" style={{ fontSize: "1.4rem", fontVariantNumeric: "tabular-nums" }}><Money paise={d.expected_cash_paise} /></div>
-                  <div className="text-secondary" style={{ fontSize: "0.78rem" }}>Started with <Money paise={d.opening_cash_paise} /> · sold <Money paise={d.sales_total_paise} /></div>
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {(o.incoming_handovers.length > 0 || o.outgoing_handovers.length > 0) && (
-        <div className="pos-surface p-3 p-md-4">
-          <div className="d-flex justify-content-between align-items-center mb-2"><div className="fw-bold">Cash between outlets</div><Button size="sm" variant="ghost" onClick={() => go("handovers")}>Open</Button></div>
-          <div className="d-flex flex-column gap-2">
-            {o.incoming_handovers.map((h) => <div key={h.id}><strong><Money paise={h.amount_paise} /></strong> is coming from {h.from_outlet_name ?? "another outlet"}. Count it when it arrives.</div>)}
-            {o.outgoing_handovers.map((h) => <div key={h.id}><strong><Money paise={h.amount_paise} /></strong> is on its way to {h.to_outlet_name ?? "another outlet"}.</div>)}
-          </div>
-        </div>
-      )}
-
-      <div className="pos-surface p-3 p-md-4">
-        <div className="d-flex justify-content-between align-items-center mb-1"><div className="fw-bold">Latest in the cash book</div><Button size="sm" variant="ghost" onClick={() => go("book")}>See everything</Button></div>
-        {!recent?.length ? <p className="text-secondary mb-0" style={{ fontSize: "0.9rem" }}>Nothing yet. Every sale, expense and cash move will be listed here with who did it.</p> : recent.map((l) => <LineRow key={l.id} l={l} compact />)}
       </div>
 
       {dialog && <MoneyDialog api={api} mode={dialog} open onClose={() => setDialog(null)} onDone={() => { onChanged(); void load(); }} pettyOn={pettyOn} main={o.main_paise} petty={o.petty_paise} />}

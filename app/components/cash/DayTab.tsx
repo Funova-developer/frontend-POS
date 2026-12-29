@@ -13,11 +13,14 @@ import Modal from "../ui/Modal";
 import StatusChip from "../ui/StatusChip";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import Denominations from "./Denominations";
-import { errText, Money, RupeeInput, Stat, useRupees, when } from "./shared";
+import { Chip as UiChip, COLOR, cardStyle, Grid, Tile } from "./ui";
+import { errText, Money, RupeeInput, useRupees, when } from "./shared";
 
 const Diff = ({ paise }: { paise: number | null }) => paise === null ? <span>-</span> : paise === 0 ? <StatusChip tone="success">Matches</StatusChip> : <StatusChip tone={paise < 0 ? "danger" : "warning"}>{paise < 0 ? "Short" : "Over"} {formatRupees(Math.abs(paise))}</StatusChip>;
 
 /** The end of the business day: count the safe and the petty box, compare with the book, and lock the day. */
+const box: React.CSSProperties = { ...cardStyle, padding: "20px 24px" };
+
 export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen, pettyOn, businessDate, autoClose, go }: {
   api: CashApi; refreshKey: number; onChanged: () => void; canClose: boolean; canReopen: boolean; pettyOn: boolean; businessDate: string; autoClose: { enabled: boolean; time: string }; go: (tab: "counters") => void;
 }) {
@@ -43,22 +46,22 @@ export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen
           {!isCurrent && <Button size="sm" variant="ghost" onClick={() => setDate(businessDate)}>Back to today</Button>}
         </div>
         <div className="d-flex align-items-center gap-2">
-          <StatusChip tone={closed ? "neutral" : "success"}>{closed ? (d.auto_closed ? "Closed by itself" : "Closed") : "Open"}</StatusChip>
+          <UiChip tone={closed ? "grey" : "green"} size="md">{closed ? (d.auto_closed ? "Closed by itself" : "Closed") : "Open"}</UiChip>
           {!closed && canClose && <Button leftIcon={<FaLock />} onClick={() => setClosing(true)}>Close this day</Button>}
           {closed && canReopen && isCurrent && <Button leftIcon={<FaLockOpen />} variant="soft" onClick={() => { setReopenError(null); setReopen(true); }}>Open this day again</Button>}
           {closed && !isCurrent && <span className="text-secondary" style={{ fontSize: "0.78rem" }}>A day can only be opened again on the same day.</span>}
         </div>
       </div>
-      <div className="fw-bold" style={{ fontSize: "1.05rem" }}>{dayText(d.business_date)}</div>
+      <div style={{ fontSize: 20, fontWeight: 700 }}>{dayText(d.business_date)}</div>
 
-      <div className="row g-3">
-        <div className="col-6 col-lg-3"><Stat icon={<FaLockOpen />} label="Safe at the start" value={<Money paise={d.opening_main_paise} />} /></div>
-        <div className="col-6 col-lg-3"><Stat icon={<FaLockOpen />} label="Came in" value={<Money paise={d.came_in_paise} tone="good" />} /></div>
-        <div className="col-6 col-lg-3"><Stat icon={<FaLockOpen />} label="Went out" value={<Money paise={d.went_out_paise} tone="bad" />} /></div>
-        <div className="col-6 col-lg-3"><Stat icon={<FaLockOpen />} label={closed ? "Book at closing" : "Book says now"} value={<Money paise={closed ? d.book_main_paise : d.book_now_main_paise} />} hint={`${d.entries} entries`} /></div>
-      </div>
+      <Grid min={220}>
+        <Tile top={COLOR.safe} label="Safe at the start" value={formatRupees(d.opening_main_paise)} />
+        <Tile top={COLOR.good} label="Came in" value={formatRupees(d.came_in_paise)} />
+        <Tile top={COLOR.bad} label="Went out" value={formatRupees(d.went_out_paise)} />
+        <Tile dark label={closed ? "Book at closing" : "Book says now"} value={formatRupees((closed ? d.book_main_paise : d.book_now_main_paise) ?? 0)} hint={`${d.entries} entries`} />
+      </Grid>
 
-      <div className="pos-surface-muted rounded-3 p-3">
+      <div style={box}>
         <div className="fw-bold mb-2">{closed ? "How this day ended" : "Closing this day, step by step"}</div>
         {[
           { ok: d.shifts_open === 0, title: d.shifts_open === 0 ? `All ${d.shifts_closed} ${d.shifts_closed === 1 ? "counter is" : "counters are"} closed` : `${d.shifts_open} ${d.shifts_open === 1 ? "counter is" : "counters are"} still open`,
@@ -78,7 +81,7 @@ export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen
       </div>
 
       {closed && (
-        <div className="pos-surface-muted rounded-3 p-3">
+        <div style={box}>
           <div className="fw-bold mb-2">How the day was closed</div>
           <div className="table-responsive">
             <table className="pos-table w-100">
@@ -94,7 +97,7 @@ export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen
       )}
 
       {d.events.length > 0 && (
-        <div className="pos-surface-muted rounded-3 p-3">
+        <div style={box}>
           <div className="fw-bold mb-2">What happened to this day</div>
           {d.events.map((e, i) => (
             <div key={i} className="py-1 border-top" style={{ fontSize: "0.88rem" }}>

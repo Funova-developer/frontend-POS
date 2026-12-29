@@ -1,11 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FaChevronLeft, FaMoneyBillWave } from "react-icons/fa";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
 import { type AllOutlets, cashOutlets, makeCashApi } from "../lib/api/cashApi";
-import { todayYmd } from "../lib/cashText";
+import { dayText, todayYmd } from "../lib/cashText";
 import { useLiveStream } from "../lib/useLiveStream";
 import { useOutletChoice } from "../lib/useOutletChoice";
 import BookTab from "./cash/BookTab";
@@ -14,8 +13,8 @@ import DayTab from "./cash/DayTab";
 import HandoversTab from "./cash/HandoversTab";
 import OwnerHome from "./cash/OwnerHome";
 import SettingsTab from "./cash/SettingsTab";
+import { Chip, COLOR, Tab } from "./cash/ui";
 import TodayTab, { type CashTab } from "./cash/TodayTab";
-import PageHeader from "./PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "./ui/StateBoxes";
 
 const LABEL: Record<CashTab, string> = { today: "Today", book: "Cash book", counters: "Counters", handovers: "Other outlets", day: "Close the day", rules: "Rules" };
@@ -43,7 +42,6 @@ export default function CashView() {
   else body = <Outlet key={outletId} outletId={outletId} name={outlets.find((o) => o.id === outletId)?.name ?? ""} multi={outlets.length > 1} onBack={() => pick(null)} />;
   return (
     <div className="d-flex flex-column gap-3">
-      <PageHeader badge="Cash" title="Where your cash is" icon={<FaMoneyBillWave />} subtitle="The safe, the petty box and every counter, live. Every rupee that moves has a reason and a name next to it, and nothing can be edited or deleted." />
       {body}
     </div>
   );
@@ -71,7 +69,7 @@ function Outlet({ outletId, name, multi, onBack }: { outletId: string; name: str
   const router = useRouter(); const pathname = usePathname(); const params = useSearchParams();
   const api = useMemo(() => makeCashApi(outletId), [outletId]);
   const [refresh, setRefresh] = useState(0);
-  const [info, setInfo] = useState({ pettyOn: false, tolerance: 5000, safe: 0, closed: false, businessDate: todayYmd(), autoOn: false, autoTime: "02:00", registers: null as number | null });
+  const [info, setInfo] = useState({ pettyOn: false, tolerance: 5000, safe: 0, closed: false, businessDate: todayYmd(), autoOn: false, autoTime: "02:00", registers: null as number | null, drawerMode: "shared" as "shared" | "personal" });
   const caps = {
     move: can("cash.move", outletId), handover: can("cash.handover", outletId), settings: can("cash.settings", outletId), reopenShift: can("cash.shift.reopen", outletId),
     closeDay: can("day.close", outletId), reopenDay: can("cash.day.reopen", outletId), closeShift: can("shift.operate", outletId),
@@ -93,7 +91,7 @@ function Outlet({ outletId, name, multi, onBack }: { outletId: string; name: str
     try {
       const [o, regs] = await Promise.all([api.overview(), api.registers().catch(() => null)]);
       const next = { pettyOn: o.settings.petty_enabled, tolerance: o.settings.variance_tolerance_paise, safe: o.main_paise, closed: o.day.status === "closed", businessDate: o.business_date,
-        autoOn: o.settings.auto_close_enabled, autoTime: o.settings.auto_close_time, registers: regs ? regs.filter((r) => r.is_active).length : null };
+        autoOn: o.settings.auto_close_enabled, autoTime: o.settings.auto_close_time, registers: regs ? regs.filter((r) => r.is_active).length : null, drawerMode: o.settings.drawer_mode };
       setInfo((p) => (JSON.stringify(p) === JSON.stringify(next) ? p : next));
     } catch { /* each tab shows its own error */ }
   }, [api]);
@@ -104,22 +102,27 @@ function Outlet({ outletId, name, multi, onBack }: { outletId: string; name: str
 
   return (
     <div className="d-flex flex-column gap-3">
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div className="d-flex flex-wrap justify-content-between align-items-end gap-2">
+        <div>
+          <div style={{ fontSize: 14 }}>
+            {multi ? <button type="button" onClick={onBack} className="border-0 bg-transparent p-0" style={{ color: "var(--accent)", fontWeight: 600 }}>All outlets</button> : <span style={{ color: COLOR.mute }}>Cash</span>}
+            <span style={{ color: COLOR.mute }}> / {name}</span>
+          </div>
+          <h2 style={{ margin: "4px 0 0", fontSize: 28, letterSpacing: "-0.02em", fontWeight: 700 }}>{name}</h2>
+          <div style={{ marginTop: 2, fontSize: 14, color: COLOR.mute }}>{dayText(info.businessDate)}</div>
+        </div>
         <div className="d-flex align-items-center gap-2">
-          {multi && <button type="button" className="pos-pill" onClick={onBack}><FaChevronLeft size={10} className="me-1" />All outlets</button>}
-          <span className="fw-bold" style={{ fontSize: "1.05rem" }}>{name}</span>
+          <Chip tone={info.closed ? "grey" : "green"} size="md">{info.closed ? "Day closed" : "Day open"}</Chip>
+          <span style={{ fontSize: 12.5, color: COLOR.mute, display: "inline-flex", alignItems: "center", gap: 6 }}><span className="rounded-circle" style={{ width: 8, height: 8, background: live ? "#12b76a" : "#f79009" }} />{live ? "Live" : "Checking every few seconds"}</span>
         </div>
-        <span className="text-secondary d-flex align-items-center gap-2" style={{ fontSize: "0.78rem" }}>
-          <span className="rounded-circle" style={{ width: 8, height: 8, background: live ? "#12b76a" : "#f79009" }} />{live ? "Live" : "Checking every few seconds"}
-        </span>
       </div>
-      <div className="pos-surface p-3 p-md-4">
-        <div className="d-flex flex-wrap gap-2 mb-3" role="tablist">
-          {visible.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={`pos-pill ${tab === t ? "active" : ""}`} onClick={() => go({ tab: t })}>{LABEL[t]}</button>)}
-        </div>
+      <div className="d-flex flex-wrap gap-2" role="tablist">
+        {visible.map((t) => <Tab big key={t} on={tab === t} onClick={() => go({ tab: t })}>{LABEL[t]}</Tab>)}
+      </div>
+      <div className="d-flex flex-column gap-3">
         {tab === "today" && <TodayTab api={api} refreshKey={refresh} onChanged={bump} go={(t, id) => go({ tab: t, ...(id ? { shift: id } : {}) })} />}
         {tab === "book" && <BookTab api={api} refreshKey={refresh} pettyOn={info.pettyOn} canMove={caps.move} canSeeExpenses={can("expense.view", outletId)} businessDate={info.businessDate} onChanged={bump} />}
-        {tab === "counters" && <CountersTab api={api} refreshKey={refresh} openId={shiftId} onOpen={(id) => go({ shift: id })} canClose={caps.closeShift} canReopen={caps.reopenShift} onChanged={bump} tolerance={info.tolerance} businessDate={info.businessDate} registers={info.registers} />}
+        {tab === "counters" && <CountersTab api={api} refreshKey={refresh} openId={shiftId} onOpen={(id) => go({ shift: id })} canClose={caps.closeShift} canReopen={caps.reopenShift} onChanged={bump} tolerance={info.tolerance} businessDate={info.businessDate} registers={info.registers} drawerMode={info.drawerMode} canEditRules={caps.settings} goRules={() => go({ tab: "rules" })} />}
         {tab === "handovers" && <HandoversTab api={api} outletId={outletId} refreshKey={refresh} onChanged={bump} safePaise={info.safe} closed={info.closed} />}
         {tab === "day" && <DayTab api={api} refreshKey={refresh} onChanged={bump} canClose={caps.closeDay} canReopen={caps.reopenDay} pettyOn={info.pettyOn} businessDate={info.businessDate} autoClose={{ enabled: info.autoOn, time: info.autoTime }} go={(t) => go({ tab: t })} />}
         {tab === "rules" && <SettingsTab api={api} refreshKey={refresh} canEdit={caps.settings} onChanged={bump} registers={info.registers} />}

@@ -10,12 +10,13 @@ import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import { errText, RupeeInput, when } from "./shared";
+import { COLOR, cardStyle } from "./ui";
 
 function Choice<T extends string>({ value, current, onPick, title, help, disabled, badge }: { value: T; current: T; onPick: (v: T) => void; title: string; help: string; disabled?: boolean; badge?: string }) {
   const on = value === current;
   return (
     <button type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onPick(value)} className="text-start rounded-3 p-3 w-100 h-100"
-      style={{ border: `2px solid ${on ? "var(--accent)" : "var(--border-color)"}`, background: on ? "var(--accent-soft)" : "var(--bg-surface)", color: "inherit", opacity: disabled ? 0.65 : 1 }}>
+      style={{ border: `2px solid ${on ? COLOR.safe : "var(--border-color)"}`, background: on ? "#F4F8FF" : "var(--bg-surface)", color: "inherit", opacity: disabled ? 0.65 : 1 }}>
       <div className="d-flex align-items-center justify-content-between gap-2">
         <span className="fw-semibold">{title}</span>
         {badge && <span className="rounded-pill px-2" style={{ fontSize: "0.68rem", background: "var(--accent)", color: "#fff" }}>{badge}</span>}
@@ -26,9 +27,9 @@ function Choice<T extends string>({ value, current, onPick, title, help, disable
 }
 
 const Section = ({ title, help, children }: { title: string; help?: string; children: React.ReactNode }) => (
-  <div className="pos-surface-muted rounded-3 p-3">
-    <div className="fw-bold">{title}</div>
-    {help && <div className="text-secondary mb-3" style={{ fontSize: "0.82rem" }}>{help}</div>}
+  <div style={{ ...cardStyle, padding: "20px 24px" }}>
+    <div style={{ fontSize: 17, fontWeight: 700 }}>{title}</div>
+    {help && <div style={{ fontSize: 14, color: COLOR.mute, marginBottom: 14, marginTop: 2 }}>{help}</div>}
     <div className={help ? "" : "mt-2"}>{children}</div>
   </div>
 );
@@ -164,7 +165,7 @@ export default function SettingsTab({ api, refreshKey, canEdit, onChanged, regis
       )}
 
       {canEdit && (
-        <div className="pos-surface-muted rounded-3 p-3 d-flex flex-column gap-3" style={{ position: "sticky", bottom: 8 }}>
+        <div className="d-flex flex-column gap-3" style={{ ...cardStyle, padding: "16px 20px", position: "sticky", bottom: 8, boxShadow: "0 -4px 16px rgba(0,0,0,0.08)" }}>
           {saveError && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{saveError} {saveError.includes("changed these settings") && <Button size="sm" variant="secondary" onClick={() => { setSaveError(null); void load(); }}>Reload</Button>}</div>}
           <FormField label="Why are you changing it?" optional hint="Saved with this version, so everybody can see later why it was changed.">{(p) => <input {...p} className="fv-input" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />}</FormField>
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">

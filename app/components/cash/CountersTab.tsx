@@ -12,24 +12,31 @@ import Modal from "../ui/Modal";
 import StatusChip from "../ui/StatusChip";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
 import Denominations from "./Denominations";
-import { errText, Money, Pill, RupeeInput, useRupees, when } from "./shared";
+import { errText, Money, RupeeInput, useRupees, when } from "./shared";
+import { Card, Chip, COLOR, Grid, H, Tab, td, th } from "./ui";
 
 const METHOD_TEXT: Record<string, string> = { cash: "Cash", card: "Card", upi: "UPI", wallet: "Wallet", store_credit: "Store credit", other: "Other" };
 const OPENED_FROM: Record<string, string> = { manual: "Typed by the cashier", zero: "Started from zero", float: "Float from the safe", carry: "Carried over from the last shift" };
 
 const DiffChip = ({ paise, open }: { paise: number | null; open: boolean }) => {
-  if (open) return <StatusChip tone="info">Open</StatusChip>;
-  if (paise === null) return <StatusChip tone="neutral">-</StatusChip>;
-  if (paise === 0) return <StatusChip tone="success">Matches</StatusChip>;
-  return <StatusChip tone={paise < 0 ? "danger" : "warning"}>{paise < 0 ? "Short" : "Over"} {formatRupees(Math.abs(paise))}</StatusChip>;
+  if (open) return <Chip tone="teal">Open</Chip>;
+  if (paise === null) return <Chip>-</Chip>;
+  if (paise === 0) return <Chip tone="green">Matched</Chip>;
+  return <Chip tone={paise < 0 ? "red" : "amber"}>{paise < 0 ? "Short" : "Over"} {formatRupees(Math.abs(paise))}</Chip>;
 };
 
 type Quick = "open" | "today" | "week" | "diff" | "all";
 const addDays = (ymd: string, n: number) => { const d = new Date(`${ymd}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const MODES: Array<{ id: "personal" | "shared" | "single"; title: string; help: string }> = [
+  { id: "personal", title: "Own drawer for each cashier", help: "Every cashier opens his own drawer and counts it at the end. A difference is his." },
+  { id: "shared", title: "One shared drawer", help: "Many cashiers sell from one drawer. Each bill still shows who sold it. The difference belongs to the counter." },
+  { id: "single", title: "Single counter", help: "One cashier, one drawer. Everything shows up as one counter with no extra steps." },
+];
 
-/** Every counter (drawer) of the outlet: the ones open now first, then the closed ones, with what each cashier sold, counted and moved to the safe. */
-export default function CountersTab({ api, refreshKey, openId, onOpen, canClose, canReopen, onChanged, tolerance, businessDate, registers }: {
+/** Every counter (drawer) of the outlet: what each cashier started with, sold, should hold, counted and moved to the safe. */
+export default function CountersTab({ api, refreshKey, openId, onOpen, canClose, canReopen, onChanged, tolerance, businessDate, registers, drawerMode, canEditRules, goRules }: {
   api: CashApi; refreshKey: number; openId: string | null; onOpen: (id: string | null) => void; canClose: boolean; canReopen: boolean; onChanged: () => void; tolerance: number; businessDate: string; registers: number | null;
+  drawerMode: "shared" | "personal"; canEditRules: boolean; goRules: () => void;
 }) {
   const [rows, setRows] = useState<ShiftRow[] | null>(null);
   const [meta, setMeta] = useState({ pages: 1, total: 0, limit: 20 });
@@ -47,61 +54,58 @@ export default function CountersTab({ api, refreshKey, openId, onOpen, canClose,
 
   if (error && !rows) return <ErrorState message={error} onRetry={() => void load()} />;
   if (!rows) return <LoadingState label="Loading the counters..." />;
-  const open = rows.filter((s) => !s.closed_at); const closed = rows.filter((s) => s.closed_at);
+  const mode = registers === 1 ? "single" : drawerMode;
   return (
     <div className="d-flex flex-column gap-3">
+      <Card pad="18px 22px">
+        <H right={canEditRules ? <Button size="sm" variant="ghost" onClick={goRules}>Change in Rules</Button> : undefined}>How counters work at this outlet</H>
+        <Grid min={260} gap={12}>
+          {MODES.filter((m) => m.id !== "single" || registers === 1).filter((m) => registers !== 1 || m.id === "single").map((m) => (
+            <div key={m.id} style={{ border: `${mode === m.id ? 2 : 1}px solid ${mode === m.id ? COLOR.safe : COLOR.line}`, borderRadius: 12, padding: "14px 16px", background: mode === m.id ? "#F4F8FF" : undefined }}>
+              <div className="d-flex justify-content-between align-items-center gap-2"><strong>{m.title}</strong>{mode === m.id && <Chip tone="blue">In use</Chip>}</div>
+              <div style={{ fontSize: 13.5, color: COLOR.mute, marginTop: 4 }}>{m.help}</div>
+            </div>
+          ))}
+        </Grid>
+      </Card>
+
       <div className="d-flex flex-wrap gap-2 align-items-center">
         {([["open", "Open now"], ["today", "Today"], ["week", "Last 7 days"], ["diff", "With a difference"], ["all", "Everything"]] as Array<[Quick, string]>).map(([v, label]) => (
-          <Pill key={v} on={quick === v} onClick={() => { setQuick(v); setPage(1); }}>{label}</Pill>
+          <Tab key={v} on={quick === v} onClick={() => { setQuick(v); setPage(1); }}>{label}</Tab>
         ))}
-        {registers === 1 && <span className="text-secondary ms-2" style={{ fontSize: "0.8rem" }}>This outlet has one counter.</span>}
       </div>
-      {!rows.length && <EmptyState title="No counters found" description="A counter shows here when a cashier opens a shift on it. Try another filter to see older ones." />}
-      {open.length > 0 && (
-        <div className="row g-3">
-          {open.map((s) => {
-            const forgotten = !!s.business_date && s.business_date < businessDate;
-            return (
-              <div key={s.id} className="col-12 col-md-6 col-xl-4">
-                <button type="button" onClick={() => onOpen(s.id)} className="pos-surface text-start p-3 w-100 h-100 border-0" style={{ borderTop: `3px solid ${forgotten ? "#b42318" : "#0B7A75"}` }}>
-                  <div className="d-flex justify-content-between gap-2"><div className="fw-bold">{s.register_name ?? "Counter"}</div>{forgotten ? <StatusChip tone="danger">Not closed since {s.business_date}</StatusChip> : <StatusChip tone="success">Open</StatusChip>}</div>
-                  <div className="text-secondary" style={{ fontSize: "0.82rem" }}>{s.user_name ?? "Cashier"} · since {when(s.opened_at)}</div>
-                  <div className="text-secondary mt-2" style={{ fontSize: "0.78rem" }}>Should hold</div>
-                  <div className="fw-bold" style={{ fontSize: "1.5rem", fontVariantNumeric: "tabular-nums" }}><Money paise={s.expected_cash_paise ?? s.opening_cash_paise} /></div>
-                  <div className="text-secondary" style={{ fontSize: "0.78rem" }}>{s.order_count} {s.order_count === 1 ? "bill" : "bills"} · sold <Money paise={s.sales_total_paise} /></div>
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {closed.length > 0 && (
-        <div className="pos-surface px-3 px-md-4 pb-2">
-          <div className="fw-bold pt-3 pb-1">Closed counters</div>
+
+      <Card pad="4px 0 0" style={{ overflow: "hidden" }}>
+        {!rows.length ? <div className="p-4"><EmptyState title="No counters found" description="A counter shows here when a cashier opens a shift on it. Try another filter to see older ones." /></div> : (
           <div className="table-responsive">
-            <table className="pos-table w-100">
-              <thead><tr><th>Counter</th><th>Cashier</th><th>Worked</th><th className="text-end">Should hold</th><th className="text-end">Counted</th><th className="text-end">To the safe</th><th>Result</th><th /></tr></thead>
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 900 }}>
+              <thead><tr><th style={th}>Counter and cashier</th><th style={th}>Time</th><th style={{ ...th, textAlign: "right" }}>Started with</th><th style={{ ...th, textAlign: "right" }}>Sold, all methods</th><th style={{ ...th, textAlign: "right" }}>Cash it should hold</th><th style={{ ...th, textAlign: "right" }}>Counted</th><th style={th}>Result</th><th style={th} /></tr></thead>
               <tbody>
-                {closed.map((s) => (
-                  <tr key={s.id}>
-                    <td className="fw-semibold">{s.register_name ?? "Counter"}
-                      {s.auto_closed && <div><StatusChip tone="neutral">Closed by itself, not counted</StatusChip></div>}
-                      {s.auto_closed && <StatusChip tone="neutral">Closed by itself at the auto-close time. Nobody counted it.</StatusChip>}
-            {s.forced_close && <div><StatusChip tone="warning">Closed by a manager</StatusChip></div>}</td>
-                    <td>{s.user_name ?? "-"}</td>
-                    <td className="text-secondary text-nowrap">{when(s.opened_at)}<div style={{ fontSize: "0.78rem" }}>closed {when(s.closed_at)}</div></td>
-                    <td className="text-end"><Money paise={s.expected_cash_paise} /></td>
-                    <td className="text-end">{s.auto_closed ? <span className="text-secondary">not counted</span> : <Money paise={s.closing_cash_paise} />}</td>
-                    <td className="text-end"><Money paise={s.deposited_paise} /></td>
-                    <td><DiffChip paise={s.auto_closed ? 0 : s.variance_paise} open={false} />{s.reopen_count > 0 && <div className="text-secondary" style={{ fontSize: "0.75rem" }}>opened again {s.reopen_count}×</div>}</td>
-                    <td className="text-end"><Button size="sm" variant="ghost" onClick={() => onOpen(s.id)}>Details</Button></td>
-                  </tr>
-                ))}
+                {rows.map((s) => {
+                  const isOpen = !s.closed_at; const forgotten = isOpen && !!s.business_date && s.business_date < businessDate;
+                  return (
+                    <tr key={s.id} onClick={() => onOpen(s.id)} style={{ cursor: "pointer", background: forgotten ? "#FFF5F4" : undefined }}>
+                      <td style={td}><div style={{ fontWeight: 700 }}>{s.register_name ?? "Counter"}</div><div style={{ fontSize: 13, color: COLOR.mute }}>{s.user_name ?? "-"}</div></td>
+                      <td style={{ ...td, whiteSpace: "nowrap", color: COLOR.mute, fontSize: 13 }}>{when(s.opened_at)}<div>{isOpen ? "to now" : `to ${when(s.closed_at)}`}</div></td>
+                      <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}><Money paise={s.opening_cash_paise} /></td>
+                      <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}><Money paise={s.sales_total_paise} /><div style={{ fontSize: 12.5, color: COLOR.mute }}>{s.order_count} {s.order_count === 1 ? "bill" : "bills"}</div></td>
+                      <td style={{ ...td, textAlign: "right", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}><Money paise={s.expected_cash_paise ?? s.opening_cash_paise} /></td>
+                      <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{isOpen ? "-" : s.auto_closed ? <span style={{ color: COLOR.mute }}>not counted</span> : <Money paise={s.closing_cash_paise} />}</td>
+                      <td style={td}>
+                        {forgotten ? <Chip tone="red">Not closed since {s.business_date}</Chip> : <DiffChip paise={s.auto_closed ? 0 : s.variance_paise} open={isOpen} />}
+                        {s.auto_closed && <div style={{ marginTop: 4 }}><Chip>Closed by itself</Chip></div>}
+                        {s.forced_close && <div style={{ marginTop: 4 }}><Chip tone="amber">Closed by a manager</Chip></div>}
+                        {s.reopen_count > 0 && <div style={{ fontSize: 12, color: COLOR.mute, marginTop: 4 }}>opened again {s.reopen_count}×</div>}
+                      </td>
+                      <td style={{ ...td, textAlign: "right" }}><Button size="sm" variant="ghost" onClick={() => onOpen(s.id)}>{isOpen && canClose ? "Open or close" : "Details"}</Button></td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        </div>
-      )}
+        )}
+      </Card>
       {meta.pages > 1 && <PagedControls page={page} pages={meta.pages} total={meta.total} limit={meta.limit} onPageChange={setPage} />}
       {openId && <ShiftDialog api={api} id={openId} canClose={canClose} canReopen={canReopen} tolerance={tolerance} businessDate={businessDate} onClose={() => onOpen(null)} onChanged={() => { onChanged(); void load(); }} />}
     </div>

@@ -66,6 +66,10 @@ export default function OwnerHome({ d, onPick }: { d: AllOutlets; onPick: (id: s
   const alerts = attention(d);
   return (
     <div className="d-flex flex-column gap-3">
+      <div>
+        <h2 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>Cash across your business</h2>
+        <div style={{ marginTop: 2, fontSize: 14, color: "#5B6472" }}>{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · {d.outlets.length} {d.outlets.length === 1 ? "outlet" : "outlets"} · updates live</div>
+      </div>
       <div className="pos-surface p-3 p-md-4">
         <div className="row g-4">
           <div className="col-12 col-lg-8">

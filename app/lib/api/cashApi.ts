@@ -96,7 +96,7 @@ export interface BookLine {
   ledger_id: string | null; can_reverse: boolean; reverses_id: string | null; expense?: { id: string; no: number; category: string; paid_to: string | null; bill_number: string | null } | null;
 }
 export interface BookPage {
-  data: BookLine[]; summary: { came_in_paise: number; went_out_paise: number; moved_inside_paise: number; cash_sales_paise: number; lines: number };
+  data: BookLine[]; summary: { came_in_paise: number; went_out_paise: number; moved_inside_paise: number; cash_sales_paise: number; lines: number; by_group: Array<{ group: BookGroup; in_paise: number; out_paise: number; lines: number }> };
   meta: { page: number; limit: number; total: number; pages: number; window_limited: boolean };
 }
 export type BookQuery = { page?: number; limit?: number; from?: string; to?: string; box?: BookBox; group?: BookGroup; person?: string; search?: string };
