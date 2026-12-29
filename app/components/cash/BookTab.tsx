@@ -13,7 +13,8 @@ import DatePicker from "../ui/DatePicker";
 import Select from "../ui/Select";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
 import { errText, Money, timeOnly } from "./shared";
-import { Card, Chip, COLOR, Figure, Grid, noteStyle, Tab, td, th, type Tone } from "./ui";
+import ExpenseBills from "./ExpenseBills";
+import { Card, Chip, COLOR, Figure, Grid, noteStyle, Tab, td, th, tint, type Tone } from "./ui";
 
 const BOX_NAME: Record<BookBox, string> = { safe: "Safe", petty: "Petty box", counter: "Counter" };
 const GROUP_TONE: Record<BookGroup, Tone> = { sales: "green", expenses: "red", bank: "blue", moves: "purple", handovers: "purple", corrections: "amber", other: "grey" };
@@ -28,7 +29,7 @@ const amountColor = (l: BookLine) => (l.effect === "inside" ? COLOR.way : l.amou
 /** What the line is about, in one short sentence. */
 function about(l: BookLine): string {
   if (l.bill) return `Bill ${l.bill.bill_number ?? "-"}`;
-  if (l.expense) return `${l.expense.category}${l.detail ? `: ${l.detail}` : ""}`;
+  if (l.expense) return `${l.expense.description ?? l.expense.category}`;
   return l.detail ?? "";
 }
 
@@ -53,8 +54,8 @@ const dayHead = (ymd: string, today: string) => {
 };
 
 /** Everything that happened to the cash: sales, expenses, bank, moves between boxes, other outlets. Who did it, which bill, where the money went. Nothing here can be edited or deleted. */
-export default function BookTab({ api, refreshKey, pettyOn, canMove, canSeeExpenses = false, businessDate, onChanged }: {
-  api: CashApi; refreshKey: number; pettyOn: boolean; canMove: boolean; canSeeExpenses?: boolean; businessDate: string; onChanged: () => void;
+export default function BookTab({ api, outletId, refreshKey, pettyOn, canMove, canSeeExpenses = false, businessDate, onChanged }: {
+  api: CashApi; outletId: string; refreshKey: number; pettyOn: boolean; canMove: boolean; canSeeExpenses?: boolean; businessDate: string; onChanged: () => void;
 }) {
   const { busy, run } = useAction();
   const [data, setData] = useState<BookPage | null>(null);
@@ -144,14 +145,29 @@ export default function BookTab({ api, refreshKey, pettyOn, canMove, canSeeExpen
                     <tr><td colSpan={8} style={{ padding: "10px 12px", fontSize: 13, fontWeight: 700, background: "rgba(127,127,127,0.07)", borderBottom: `1px solid ${COLOR.line}` }}>{dayHead(d.date, businessDate)}</td></tr>
                     {d.lines.map((l) => (
                       <tr key={l.id}>
-                        <td style={{ ...td, whiteSpace: "nowrap", color: COLOR.mute }}>{timeOnly(l.at)}</td>
+                        <td style={{ ...td, whiteSpace: "nowrap", color: COLOR.mute, borderLeft: `4px solid ${l.reversed ? tint(COLOR.petty, 70) : l.reversal ? tint(COLOR.way, 70) : "transparent"}` }}>{timeOnly(l.at)}</td>
                         <td style={td}><Chip tone={tone(l)}>{l.title}</Chip></td>
-                        <td style={{ ...td, maxWidth: 340 }}>
-                          <div style={{ fontWeight: 600 }}>{l.bill ? `Bill ${l.bill.bill_number ?? "-"}` : l.expense ? l.expense.category : l.detail ?? "-"}</div>
-                          {(l.bill || l.expense) && l.detail && <div style={{ fontSize: 13, color: COLOR.mute }}>{l.detail}{l.expense?.paid_to ? ` · paid to ${l.expense.paid_to}` : ""}</div>}
-                          {l.reference && <div style={{ fontSize: 12.5, color: COLOR.mute }}>Slip no. {l.reference}</div>}
-                          {l.reverses_id && <div style={{ fontSize: 12.5, color: COLOR.mute }}>Takes back an earlier entry</div>}
-                          {l.expense && canSeeExpenses && <Link href={`/expenses?open=${l.expense.id}`} style={{ fontSize: 13, fontWeight: 600 }}>Open expense {l.expense.no}</Link>}
+                        <td style={{ ...td, maxWidth: 360 }}>
+                          {l.expense ? (
+                            <>
+                              <div style={{ fontWeight: 600 }}>{l.expense.description ?? l.expense.category}</div>
+                              <div style={{ fontSize: 13, color: COLOR.mute }}>{l.expense.category}{l.expense.paid_to ? ` · paid to ${l.expense.paid_to}` : ""}</div>
+                              <div className="d-flex flex-wrap align-items-center gap-2" style={{ marginTop: 6 }}>
+                                {l.reversed && <Chip tone="amber">{l.expense.status === "voided" ? "Cancelled, money put back below" : "Corrected, new line below"}</Chip>}
+                                {l.reversal && <Chip tone="purple">Takes back the line above</Chip>}
+                                {l.expense.files > 0 && canSeeExpenses && <ExpenseBills outletId={outletId} expenseId={l.expense.id} count={l.expense.files} />}
+                                {canSeeExpenses && <Link href={`/expenses?open=${l.expense.id}`} style={{ fontSize: 13, fontWeight: 600 }}>{l.expense.label}</Link>}
+                                {!canSeeExpenses && <span style={{ fontSize: 12.5, color: COLOR.mute }}>{l.expense.label}</span>}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div style={{ fontWeight: 600 }}>{l.bill ? `Bill ${l.bill.bill_number ?? "-"}` : l.detail ?? "-"}</div>
+                              {l.bill && l.detail && <div style={{ fontSize: 13, color: COLOR.mute }}>{l.detail}</div>}
+                              {l.reference && <div style={{ fontSize: 12.5, color: COLOR.mute }}>Slip no. {l.reference}</div>}
+                              {l.reverses_id && <div style={{ fontSize: 12.5, color: COLOR.mute }}>Takes back an earlier entry</div>}
+                            </>
+                          )}
                         </td>
                         <td style={{ ...td, whiteSpace: "nowrap" }}>{BOX_NAME[l.box]}{l.register_name && <div style={{ fontSize: 12.5, color: COLOR.mute }}>{l.register_name}</div>}</td>
                         <td style={{ ...td, whiteSpace: "nowrap" }}>{l.by_name ?? <span style={{ color: COLOR.mute }}>Automatic</span>}</td>

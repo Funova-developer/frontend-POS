@@ -89,10 +89,10 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
       {tab === "summary" && <SummaryTab api={api} refreshKey={refresh} />}
       {tab === "categories" && <CategoriesTab api={api} outletName={outletName} canManage={caps.manage} canBusiness={caps.business} canSeeAll={caps.business} refreshKey={refresh} onChanged={changed} />}
 
-      <ExpenseDetailDialog api={api} id={openId} canCashView={caps.cash} onClose={() => go({ open: null })} onChanged={changed} onCorrect={(e) => setForm({ editing: e })} />
+      <ExpenseDetailDialog api={api} id={openId} refreshKey={refresh} canCashView={caps.cash} onClose={() => go({ open: null })} onChanged={changed} onCorrect={(e) => setForm({ editing: e })} />
       <ExpenseForm api={api} outletId={outletId} outletName={outletName} open={!!form} editing={form?.editing ?? null} onClose={() => setForm(null)}
         categories={categories} canManageCategories={caps.manage} canBusiness={caps.business} onCategoriesChanged={changed} canSeeCash={caps.cash} canBackdate={caps.past}
-        onSaved={(e) => { setForm(null); changed(); go({ open: e.id }); }} />
+        onSaved={() => { setForm(null); changed(); }} />
     </div>
   );
 }

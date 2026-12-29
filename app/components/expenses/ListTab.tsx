@@ -151,9 +151,9 @@ export default function ListTab({ api, refreshKey, categories, canCreate, onOpen
                             <div style={{ fontWeight: 600, textDecoration: voided ? "line-through" : undefined }}>{r.description} <StatusBadge status={r.status} /></div>
                             <div className="d-flex flex-wrap align-items-center gap-2" style={{ marginTop: 4 }}><Chip tone="grey">{r.category_name ?? "-"}</Chip>{r.paid_to && <span style={{ fontSize: 12.5, color: COLOR.mute }}>to {r.paid_to}</span>}{r.revision > 1 && <Chip tone="amber">Corrected</Chip>}</div>
                           </td>
-                          <td style={td}><Chip tone={pf.tone}>{pf.text}</Chip></td>
+                          <td style={td}><Chip tone={pf.tone}>{r.paid_from === "drawer" && r.counter_name ? `${r.counter_name}'s drawer` : pf.text}</Chip></td>
                           <td style={{ ...td, color: COLOR.mute, whiteSpace: "nowrap" }}>{r.created_by_name ?? "-"}</td>
-                          <td style={td}><BillChip type={r.bill_type} files={r.files_count} /></td>
+                          <td style={td}><div className="d-flex flex-wrap gap-1 align-items-center"><BillChip type={r.bill_type} files={r.files_count} />{r.gst_incomplete && r.status !== "voided" && <Chip tone="amber">GST details missing</Chip>}</div></td>
                           <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap", fontWeight: 700, fontSize: 15, color: voided ? COLOR.mute : COLOR.bad }}><Money paise={r.amount_paise} /></td>
                           <td style={{ ...td, textAlign: "right" }}><Button size="sm" variant="secondary" onClick={(e) => { e.stopPropagation(); onOpen(r.id); }}>Open</Button></td>
                         </tr>

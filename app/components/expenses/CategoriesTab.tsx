@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FaPlus, FaMagic } from "react-icons/fa";
+import { FaMagic, FaPlus, FaTrashAlt } from "react-icons/fa";
 import type { Category, ExpenseApi } from "../../lib/api/expenseApi";
 import { useAction } from "../../lib/useAction";
 import { useToast } from "../../context/ToastContext";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import { Card, Chip, COLOR } from "../cash/ui";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import { CategoryDialog, SuggestionsDialog } from "./CategoryDialogs";
@@ -25,6 +26,8 @@ export default function CategoriesTab({ api, outletName, canManage, canBusiness,
   const [showAll, setShowAll] = useState(false);
   const [dialog, setDialog] = useState<{ editing: Category | null } | null>(null);
   const [suggest, setSuggest] = useState(false);
+  const [removing, setRemoving] = useState<Category | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try { setRows(await api.categories({ include_inactive: showOff, all: showAll })); setError(null); } catch (e) { setError(errText(e)); }
@@ -41,6 +44,13 @@ export default function CategoriesTab({ api, outletName, canManage, canBusiness,
   const toggle = async (c: Category) => {
     const done = await run(() => api.editCategory(c.id, { is_active: !c.is_active }), { silent: false, success: c.is_active ? `${c.name} is switched off` : `${c.name} is on again` });
     if (done) { void load(); onChanged(); }
+  };
+
+  const remove = async () => {
+    if (!removing) return;
+    setRemoveError(null);
+    const done = await run(() => api.deleteCategory(removing.id), { silent: true, success: `${removing.name} was removed`, onError: (_m, x) => setRemoveError(errText(x)) });
+    if (done) { setRemoving(null); void load(); onChanged(); }
   };
 
   if (error && !rows) return <ErrorState message={error} onRetry={() => void load()} />;
@@ -81,6 +91,7 @@ export default function CategoriesTab({ api, outletName, canManage, canBusiness,
                   <span className="d-inline-flex gap-1">
                     <Button size="sm" variant="ghost" onClick={() => setDialog({ editing: c })}>Rename</Button>
                     <Button size="sm" variant="ghost" onClick={() => void toggle(c)} disabled={busy}>{c.is_active ? "Switch off" : "Switch on"}</Button>
+                    {c.used === 0 && <Button size="sm" variant="danger-soft" leftIcon={<FaTrashAlt size={11} />} onClick={() => { setRemoveError(null); setRemoving(c); }} disabled={busy}>Delete</Button>}
                   </span>
                 )}
               </li>
@@ -89,6 +100,8 @@ export default function CategoriesTab({ api, outletName, canManage, canBusiness,
         </Card>
       ))}
 
+      <ConfirmDialog open={!!removing} danger title="Delete this category?" confirmLabel="Delete it" submitting={busy} error={removeError}
+        description={removing ? `"${removing.name}" has no expense yet, so it can be removed completely. This cannot be undone.` : ""} onCancel={() => setRemoving(null)} onConfirm={() => void remove()} />
       <CategoryDialog api={api} open={!!dialog} editing={dialog?.editing ?? null} onClose={() => setDialog(null)} canBusiness={canBusiness} outletName={outletName} groups={groupNames}
         onSaved={(c) => { toast.success(dialog?.editing ? "Category saved" : `${c.name} is ready to use`); setDialog(null); void load(); onChanged(); }} />
       <SuggestionsDialog api={api} open={suggest} onClose={() => setSuggest(false)} canBusiness={canBusiness} outletName={outletName}

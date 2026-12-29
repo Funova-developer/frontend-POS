@@ -122,7 +122,7 @@ function Outlet({ outletId, name, multi, all, onSwitch, onBack }: { outletId: st
       </div>
       <div className="d-flex flex-column gap-3">
         {tab === "today" && <TodayTab api={api} refreshKey={refresh} onChanged={bump} go={(t, id) => go({ tab: t, ...(id ? { shift: id } : {}) })} />}
-        {tab === "book" && <BookTab api={api} refreshKey={refresh} pettyOn={info.pettyOn} canMove={caps.move} canSeeExpenses={can("expense.view", outletId)} businessDate={info.businessDate} onChanged={bump} />}
+        {tab === "book" && <BookTab api={api} outletId={outletId} refreshKey={refresh} pettyOn={info.pettyOn} canMove={caps.move} canSeeExpenses={can("expense.view", outletId)} businessDate={info.businessDate} onChanged={bump} />}
         {tab === "counters" && <CountersTab api={api} refreshKey={refresh} openId={shiftId} onOpen={(id) => go({ shift: id })} canClose={caps.closeShift} canReopen={caps.reopenShift} onChanged={bump} tolerance={info.tolerance} businessDate={info.businessDate} registers={info.registers} drawerMode={info.drawerMode} canEditRules={caps.settings} goRules={() => go({ tab: "rules" })} />}
         {tab === "handovers" && <HandoversTab api={api} outletId={outletId} refreshKey={refresh} onChanged={bump} safePaise={info.safe} closed={info.closed} />}
         {tab === "day" && <DayTab api={api} refreshKey={refresh} onChanged={bump} canClose={caps.closeDay} canReopen={caps.reopenDay} pettyOn={info.pettyOn} businessDate={info.businessDate} autoClose={{ enabled: info.autoOn, time: info.autoTime }} go={(t) => go({ tab: t })} />}

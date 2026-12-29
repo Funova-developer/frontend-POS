@@ -89,9 +89,8 @@ describe("the form", () => {
     assert.ok(p.category_id && p.amount && p.description);
   });
   it("needs a counter for a drawer payment", () => assert.ok(problemsOf(form({ paid_from: "drawer" })).shift_id));
-  it("needs seller, bill number, date and a rate for a GST bill", () => {
-    const p = problemsOf(form({ bill_type: "gst" }));
-    assert.ok(p.paid_to && p.bill_number && p.bill_date && p.rate);
+  it("lets a GST bill be saved with only the amount: seller, number, date and rate are optional", () => {
+    assert.deepEqual(problemsOf(form({ bill_type: "gst" })), {});
     assert.deepEqual(problemsOf(form({ bill_type: "gst", paid_to: "Metro", bill_number: "77", bill_date: "2026-12-20", rateBp: 1800 })), {});
   });
   it("refuses a future bill date and a mistyped GSTIN", () => {

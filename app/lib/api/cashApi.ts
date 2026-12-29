@@ -93,7 +93,8 @@ export type BookGroup = "sales" | "expenses" | "bank" | "moves" | "handovers" | 
 export interface BookLine {
   id: string; at: string; business_date: string | null; box: BookBox; group: BookGroup; kind: string; title: string; detail: string | null; amount_paise: number; effect: "in" | "out" | "inside";
   balance_after_paise: number | null; by_name: string | null; register_name: string | null; shift_id: string | null; bill: { order_id: string; bill_number: string | null } | null; reference: string | null;
-  ledger_id: string | null; can_reverse: boolean; reverses_id: string | null; expense?: { id: string; no: number; category: string; paid_to: string | null; bill_number: string | null } | null;
+  ledger_id: string | null; can_reverse: boolean; reverses_id: string | null; reversed: boolean; reversal: boolean;
+  expense?: { id: string; no: number; label: string; description: string | null; category: string; paid_to: string | null; bill_number: string | null; status: "posted" | "voided"; files: number } | null;
 }
 export interface BookPage {
   data: BookLine[]; summary: { came_in_paise: number; went_out_paise: number; moved_inside_paise: number; cash_sales_paise: number; lines: number; by_group: Array<{ group: BookGroup; in_paise: number; out_paise: number; lines: number }> };

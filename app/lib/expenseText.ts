@@ -19,7 +19,7 @@ export const isCash = (p: PaidFrom): boolean => PAID_FROM_TEXT[p].cash;
 export const BILL_TEXT: Record<BillType, { title: string; help: string }> = {
   none: { title: "No bill", help: "Tea, a small shop, a tip. Just write what it was for." },
   non_gst: { title: "Bill without GST", help: "A paper bill that has no GST on it. Add a photo of it." },
-  gst: { title: "GST bill", help: "A tax invoice with GST. Write the seller and bill details, and add a photo." },
+  gst: { title: "GST bill", help: "A tax invoice with GST. A photo of the bill is enough. You can add the details now or later." },
 };
 export const BILL_ORDER: BillType[] = ["none", "non_gst", "gst"];
 
@@ -175,13 +175,11 @@ export function problemsOf(f: FormState): Problems {
   if (f.description.trim().length < 3) p.description = "Write what it was for, at least 3 letters.";
   if (f.paid_from === "drawer" && !f.shift_id) p.shift_id = "Choose the counter whose drawer paid.";
   if (f.bill_type === "gst") {
-    if (!f.paid_to.trim()) p.paid_to = "Write the name of the seller.";
-    if (!f.bill_number.trim()) p.bill_number = "Write the bill number.";
-    if (!f.bill_date) p.bill_date = "Write the date on the bill.";
-    else if (f.bill_date > f.today) p.bill_date = "The bill cannot be dated in the future.";
+    // seller, number, date and tax are all optional: the photo of the bill is enough, the rest can be added later
+    if (f.bill_date && f.bill_date > f.today) p.bill_date = "The bill cannot be dated in the future.";
     if (f.vendor_gstin.trim() && !looksLikeGstin(f.vendor_gstin)) p.vendor_gstin = "A GSTIN has 15 letters and digits, like 29ABCDE1234F1Z5.";
-    if (f.rateMode === "rate") { if (f.rateBp === null) p.rate = "Choose the GST rate on the bill."; }
-    else if (f.amountPaise) {
+    const typed = f.taxable !== null || f.cgst !== null || f.sgst !== null || f.igst !== null;
+    if (f.rateMode === "own" && typed && f.amountPaise) {
       const total = (f.taxable ?? 0) + (f.cgst ?? 0) + (f.sgst ?? 0) + (f.igst ?? 0);
       if (f.taxable === null) p.split = "Write the value before tax.";
       else if (total !== f.amountPaise) p.split = `The value and the tax add up to ${formatRupees(total)}, but the bill is ${formatRupees(f.amountPaise)}.`;

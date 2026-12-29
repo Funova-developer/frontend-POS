@@ -8,7 +8,7 @@ import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import { errText } from "./shared";
-import { Tab, errorStyle } from "../cash/ui";
+import { COLOR, Tab, errorStyle, tint } from "../cash/ui";
 
 type Scope = "outlet" | "business";
 
@@ -116,21 +116,33 @@ export function SuggestionsDialog({ api, open, onClose, onAdded, canBusiness, ou
               {!free.length && <span className="text-secondary" style={{ fontSize: "0.84rem" }}>Everything on this list is already added.</span>}
             </div>
             <div className="row g-3">
-              {groups.map(([g, items]) => (
-                <div key={g} className="col-12 col-md-6">
-                  <div className="fw-semibold mb-1" style={{ fontSize: "0.85rem" }}>{g}</div>
-                  <ul className="list-unstyled mb-0 d-flex flex-column gap-1">
-                    {items.map((s) => (
-                      <li key={s.key}>
-                        <label className="d-flex align-items-center gap-2" style={{ opacity: s.already_added ? 0.55 : 1, fontSize: "0.9rem" }}>
-                          <input type="checkbox" checked={s.already_added || picked.has(s.key)} disabled={s.already_added} onChange={() => toggle(s.key)} />
-                          <span>{s.name}</span>{s.already_added && <span className="text-secondary" style={{ fontSize: "0.75rem" }}>already added</span>}
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+              {groups.map(([g, items]) => {
+                const left = items.filter((s) => !s.already_added);
+                const all = left.length > 0 && left.every((s) => picked.has(s.key));
+                return (
+                  <div key={g} className="col-12 col-md-6">
+                    <div style={{ border: `1px solid ${COLOR.line}`, borderRadius: 14, overflow: "hidden", height: "100%" }}>
+                      <div className="d-flex justify-content-between align-items-center" style={{ padding: "10px 14px", background: "var(--bg-surface-muted, transparent)", borderBottom: `1px solid ${COLOR.line}` }}>
+                        <span style={{ fontWeight: 700, fontSize: 14 }}>{g}</span>
+                        {left.length > 0 && <button type="button" className="border-0 bg-transparent" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--accent)" }}
+                          onClick={() => setPicked((cur) => { const n = new Set(cur); for (const x of left) { if (all) n.delete(x.key); else n.add(x.key); } return n; })}>{all ? "Clear" : "Pick all"}</button>}
+                      </div>
+                      <div className="d-flex flex-wrap gap-2" style={{ padding: 12 }}>
+                        {items.map((s) => {
+                          const on = s.already_added || picked.has(s.key);
+                          return (
+                            <button key={s.key} type="button" disabled={s.already_added} aria-pressed={on} onClick={() => toggle(s.key)} className="border-0"
+                              style={{ padding: "6px 12px", borderRadius: 999, fontSize: 13.5, fontWeight: 600, cursor: s.already_added ? "default" : "pointer", color: "inherit", opacity: s.already_added ? 0.55 : 1,
+                                background: on ? tint(COLOR.good, 20) : "var(--bg-surface-muted, rgba(127,127,127,0.1))", boxShadow: on ? `inset 0 0 0 1.5px ${COLOR.good}` : "none" }}>
+                              {on ? "✓ " : ""}{s.name}{s.already_added ? " · added" : ""}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </>
         )}
