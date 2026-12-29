@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { FaArrowDown, FaArrowUp, FaBalanceScale, FaExchangeAlt, FaShieldAlt } from "react-icons/fa";
 import type { BookBox, BookGroup, BookLine, BookPage, CashApi, VerifyRow } from "../../lib/api/cashApi";
@@ -13,7 +12,7 @@ import DatePicker from "../ui/DatePicker";
 import Select from "../ui/Select";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
 import { errText, Money, timeOnly } from "./shared";
-import ExpenseBills from "./ExpenseBills";
+import ExpenseOpen from "./ExpenseOpen";
 import { Card, Chip, COLOR, Figure, Grid, noteStyle, Tab, td, th, tint, type Tone } from "./ui";
 
 const BOX_NAME: Record<BookBox, string> = { safe: "Safe", petty: "Petty box", counter: "Counter" };
@@ -155,9 +154,7 @@ export default function BookTab({ api, outletId, refreshKey, pettyOn, canMove, c
                               <div className="d-flex flex-wrap align-items-center gap-2" style={{ marginTop: 6 }}>
                                 {l.reversed && <Chip tone="amber">{l.expense.status === "voided" ? "Cancelled, money put back below" : "Corrected, new line below"}</Chip>}
                                 {l.reversal && <Chip tone="purple">Takes back the line above</Chip>}
-                                {l.expense.files > 0 && canSeeExpenses && <ExpenseBills outletId={outletId} expenseId={l.expense.id} count={l.expense.files} />}
-                                {canSeeExpenses && <Link href={`/expenses?open=${l.expense.id}`} style={{ fontSize: 13, fontWeight: 600 }}>{l.expense.label}</Link>}
-                                {!canSeeExpenses && <span style={{ fontSize: 12.5, color: COLOR.mute }}>{l.expense.label}</span>}
+                                <ExpenseOpen outletId={outletId} expenseId={l.expense.id} label={l.expense.label} files={l.expense.files} canSee={canSeeExpenses} />
                               </div>
                             </>
                           ) : (

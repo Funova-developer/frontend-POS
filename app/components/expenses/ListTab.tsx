@@ -1,22 +1,23 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { FaAngleRight, FaArrowDown, FaArrowUp, FaChevronDown, FaChevronUp, FaDownload, FaFilePdf, FaFileInvoice, FaSearch } from "react-icons/fa";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { FaArrowDown, FaArrowUp, FaChevronDown, FaChevronUp, FaDownload, FaFilePdf, FaFileInvoice, FaHistory, FaPen, FaSearch } from "react-icons/fa";
 import type { BillType, Category, Expense, ExpenseApi, PaidFrom, Summary } from "../../lib/api/expenseApi";
 import { daysBetween, previousRange } from "../../lib/calendar";
 import { PERIOD_TEXT } from "../../lib/expenseText";
-import { BILL_ORDER, BILL_TEXT, PAID_FROM_TEXT, dayLabel } from "../../lib/expenseText";
+import { BILL_ORDER, BILL_TEXT, PAID_FROM_TEXT } from "../../lib/expenseText";
 import { formatRupees } from "../../lib/money";
 import { useAction } from "../../lib/useAction";
 import { Money, timeOnly } from "../cash/shared";
-import { Card, Chip, COLOR, Tab, tint, type Tone } from "../cash/ui";
+import { Card, Chip, COLOR, Grid, Tab, Tile, td, th, type Tone } from "../cash/ui";
 import Button from "../ui/Button";
 import Select from "../ui/Select";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
 import { useToast } from "../../context/ToastContext";
 import SpendChart from "./SpendChart";
 import { openPrintReport } from "./printReport";
-import { BarList, BillChip, CatAvatar, errText, PeriodBar, saveBlob, Stat, usePeriod } from "./shared";
+import BillButton from "./BillButton";
+import { BarList, errText, PeriodBar, saveBlob, usePeriod } from "./shared";
 
 const STATUS = [{ value: "posted", label: "Active" }, { value: "voided", label: "Cancelled" }, { value: "", label: "Active and cancelled" }];
 const PAID_SHORT: Record<PaidFrom, { text: string; tone: Tone }> = {
@@ -26,9 +27,15 @@ const PAID_SHORT: Record<PaidFrom, { text: string; tone: Tone }> = {
 export const CAT_COLORS = ["var(--accent)", "#14A39B", "#E39A0B", "#8B63F0", "#D92D20", "#12915F", "#E0589B", "#7C8DA6"];
 const pct = (now: number, before: number) => (before > 0 ? Math.round(((now - before) / before) * 1000) / 10 : null);
 
+const HEAD = { ...th, textTransform: "uppercase" as const, letterSpacing: "0.05em", fontSize: 12, padding: "12px 14px" };
+const IconBtn = ({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) => (
+  <button type="button" aria-label={label} title={label} onClick={(e) => { e.stopPropagation(); onClick(); }} className="border-0 d-inline-flex align-items-center justify-content-center"
+    style={{ width: 34, height: 34, borderRadius: 10, background: "var(--bg-surface-muted, rgba(127,127,127,0.12))", color: "inherit", cursor: "pointer" }}>{children}</button>
+);
+
 /** Every expense of the outlet for a period: what it came to against the period before, where it went, the filters and the files the accountant asks for. */
-export default function ListTab({ api, refreshKey, categories, canCreate, outletName, onOpen, onNew }: {
-  api: ExpenseApi; refreshKey: number; categories: Category[]; canCreate: boolean; outletName: string; onOpen: (id: string) => void; onNew: () => void;
+export default function ListTab({ api, refreshKey, categories, canCreate, outletName, onOpen, onNew, onEdit, onHistory }: {
+  api: ExpenseApi; refreshKey: number; categories: Category[]; canCreate: boolean; outletName: string; onOpen: (id: string) => void; onNew: () => void; onEdit: (id: string) => void; onHistory: (id: string) => void;
 }) {
   const toast = useToast();
   const { busy, run } = useAction();
@@ -70,11 +77,6 @@ export default function ListTab({ api, refreshKey, categories, canCreate, outlet
   }, { errorTitle: "Could not prepare the report" });
   const clear = () => { setQ(""); setQNow(""); setCategory(""); setBill(""); setPaid(""); setStatus("posted"); per.setPeriod("month"); };
 
-  const groups = useMemo(() => {
-    const m = new Map<string, Expense[]>();
-    for (const r of rows ?? []) m.set(r.expense_date, [...(m.get(r.expense_date) ?? []), r]);
-    return [...m.entries()];
-  }, [rows]);
 
   if (error && !rows) return <ErrorState message={error} onRetry={() => void load()} />;
   if (!rows || !sum) return <LoadingState label="Loading expenses..." />;
@@ -90,22 +92,15 @@ export default function ListTab({ api, refreshKey, categories, canCreate, outlet
     <div className="d-flex flex-column gap-3">
       <PeriodBar state={per} />
 
+      <Grid min={230} gap={14}>
+        <Tile fill="theme" label={`Spent · ${PERIOD_TEXT[per.period].toLowerCase()}`} value={formatRupees(sum.total_paise)}
+          hint={change === null ? (prev ? "Nothing was spent in the period before" : "All time") : <span className="d-inline-flex align-items-center gap-2">{change > 0 ? <FaArrowUp size={10} /> : <FaArrowDown size={10} />}{Math.abs(change)}% vs the period before</span>} />
+        <Tile fill="teal" label="Entries" value={String(sum.count)} hint={sum.count ? `avg ${formatRupees(Math.round(sum.total_paise / sum.count))} · ${formatRupees(avgDay)} a day` : "No entry"} />
+        <Tile fill="purple" label="GST in bills" value={formatRupees(gstTotal)} hint="Found in the GST bills" />
+        <Tile fill="amber" label="Without a bill" value={formatRupees(sum.no_bill.amount_paise)} hint={`${Math.round(unbilled * 100)}% of spend${sum.voided.count ? ` · ${sum.voided.count} cancelled` : ""}`} />
+      </Grid>
+
       <Card pad="0" style={{ overflow: "hidden" }}>
-        <div className="d-flex flex-wrap align-items-stretch">
-          <div style={{ padding: "22px 26px", flex: "1 1 260px", background: `linear-gradient(135deg, ${tint(COLOR.bad, 12)}, transparent 70%)`, borderRight: `1px solid ${COLOR.line}` }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: COLOR.mute }}>Spent · {PERIOD_TEXT[per.period].toLowerCase()}</div>
-            <div style={{ fontSize: 40, fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1.1, color: COLOR.bad, fontVariantNumeric: "tabular-nums", margin: "4px 0 6px" }}>{formatRupees(sum.total_paise)}</div>
-            {change === null ? <span style={{ fontSize: 13, color: COLOR.mute }}>{prev ? "Nothing was spent in the period before" : "All time"}</span>
-              : <span className="d-inline-flex flex-wrap align-items-center gap-2" style={{ fontSize: 13, color: COLOR.mute }}><Chip tone={change > 0 ? "red" : "green"}>{change > 0 ? <FaArrowUp size={9} /> : <FaArrowDown size={9} />}{Math.abs(change)}%</Chip>vs the period before</span>}
-          </div>
-          <div className="d-flex flex-wrap align-items-center gap-4" style={{ padding: "18px 26px", flex: "3 1 420px" }}>
-            <Stat label="Entries" hint={sum.count ? `avg ${formatRupees(Math.round(sum.total_paise / sum.count))}` : undefined}>{sum.count}</Stat>
-            <Stat label="Per day" hint={`over ${span} ${span === 1 ? "day" : "days"}`}>{formatRupees(avgDay)}</Stat>
-            <Stat label="GST in bills"><Money paise={gstTotal} /></Stat>
-            <Stat label="Without a bill" hint={`${Math.round(unbilled * 100)}% of spend`}><span style={{ color: unbilled > 0.3 ? COLOR.bad : undefined }}><Money paise={sum.no_bill.amount_paise} /></span></Stat>
-            <Stat label="Cancelled" hint={sum.voided.count ? `${formatRupees(sum.voided.amount_paise)} not counted` : undefined}>{sum.voided.count}</Stat>
-          </div>
-        </div>
         {sum.count > 0 && (
           <>
             <button type="button" onClick={() => setCharts((v) => !v)} className="border-0 w-100 d-flex align-items-center justify-content-center gap-2" aria-expanded={charts}
@@ -152,42 +147,39 @@ export default function ListTab({ api, refreshKey, categories, canCreate, outlet
             action={filtered ? <Button variant="secondary" onClick={clear}>Clear the filters</Button> : canCreate ? <Button onClick={onNew}>Write an expense</Button> : undefined} />
         ) : (
           <>
-            {groups.map(([date, items]) => {
-              const dayTotal = items.filter((r) => r.status !== "voided").reduce((n, r) => n + r.amount_paise, 0);
-              return (
-                <section key={date}>
-                  <div className="d-flex justify-content-between align-items-center" style={{ padding: "9px 20px", fontSize: 13, fontWeight: 700, background: "var(--bg-surface-muted, transparent)", borderBottom: `1px solid ${COLOR.line}`, borderTop: `1px solid ${COLOR.line}` }}>
-                    <span>{dayLabel(date)} <span style={{ fontWeight: 400, color: COLOR.mute }}>· {items.length} {items.length === 1 ? "expense" : "expenses"}</span></span>
-                    <span style={{ fontVariantNumeric: "tabular-nums" }}><Money paise={dayTotal} /></span>
-                  </div>
-                  {items.map((r) => {
+            <div className="table-responsive">
+              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 900 }}>
+                <thead><tr>{["Date", "Category", "Reason", "By"].map((h) => <th key={h} style={HEAD}>{h}</th>)}<th style={{ ...HEAD, textAlign: "right" }}>Amount</th><th style={{ ...HEAD, textAlign: "right" }}>Actions</th></tr></thead>
+                <tbody>
+                  {(rows ?? []).map((r) => {
                     const voided = r.status === "voided"; const pf = PAID_SHORT[r.paid_from];
                     return (
-                      <div key={r.id} role="button" tabIndex={0} onClick={() => onOpen(r.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(r.id); } }}
-                        onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bg-surface-muted, rgba(127,127,127,0.07))"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
-                        className="d-flex align-items-center gap-3" style={{ padding: "13px 20px", borderBottom: `1px solid ${COLOR.line}`, cursor: "pointer", opacity: voided ? 0.6 : 1, borderLeft: `4px solid ${voided ? tint(COLOR.bad, 60) : "transparent"}` }}>
-                        <CatAvatar name={r.category_name ?? "?"} />
-                        <div style={{ minWidth: 0, flex: "1 1 240px" }}>
-                          <div className="text-truncate" style={{ fontWeight: 700, fontSize: 15, textDecoration: voided ? "line-through" : undefined }}>{r.description}</div>
-                          <div className="d-flex flex-wrap align-items-center gap-2" style={{ marginTop: 3, fontSize: 12.5, color: COLOR.mute }}>
-                            <span>{r.category_name ?? "-"}</span>{r.paid_to && <span>· to {r.paid_to}</span>}<span>· {timeOnly(r.created_at)}</span><span>· {r.created_by_name ?? "-"}</span><span>· {r.label}</span>
-                            {voided && <Chip tone="red">Cancelled</Chip>}{r.revision > 1 && !voided && <Chip tone="amber">Corrected</Chip>}
+                      <tr key={r.id} onClick={() => onOpen(r.id)} style={{ cursor: "pointer", opacity: voided ? 0.62 : 1 }}
+                        onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bg-surface-muted, rgba(127,127,127,0.07))"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
+                        <td style={{ ...td, whiteSpace: "nowrap", verticalAlign: "middle" }}><div style={{ fontWeight: 600 }}>{r.expense_date}</div><div style={{ fontSize: 12.5, color: COLOR.mute }}>{timeOnly(r.created_at)}</div></td>
+                        <td style={{ ...td, verticalAlign: "middle" }}><div className="d-flex flex-wrap gap-2"><Chip tone="grey">{r.category_name ?? "-"}</Chip><Chip tone={pf.tone}>{r.paid_from === "drawer" && r.counter_name ? `${r.counter_name}'s drawer` : pf.text}</Chip></div></td>
+                        <td style={{ ...td, verticalAlign: "middle", maxWidth: 360 }}>
+                          <div style={{ fontWeight: 600, fontSize: 15, textDecoration: voided ? "line-through" : undefined }}>{r.description}</div>
+                          <div className="d-flex flex-wrap align-items-center gap-2" style={{ marginTop: 2, fontSize: 12.5, color: COLOR.mute }}>
+                            <span>{r.label}</span>{r.paid_to && <span>· to {r.paid_to}</span>}
+                            {voided && <Chip tone="red">Cancelled</Chip>}{r.revision > 1 && !voided && <Chip tone="amber">Corrected</Chip>}{r.gst_incomplete && !voided && <Chip tone="amber">GST details missing</Chip>}
                           </div>
-                        </div>
-                        <div className="d-none d-md-flex flex-column align-items-start gap-1" style={{ width: 170, flex: "none" }}>
-                          <Chip tone={pf.tone}>{r.paid_from === "drawer" && r.counter_name ? `${r.counter_name}'s drawer` : pf.text}</Chip>
-                        </div>
-                        <div className="d-none d-lg-flex flex-wrap gap-1 align-items-center" style={{ width: 190, flex: "none" }}>
-                          <BillChip type={r.bill_type} files={r.files_count} />{r.gst_incomplete && !voided && <Chip tone="amber">GST details missing</Chip>}
-                        </div>
-                        <div style={{ width: 110, flex: "none", textAlign: "right", fontWeight: 800, fontSize: 16, fontVariantNumeric: "tabular-nums", color: voided ? COLOR.mute : COLOR.bad }}><Money paise={r.amount_paise} /></div>
-                        <FaAngleRight aria-hidden="true" style={{ color: COLOR.mute, flex: "none" }} />
-                      </div>
+                        </td>
+                        <td style={{ ...td, verticalAlign: "middle", color: COLOR.mute, whiteSpace: "nowrap" }}>{r.created_by_name ?? "-"}</td>
+                        <td style={{ ...td, verticalAlign: "middle", textAlign: "right", whiteSpace: "nowrap", fontWeight: 800, fontSize: 16, color: voided ? COLOR.mute : COLOR.bad }}><Money paise={r.amount_paise} /></td>
+                        <td style={{ ...td, verticalAlign: "middle", textAlign: "right", whiteSpace: "nowrap" }}>
+                          <span className="d-inline-flex align-items-center gap-2 justify-content-end">
+                            {r.files_count > 0 ? <BillButton api={api} expenseId={r.id} count={r.files_count} /> : <span style={{ fontSize: 12.5, color: COLOR.mute, minWidth: 56, textAlign: "center" }}>No bill</span>}
+                            {!voided && <IconBtn label="Edit this expense" onClick={() => onEdit(r.id)}><FaPen size={13} /></IconBtn>}
+                            <IconBtn label="See the history" onClick={() => onHistory(r.id)}><FaHistory size={13} /></IconBtn>
+                          </span>
+                        </td>
+                      </tr>
                     );
                   })}
-                </section>
-              );
-            })}
+                </tbody>
+              </table>
+            </div>
             <div className="d-flex justify-content-between align-items-center" style={{ padding: "14px 20px", background: "var(--bg-surface-muted, transparent)" }}>
               <span style={{ color: COLOR.mute, fontSize: 14 }}>Total of the {meta.total} {meta.total === 1 ? "expense" : "expenses"} found{status === "" ? " (active ones)" : ""}</span>
               <span style={{ fontWeight: 800, fontSize: 18, fontVariantNumeric: "tabular-nums" }}><Money paise={meta.total_amount_paise} /></span>

@@ -1,22 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { FaBan, FaCashRegister, FaCheckCircle, FaPen, FaPiggyBank, FaPlus, FaWallet } from "react-icons/fa";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FaBan, FaCashRegister, FaPen, FaPiggyBank, FaPlus, FaWallet } from "react-icons/fa";
 import { useToast } from "../../context/ToastContext";
 import type { ExpenseApi, ExpenseDetail } from "../../lib/api/expenseApi";
-import { ACTION_TEXT, BILL_TEXT, changeLines, dayLabel, MAX_FILES, PAID_FROM_TEXT, taxLines } from "../../lib/expenseText";
+import { BILL_TEXT, dayLabel, MAX_FILES, PAID_FROM_TEXT, taxLines } from "../../lib/expenseText";
 import { formatRupees } from "../../lib/money";
 import { useAction } from "../../lib/useAction";
 import { Money, when } from "../cash/shared";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
-import SidePanel from "./SidePanel";
+import Modal from "../ui/Modal";
+import HistoryTimeline from "./HistoryTimeline";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import BillPicker from "./BillPicker";
 import BillViewer, { BillThumb } from "./BillViewer";
 import { BillChip, errText } from "./shared";
-import { Card, Chip, COLOR, errorStyle, panel, tint, warnStyle, type Tone } from "../cash/ui";
+import { Card, Chip, COLOR, errorStyle, panel, tint, warnStyle } from "../cash/ui";
 
 const Heading = ({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) => (
   <div className="d-flex align-items-center justify-content-between gap-2 mb-3"><h3 className="mb-0" style={{ fontSize: 16, fontWeight: 700 }}>{children}</h3>{right}</div>
@@ -34,15 +35,15 @@ function MoneyRow({ out, icon, title, sub, paise }: { out: boolean; icon: React.
     </li>
   );
 }
-const ACTION_TONE: Record<string, Tone> = { created: "green", edited: "blue", voided: "red", file_added: "teal" };
 
 /** One expense with everything about it: the bill, the tax, the photos, what it did to the cash book and every change ever made. */
-export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onChanged, canCashView, refreshKey }: {
-  api: ExpenseApi; id: string | null; refreshKey: number; onClose: () => void; onCorrect: (e: ExpenseDetail) => void; onChanged: () => void; canCashView: boolean;
+export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onChanged, canCashView, refreshKey, readOnly = false }: {
+  readOnly?: boolean; api: ExpenseApi; id: string | null; refreshKey: number; onClose: () => void; onCorrect: (e: ExpenseDetail) => void; onChanged: () => void; canCashView: boolean;
 }) {
   const toast = useToast();
   const { busy, run } = useAction();
-  const [e, setE] = useState<ExpenseDetail | null>(null);
+  const [eRaw, setE] = useState<ExpenseDetail | null>(null);
+  const e = useMemo(() => (eRaw && readOnly ? { ...eRaw, can: { ...eRaw.can, void: false, edit: false, add_files: false } } : eRaw), [eRaw, readOnly]);
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -78,8 +79,7 @@ export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onCha
 
   return (
     <>
-      <SidePanel open={open} onClose={onClose} title={e ? e.label : "Expense"} subtitle={e ? `${dayLabel(e.expense_date)} · written by ${e.created_by_name ?? "someone"}` : undefined}
-        badge={e && cancelled ? <Chip tone="red">Cancelled</Chip> : undefined}
+      <Modal open={open} onClose={onClose} size="lg" title={e ? e.label : "Expense"} description={e ? `${dayLabel(e.expense_date)} · written by ${e.created_by_name ?? "someone"}` : undefined}
         footer={e && !cancelled ? (
           <>
             {e.can.void && <Button variant="danger-soft" leftIcon={<FaBan />} onClick={() => { setCancelError(null); setCancelling(true); }}>Cancel this expense</Button>}
@@ -163,32 +163,18 @@ export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onCha
                 {e.paid_from === "drawer" && <p className="mb-0 mt-3" style={{ fontSize: 13.5, color: COLOR.mute }}>Paid from {e.counter_name ? `${e.counter_name}'s drawer` : "a counter's drawer"}, so that counter&apos;s shift shows it as an expense.</p>}
               </Card>
             )}
-            {!e.can.edit && !cancelled && (
+            {!e.can.edit && !cancelled && !readOnly && (
               <div style={noteBox} role="status">{e.can.same_day ? "You can look at this expense but not change it." : "This expense is from an earlier day. Changing it would move the cash of that day, so only the owner can, and the correction goes into today's cash book."}</div>
             )}
 
             <Card>
               <Heading>Everything that happened to it</Heading>
-              <ol className="list-unstyled mb-0 d-flex flex-column gap-3" style={{ position: "relative" }}>
-                {[...e.history].reverse().map((h, i, all) => (
-                  <li key={h.n} className="d-flex gap-3">
-                    <div className="d-flex flex-column align-items-center flex-shrink-0">
-                      <span aria-hidden="true" className="d-inline-flex align-items-center justify-content-center" style={{ width: 28, height: 28, borderRadius: 999, background: tint(h.action === "voided" ? COLOR.bad : h.action === "created" ? COLOR.good : "var(--accent)", 16), color: h.action === "voided" ? COLOR.bad : h.action === "created" ? COLOR.good : "var(--accent)" }}>{h.action === "voided" ? <FaBan size={12} /> : h.action === "edited" ? <FaPen size={11} /> : h.action === "file_added" ? <FaPlus size={11} /> : <FaCheckCircle size={13} />}</span>
-                      {i < all.length - 1 && <span style={{ flex: 1, width: 2, background: COLOR.line, marginTop: 4 }} />}
-                    </div>
-                    <div style={{ minWidth: 0, paddingBottom: 4 }}>
-                      <div className="d-flex flex-wrap gap-2 align-items-center"><Chip tone={ACTION_TONE[h.action] ?? "grey"}>{ACTION_TEXT[h.action]}</Chip><span style={{ fontSize: 14.5, fontWeight: 600 }}>{h.by_name ?? "Someone"}</span><span style={{ fontSize: 13, color: COLOR.mute }}>{when(h.at)}</span></div>
-                      {h.reason && <div style={{ fontSize: 14, marginTop: 4 }}>Reason: {h.reason}</div>}
-                      {changeLines(h.changes).map((l) => <div key={l} style={{ fontSize: 13.5, color: COLOR.mute, marginTop: 2 }}>{l}</div>)}
-                    </div>
-                  </li>
-                ))}
-              </ol>
+              <HistoryTimeline history={e.history} />
               <p className="mt-3 mb-0" style={{ fontSize: 13, color: COLOR.mute }}>Nothing here can be changed or deleted afterwards.</p>
             </Card>
           </div>
         )}
-      </SidePanel>
+      </Modal>
 
       <BillViewer api={api} file={viewing !== null ? files[viewing] ?? null : null} index={viewing ?? 0} count={files.length} onClose={() => setViewing(null)} onStep={(d) => setViewing((v) => (v === null ? v : Math.min(files.length - 1, Math.max(0, v + d))))} />
       <ConfirmDialog open={cancelling} danger title="Cancel this expense?" confirmLabel="Cancel the expense" requireReason reasonLabel="Why is it being cancelled?" submitting={busy} error={cancelError}

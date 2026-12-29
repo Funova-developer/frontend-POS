@@ -9,6 +9,8 @@ import { useOutletChoice } from "../lib/useOutletChoice";
 import CategoriesTab from "./expenses/CategoriesTab";
 import ExpenseDetailDialog from "./expenses/ExpenseDetailDialog";
 import ExpenseForm from "./expenses/ExpenseForm";
+import HistoryDialog from "./expenses/HistoryDialog";
+import { useToast } from "../context/ToastContext";
 import ListTab from "./expenses/ListTab";
 import SummaryTab from "./expenses/SummaryTab";
 import { errText, UnderTabs } from "./expenses/shared";
@@ -59,7 +61,12 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
   const [refresh, setRefresh] = useState(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [catError, setCatError] = useState<string | null>(null);
+  const toast = useToast();
   const [form, setForm] = useState<{ editing: ExpenseDetail | null } | null>(null);
+  const [historyId, setHistoryId] = useState<string | null>(null);
+  const editById = useCallback(async (id: string) => {
+    try { const e = await api.get(id); if (!e.can.edit) { toast.info("This expense cannot be edited by you now. Open it to see why."); return; } setForm({ editing: e }); } catch (x) { toast.error(errText(x)); }
+  }, [api, toast]);
 
   const loadCategories = useCallback(async () => {
     try { setCategories(await api.categories({})); setCatError(null); } catch (e) { setCatError(errText(e)); }
@@ -82,11 +89,12 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
         {caps.create && <Button size="lg" leftIcon={<FaPlus />} onClick={() => setForm({ editing: null })}>New expense</Button>}
       </div>
       {catError && <div role="alert" style={errorStyle}>{catError}</div>}
-      {tab === "list" && <ListTab api={api} outletName={outletName} refreshKey={refresh} categories={categories} canCreate={caps.create} onOpen={(id) => go({ open: id })} onNew={() => setForm({ editing: null })} />}
+      {tab === "list" && <ListTab api={api} outletName={outletName} refreshKey={refresh} categories={categories} canCreate={caps.create} onOpen={(id) => go({ open: id })} onEdit={(id) => void editById(id)} onHistory={setHistoryId} onNew={() => setForm({ editing: null })} />}
       {tab === "summary" && <SummaryTab api={api} refreshKey={refresh} />}
       {tab === "categories" && <CategoriesTab api={api} outletName={outletName} canManage={caps.manage} canBusiness={caps.business} canSeeAll={caps.business} refreshKey={refresh} onChanged={changed} />}
 
       <ExpenseDetailDialog api={api} id={openId} refreshKey={refresh} canCashView={caps.cash} onClose={() => go({ open: null })} onChanged={changed} onCorrect={(e) => setForm({ editing: e })} />
+      <HistoryDialog api={api} id={historyId} onClose={() => setHistoryId(null)} />
       <ExpenseForm api={api} outletId={outletId} outletName={outletName} open={!!form} editing={form?.editing ?? null} onClose={() => setForm(null)}
         categories={categories} canManageCategories={caps.manage} canBusiness={caps.business} onCategoriesChanged={changed} canSeeCash={caps.cash} canBackdate={caps.past}
         onSaved={() => { if (form?.editing) go({ open: null }); setForm(null); changed(); }} />
