@@ -13,6 +13,7 @@ import CountersTab from "./cash/CountersTab";
 import DayTab from "./cash/DayTab";
 import HandoversTab from "./cash/HandoversTab";
 import OwnerHome from "./cash/OwnerHome";
+import PaymentMethods from "./cash/PaymentMethods";
 import SettingsTab from "./cash/SettingsTab";
 import { Card, Chip, COLOR, Tab } from "./cash/ui";
 import TodayTab, { type CashTab } from "./cash/TodayTab";
@@ -126,7 +127,7 @@ function Outlet({ outletId, name, multi, all, onSwitch, onBack }: { outletId: st
         {tab === "counters" && <CountersTab api={api} refreshKey={refresh} openId={shiftId} onOpen={(id) => go({ shift: id })} canClose={caps.closeShift} canReopen={caps.reopenShift} onChanged={bump} tolerance={info.tolerance} businessDate={info.businessDate} registers={info.registers} drawerMode={info.drawerMode} canEditRules={caps.settings} goRules={() => go({ tab: "rules" })} />}
         {tab === "handovers" && <HandoversTab api={api} outletId={outletId} refreshKey={refresh} onChanged={bump} safePaise={info.safe} closed={info.closed} />}
         {tab === "day" && <DayTab api={api} refreshKey={refresh} onChanged={bump} canClose={caps.closeDay} canReopen={caps.reopenDay} pettyOn={info.pettyOn} businessDate={info.businessDate} autoClose={{ enabled: info.autoOn, time: info.autoTime }} go={(t) => go({ tab: t })} />}
-        {tab === "rules" && <SettingsTab api={api} refreshKey={refresh} canEdit={caps.settings} onChanged={bump} registers={info.registers} />}
+        {tab === "rules" && <><SettingsTab api={api} refreshKey={refresh} canEdit={caps.settings} onChanged={bump} registers={info.registers} /><PaymentMethods outletId={outletId} canEdit={can("outlet.settings.manage", outletId)} /></>}
       </div>
     </div>
   );

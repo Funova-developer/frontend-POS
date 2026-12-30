@@ -8,6 +8,7 @@ import { useToast } from "../../context/ToastContext";
 import { PAGE_PATH } from "../../data/navData";
 import { diningApi } from "../../lib/api/diningApi";
 import { menuApi, type Category, type OutletMenuItem } from "../../lib/api/menuApi";
+import { insightsApi } from "../../lib/api/insightsApi";
 import { OrderItemInput, posCoreApi } from "../../lib/api/posCoreApi";
 import { PosCustomer, PosOrder, PosRegister, PosShift, PosTable, formatPaise, newUuid } from "../../lib/api/posTypes";
 import { ApiError } from "../../lib/apiClient";
@@ -70,6 +71,19 @@ export default function CounterPos() {
   const [discount, setDiscount] = useState<DiscountInput>({ kind: "none" });
   const [svc, setSvc] = useState(true);
   const [method, setMethod] = useState<Method>("cash");
+  // Methods the outlet switched off are not offered. Null until known: the server refuses them anyway.
+  const [allowed, setAllowed] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!outletId) return;
+    let live = true;
+    insightsApi(outletId).tillSettings().then((s) => {
+      if (!live) return;
+      setAllowed(s.enabled_methods);
+      const first = (["cash", "upi", "card"] as const).find((m) => s.enabled_methods.includes(m));
+      if (first) setMethod((cur) => (cur !== "split" && !s.enabled_methods.includes(cur) ? first : cur));
+    }).catch(() => { if (live) setAllowed(null); });
+    return () => { live = false; };
+  }, [outletId]);
   const [cashText, setCashText] = useState("");
   const [busy, setBusy] = useState(false);
   const [paid, setPaid] = useState<{ order: PosOrder; method: string; change: number } | null>(null);
@@ -295,10 +309,10 @@ export default function CounterPos() {
   }, [lastPaidId, toast]);
 
   const chooseMethod = useCallback((m: Method) => {
-    if ((m === "upi" && !prefs.upi) || (m === "card" && !prefs.card) || (m === "split" && !prefs.split)) return;
+    if ((m !== "split" && allowed && !allowed.includes(m)) || (m === "upi" && !prefs.upi) || (m === "card" && !prefs.card) || (m === "split" && !prefs.split)) return;
     setMethod(m); setCashText("");
     if (m === "cash") setTimeout(() => cashRef.current?.focus(), 0);
-  }, [prefs]);
+  }, [prefs, allowed]);
 
   const quickAdd = () => {
     const { qty, term } = parseQuick(query);
@@ -337,7 +351,7 @@ export default function CounterPos() {
   const savePrefs = (p: CounterPrefs) => { setPrefs(p); store.write("funova_counter_prefs", p); if (!p[method === "upi" ? "upi" : method === "card" ? "card" : method === "split" ? "split" : "photos"]) setMethod("cash"); };
 
   const sub = bill?.subtotal_paise ?? 0;
-  const methodList = (["cash", "upi", "card", "split"] as Method[]).filter((m) => m === "cash" || prefs[m]);
+  const methodList = (["cash", "upi", "card", "split"] as Method[]).filter((m) => (m === "cash" || prefs[m]) && (m === "split" || !allowed || allowed.includes(m)));
   const payBlocked = !cart.length || busy || (method === "cash" && cash.short > 0);
 
   if (outletLoading) return <div className="cp"><div style={{ gridRow: "1 / -1", display: "grid", placeItems: "center" }}>Loading the counter...</div></div>;

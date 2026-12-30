@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import {
-  FaBoxes, FaBuilding, FaCashRegister, FaChair, FaCity, FaClipboardList, FaCog, FaDesktop, FaFileInvoiceDollar, FaGift,
+  FaBoxes, FaBuilding, FaCalendarCheck, FaClock, FaEnvelope, FaMotorcycle, FaChartBar, FaFileExport, FaMoneyCheckAlt, FaCashRegister, FaChair, FaCity, FaClipboardList, FaCog, FaDesktop, FaFileInvoiceDollar, FaGift,
   FaPalette, FaPrint, FaQrcode, FaReceipt, FaShieldAlt, FaSlidersH, FaStore, FaSyncAlt, FaThLarge, FaTimes,
   FaUser, FaUserClock, FaUserFriends, FaUserShield, FaUsers, FaUserTag, FaUtensils, FaFire, FaPiggyBank,
 } from "react-icons/fa";
@@ -24,7 +24,7 @@ interface SidebarProps {
 
 const ICON: Partial<Record<NavPageId, React.ReactNode>> = {
   dashboard: <FaThLarge />, pos: <FaCashRegister />, kitchen: <FaFire />, tables: <FaChair />, menu: <FaUtensils />, customers: <FaUserFriends />,
-  offers: <FaGift />, "qr-ordering": <FaQrcode />, cash: <FaPiggyBank />, expenses: <FaReceipt />, invoices: <FaFileInvoiceDollar />, stock: <FaBoxes />,
+  offers: <FaGift />, "qr-ordering": <FaQrcode />, cash: <FaPiggyBank />, "day-close": <FaCalendarCheck />, reports: <FaChartBar />, payments: <FaMoneyCheckAlt />, accounting: <FaFileExport />, messages: <FaEnvelope />, delivery: <FaMotorcycle />, "report-schedules": <FaClock />, expenses: <FaReceipt />, invoices: <FaFileInvoiceDollar />, stock: <FaBoxes />,
   users: <FaUsers />, roles: <FaUserTag />, attendance: <FaUserClock />, organization: <FaBuilding />, "outlet-settings": <FaStore />, printing: <FaPrint />,
   devices: <FaDesktop />, sync: <FaSyncAlt />, "platform-businesses": <FaCity />, "platform-users": <FaUserShield />, "platform-rules": <FaSlidersH />,
   "platform-themes": <FaPalette />, "platform-audit": <FaClipboardList />, security: <FaShieldAlt />, appearance: <FaPalette />, profile: <FaUser />, settings: <FaCog />,
