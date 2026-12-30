@@ -56,9 +56,9 @@ function Inner({ outletId }: { outletId: string }) {
     <div className="d-flex flex-column gap-3">
       <div className="d-flex flex-wrap align-items-end gap-3">
         <div className="flex-grow-1" style={{ minWidth: 260 }}><UnderTabs tabs={TABS.map((t) => ({ id: t, label: LABEL[t] }))} value={tab} onChange={(t) => go({ tab: t })} /></div>
-        {tab === "invoices" && canCreate && <Button size="lg" leftIcon={<FaPlus />} onClick={() => setEditing("new")}>New invoice</Button>}
-        {tab === "clients" && canCreate && <Button size="lg" leftIcon={<FaPlus />} onClick={() => setAdd((n) => n + 1)}>Add a client</Button>}
-        {tab === "gst" && canSettings && <Button size="lg" leftIcon={<FaPlus />} onClick={() => setAdd((n) => n + 1)}>Add GST details</Button>}
+        {tab === "invoices" && canCreate && <Button leftIcon={<FaPlus />} onClick={() => setEditing("new")}>New invoice</Button>}
+        {tab === "clients" && canCreate && <Button leftIcon={<FaPlus />} onClick={() => setAdd((n) => n + 1)}>Add a client</Button>}
+        {tab === "gst" && canSettings && <Button leftIcon={<FaPlus />} onClick={() => setAdd((n) => n + 1)}>Add GST details</Button>}
       </div>
       {tab === "invoices" && <InvoiceList api={api} canCreate={canCreate} refreshKey={refresh} onOpen={(id) => go({ inv: id })} onNew={() => setEditing("new")} />}
       {tab === "clients" && <ClientsTab api={api} canEdit={canCreate} addSignal={add} />}

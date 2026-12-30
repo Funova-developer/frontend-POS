@@ -45,7 +45,7 @@ export default function RegistrationsTab({ api, canEdit, addSignal = 0 }: { api:
                   <div className="d-flex gap-2"><dt style={{ minWidth: 70, color: COLOR.mute, fontWeight: 500 }}>Bank</dt><dd className="mb-1">{r.bank ? `${r.bank.bank_name} · ${r.bank.account_number}` : "Not added: the invoice will not show bank details."}</dd></div>
                 </dl>
                 <LogoBox api={api} reg={r} canEdit={canEdit} onChanged={() => void load()} />
-                {canEdit && <Button variant="soft" size="sm" leftIcon={<FaPen />} onClick={() => setForm(r)}>Change</Button>}
+                {canEdit && <Button variant="soft" size="sm" leftIcon={<FaPen />} onClick={() => setForm(r)}>Edit details</Button>}
               </Card>
             </div>
           ))}
@@ -92,7 +92,7 @@ function LogoBox({ api, reg, canEdit, onChanged }: { api: InvoicingApi; reg: Reg
       {canEdit && (
         <div className="d-flex gap-1">
           <input ref={file} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => void pick(e.target.files?.[0])} />
-          <Button variant="secondary" size="sm" loading={busy} onClick={() => file.current?.click()}>{reg.has_logo ? "Change" : "Upload"}</Button>
+          <Button variant="soft" size="sm" loading={busy} onClick={() => file.current?.click()}>{reg.has_logo ? "Change logo" : "Upload logo"}</Button>
           {reg.has_logo && <Button variant="ghost" size="sm" iconOnly aria-label="Remove the logo" disabled={busy} onClick={() => void remove()}><FaTrash /></Button>}
         </div>
       )}
