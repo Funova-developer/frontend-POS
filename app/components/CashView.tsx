@@ -11,6 +11,7 @@ import AllOutletsPanel from "./cash/AllOutlets";
 import DayTab from "./cash/DayTab";
 import HandoversTab from "./cash/HandoversTab";
 import HistoryTab from "./cash/HistoryTab";
+import PaymentMethods from "./cash/PaymentMethods";
 import OverviewTab from "./cash/OverviewTab";
 import SettingsTab from "./cash/SettingsTab";
 import ShiftsTab from "./cash/ShiftsTab";
@@ -86,7 +87,7 @@ function Inner({ outletId }: { outletId: string }) {
       {tab === "shifts" && <ShiftsTab api={api} refreshKey={refresh} openId={shiftId} onOpen={(id) => go({ shift: id })} canReopen={caps.reopenShift} onChanged={changed} tolerance={tolerance} />}
       {tab === "handovers" && <HandoversTab api={api} outletId={outletId} refreshKey={refresh} onChanged={changed} safePaise={safe} closed={closed} />}
       {tab === "day" && <DayTab api={api} refreshKey={refresh} onChanged={changed} canClose={caps.closeDay} canReopen={caps.reopenDay} pettyOn={pettyOn} businessDate={businessDate} />}
-      {tab === "settings" && <SettingsTab api={api} refreshKey={refresh} canEdit={caps.settings} onChanged={changed} />}
+      {tab === "settings" && <><SettingsTab api={api} refreshKey={refresh} canEdit={caps.settings} onChanged={changed} /><PaymentMethods outletId={outletId} canEdit={can("outlet.settings.manage", outletId)} /></>}
     </div>
   );
 }

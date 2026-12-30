@@ -30,6 +30,7 @@ import { usersApi } from "../lib/api/usersApi";
 import {
   PosTerminalIllustration,
 } from "./PosIllustrations";
+import TodaySales from "./dashboard/TodaySales";
 
 interface DashboardViewProps {
   onNavigate: (page: NavPageId) => void;
@@ -518,6 +519,8 @@ export default function DashboardView({ onNavigate }: DashboardViewProps) {
           </div>
         </div>
       )}
+
+      {canAnywhere("report.view") && <TodaySales />}
 
       {/* Row 1: 4-Column KPI Strip */}
       {hasAnyCard && (
