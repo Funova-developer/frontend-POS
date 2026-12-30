@@ -17,6 +17,13 @@ export type NavPageId =
   | "invoices"
   | "stock"
   | "cash"
+  | "day-close"
+  | "reports"
+  | "payments"
+  | "accounting"
+  | "messages"
+  | "delivery"
+  | "report-schedules"
   | "expenses"
   | "attendance"
   | "outlet-settings"
@@ -50,6 +57,13 @@ export const PAGE_PATH: Record<NavPageId, string> = {
   invoices: "/invoices",
   stock: "/stock",
   cash: "/cash",
+  "day-close": "/day-close",
+  reports: "/reports",
+  payments: "/payments",
+  accounting: "/accounting",
+  messages: "/messages",
+  delivery: "/delivery",
+  "report-schedules": "/report-schedules",
   expenses: "/expenses",
   attendance: "/attendance",
   "outlet-settings": "/outlet-settings",
@@ -102,6 +116,13 @@ export const PAGE_PERMS: Partial<Record<NavPageId, string[]>> = {
   invoices: ["bill.view"],
   stock: ["inventory.view", "inventory.adjust", "inventory.manage", "inventory.purchase", "inventory.waste", "inventory.recipe"],
   cash: ["cash.view", "cash.move", "cash.handover", "cash.settings", "cash.approve"],
+  "day-close": ["report.view"],
+  reports: ["report.view"],
+  payments: ["payment.view"],
+  accounting: ["report.view"],
+  delivery: ["order.view"],
+  "report-schedules": ["report.schedule"],
+  // Messages has no entry: everyone has an inbox.
   expenses: ["expense.view", "expense.create", "expense.category.manage"],
   attendance: ["attendance.view", "attendance.mark", "attendance.manage", "attendance.kiosk"],
   "outlet-settings": ["outlet.settings.view", "outlet.settings.manage"],
@@ -137,6 +158,13 @@ export const PAGE_TITLE: Record<NavPageId, string> = {
   invoices: "GST invoices",
   stock: "Stock",
   cash: "Cash",
+  "day-close": "Day close",
+  reports: "Reports",
+  payments: "Payments",
+  accounting: "Tally export",
+  messages: "Messages",
+  delivery: "Delivery apps",
+  "report-schedules": "Scheduled reports",
   expenses: "Expenses",
   attendance: "Attendance",
   "outlet-settings": "Outlet settings",
@@ -153,8 +181,8 @@ export const PAGE_TITLE: Record<NavPageId, string> = {
 
 /** The groups of the sidebar, in order, and the pages in each. A page the person may not open is left out; an empty group is not shown. */
 export const NAV_SECTIONS: { title: string; items: NavPageId[]; platformOnly?: boolean }[] = [
-  { title: "Daily work", items: ["dashboard", "pos", "kitchen", "tables", "menu", "customers", "offers", "qr-ordering"] },
-  { title: "Money and stock", items: ["cash", "expenses", "invoices", "stock"] },
+  { title: "Daily work", items: ["dashboard", "pos", "kitchen", "tables", "menu", "customers", "offers", "qr-ordering", "delivery", "messages"] },
+  { title: "Money and stock", items: ["reports", "report-schedules", "day-close", "cash", "payments", "expenses", "invoices", "accounting", "stock"] },
   { title: "People", items: ["users", "roles", "attendance", "organization"] },
   { title: "Set up", items: ["outlet-settings", "printing", "devices", "sync"] },
   { title: "Platform", items: ["platform-businesses", "platform-users", "platform-rules", "platform-themes", "platform-audit"], platformOnly: true },
