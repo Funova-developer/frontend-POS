@@ -147,7 +147,7 @@ export async function coreRequest<T>(
  */
 export async function coreBlob(
   path: string,
-  options: { query?: Record<string, unknown>; outletId?: string | null } = {}
+  options: { query?: Record<string, unknown>; outletId?: string | null; method?: "GET" | "POST"; body?: unknown } = {}
 ): Promise<{ blob: Blob; filename: string }> {
   const qs = options.query ? buildQueryString(options.query) : "";
   const url = `${CORE_API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}${qs}`;
@@ -156,7 +156,8 @@ export async function coreBlob(
     const headers: Record<string, string> = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
     if (outlet) headers["X-Outlet-Id"] = outlet;
-    return fetch(url, { method: "GET", headers });
+    if (options.body !== undefined) headers["Content-Type"] = "application/json";
+    return fetch(url, { method: options.method ?? "GET", headers, ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}) });
   };
   let res: Response;
   try { res = await exec(tokenStorage.getAccessToken()); }

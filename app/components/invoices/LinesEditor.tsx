@@ -12,7 +12,7 @@ import { HsnPick } from "./shared";
 let counter = 0;
 export const nextLineKey = () => `l${++counter}`;
 
-const Label = ({ htmlFor, children, opt }: { htmlFor: string; children: React.ReactNode; opt?: boolean }) => <label className="fv-label" htmlFor={htmlFor}>{children}{opt && <span className="fv-opt"> (optional)</span>}</label>;
+const Label = ({ htmlFor, children, opt }: { htmlFor: string; children: React.ReactNode; opt?: boolean }) => <label className="fv-label d-flex align-items-baseline gap-1" style={{ whiteSpace: "nowrap", minHeight: 20 }} htmlFor={htmlFor}>{children}{opt && <span className="fv-opt" style={{ fontSize: 11, fontWeight: 400 }}>optional</span>}</label>;
 
 /** The lines of an invoice: what is billed, HSN or SAC code (searchable), quantity, rate, discount and GST rate. */
 export default function LinesEditor({ lines, onChange, hsn, showErrors, disabled }: { lines: LineDraft[]; onChange: (l: LineDraft[]) => void; hsn: HsnEntry[]; showErrors: boolean; disabled?: boolean }) {
@@ -39,7 +39,7 @@ export default function LinesEditor({ lines, onChange, hsn, showErrors, disabled
                   {lines.length > 1 && !disabled && <Button variant="ghost" size="sm" iconOnly aria-label={`Remove item ${i + 1}`} onClick={() => onChange(lines.filter((x) => x.key !== l.key))}><FaTrash /></Button>}
                 </span>
               </div>
-              <div className="row g-3">
+              <div className="row g-3 align-items-start">
                 <div className="col-12 col-md-8">
                   <Label htmlFor={`d-${l.key}`}>What are you billing for?</Label>
                   <input id={`d-${l.key}`} className={`fv-input ${p.description ? "is-invalid" : ""}`} maxLength={300} value={l.description} disabled={disabled} placeholder="For example: Game play card" onChange={(e) => set(l.key, { description: e.target.value })} />

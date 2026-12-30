@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FaBan, FaCheckCircle, FaDownload, FaFileInvoice, FaPaperPlane, FaPen, FaPrint, FaTrash } from "react-icons/fa";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
@@ -20,6 +20,7 @@ import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import LinesEditor, { nextLineKey } from "./LinesEditor";
 import { errText, loadWatermark, Panel, saveWatermark, useHsn } from "./shared";
 import { WatermarkBox } from "./InvoiceEditor";
+import PaperFrame from "./PaperFrame";
 
 type Dlg = null | "pay" | "cancel" | "credit" | "send" | "delete" | { removePayment: string };
 
@@ -38,10 +39,9 @@ function Detail({ api, outletId, id, onBack, onEdit, onOpen, onChanged }: { api:
   const [dlg, setDlg] = useState<Dlg>(null);
   const [busy, setBusy] = useState(false);
   const [dlgError, setDlgError] = useState<string | null>(null);
-  const [docUrl, setDocUrl] = useState<string | null>(null);
+  const [docHtml, setDocHtml] = useState<string | null>(null);
   const [docError, setDocError] = useState<string | null>(null);
-  const frame = useRef<HTMLIFrameElement>(null);
-  const [frameH, setFrameH] = useState(900);
+  const [docTries, setDocTries] = useState(0);
   const [wm, setWm] = useState(() => (typeof window === "undefined" ? { text: "", logo: false } : loadWatermark()));
 
   const load = useCallback(async () => {
@@ -49,15 +49,15 @@ function Detail({ api, outletId, id, onBack, onEdit, onOpen, onChanged }: { api:
   }, [api, id]);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
 
-  // The paper copy. It is fetched again whenever the invoice changes.
+  // The paper copy, drawn by the server without a watermark (the watermark is laid over it here, so it changes at once). Fetched again whenever the invoice changes.
   const stamp = inv ? `${inv.id}-${inv.version}-${inv.status}-${inv.updated_at}` : "";
   useEffect(() => {
     if (!stamp) return;
-    let live = true; let url: string | null = null;
-    api.document(id, "html", wm).then(({ blob }) => { if (!live) return; url = URL.createObjectURL(blob); setDocUrl(url); setDocError(null); })
+    let live = true;
+    api.document(id, "html").then(({ blob }) => blob.text()).then((h) => { if (live) { setDocHtml(h); setDocError(null); } })
       .catch((e) => { if (live) setDocError(errText(e)); });
-    return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [api, id, stamp, wm]);
+    return () => { live = false; };
+  }, [api, id, stamp, docTries]);
 
   const isDraft = inv?.status === "draft";
   useEffect(() => {
@@ -81,6 +81,22 @@ function Detail({ api, outletId, id, onBack, onEdit, onOpen, onChanged }: { api:
       const u = URL.createObjectURL(blob); const a = document.createElement("a");
       a.href = u; a.download = filename.includes(".") ? filename : `${filename}.${format}`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(u);
     } catch (e) { toast.error(errText(e), "Could not download"); } finally { setBusy(false); }
+  };
+
+  /** Print the real PDF (the same file as the download), so the paper comes out exactly like the screen: one clean A4, no browser header or page of the app around it. */
+  const print = async () => {
+    setBusy(true);
+    try {
+      const { blob } = await api.document(id, "pdf", wm);
+      const url = URL.createObjectURL(blob);
+      const f = document.createElement("iframe");
+      f.setAttribute("aria-hidden", "true"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+      f.onload = () => {
+        try { f.contentWindow?.focus(); f.contentWindow?.print(); } catch { window.open(url, "_blank"); }
+        setTimeout(() => { f.remove(); URL.revokeObjectURL(url); }, 120000);
+      };
+      f.src = url; document.body.appendChild(f);
+    } catch (e) { toast.error(errText(e), "Could not print"); } finally { setBusy(false); }
   };
 
   const shell = (children: React.ReactNode) => <Modal open onClose={onBack} size="xl" icon={<FaFileInvoice />} title="Invoice" dismissible={!busy}>{children}</Modal>;
@@ -118,9 +134,6 @@ function Detail({ api, outletId, id, onBack, onEdit, onOpen, onChanged }: { api:
       description={`${DOC_LABEL[inv.doc_type]}${inv.buyer?.name ? ` for ${inv.buyer.name}` : ""}`}
       footer={<>
         <Button variant="secondary" onClick={onBack}>Close</Button>
-        {!isDraft && <Button variant="secondary" leftIcon={<FaDownload />} disabled={busy} onClick={() => void download("pdf")}>PDF</Button>}
-        {!isDraft && <Button variant="secondary" leftIcon={<FaDownload />} disabled={busy} onClick={() => void download("png")}>Image</Button>}
-        <Button variant="secondary" leftIcon={<FaPrint />} onClick={() => frame.current?.contentWindow?.print()} disabled={!docUrl}>Print</Button>
         {!isDraft && inv.status !== "cancelled" && canWrite && <Button leftIcon={<FaPaperPlane />} onClick={() => { setDlgError(null); setDlg("send"); }}>Send</Button>}
       </>}>
       <div className="d-flex flex-column gap-3">
@@ -132,12 +145,16 @@ function Detail({ api, outletId, id, onBack, onEdit, onOpen, onChanged }: { api:
         {inv.cancel_reason && <div role="alert" style={errorStyle}>Cancelled: {inv.cancel_reason}</div>}
         <div className="row g-3">
           <div className="col-12 col-xl-8 d-flex flex-column gap-3">
-            <WatermarkBox wm={wm} onChange={setMark} hasLogo compact />
-            <div style={{ background: "var(--bg-surface-muted, #eef1f6)", borderRadius: 14, padding: 10, minHeight: 400 }}>
-              {docError ? <ErrorState message={docError} onRetry={() => setDocUrl(null)} /> : !docUrl ? <LoadingState label="Preparing the paper copy..." /> :
-                <iframe ref={frame} title="Invoice" src={docUrl} sandbox="allow-same-origin allow-modals" style={{ width: "100%", height: frameH, border: 0, background: "#fff", borderRadius: 8 }}
-                  onLoad={() => { const d = frame.current?.contentDocument; if (d) setFrameH(Math.max(500, d.documentElement.scrollHeight + 8)); }} />}
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-3" style={{ border: `1px solid ${COLOR.line}`, borderRadius: 12, padding: "10px 14px" }}>
+              <WatermarkBox wm={wm} onChange={setMark} hasLogo compact />
+              <div className="d-flex flex-wrap gap-2">
+                <Button variant="soft" size="sm" leftIcon={<FaPrint />} disabled={busy} onClick={() => void print()}>Print</Button>
+                <Button variant="soft" size="sm" leftIcon={<FaDownload />} disabled={busy} onClick={() => void download("pdf")}>PDF</Button>
+                <Button variant="soft" size="sm" leftIcon={<FaDownload />} disabled={busy} onClick={() => void download("png")}>Image</Button>
+              </div>
             </div>
+            {docError ? <ErrorState message={docError} onRetry={() => { setDocError(null); setDocTries((n) => n + 1); }} /> : !docHtml ? <LoadingState label="Preparing the paper copy..." /> :
+              <PaperFrame html={docHtml} mark={wm} title="Invoice" />}
           </div>
           <div className="col-12 col-xl-4 d-flex flex-column gap-3">
             <Tile fill={isDraft ? "theme" : due > 0 && inv.doc_type === "invoice" ? (inv.is_overdue ? "dark" : "amber") : "teal"} label={isDraft || inv.doc_type === "credit_note" ? "Total" : due > 0 ? "Still to receive" : "Fully received"}

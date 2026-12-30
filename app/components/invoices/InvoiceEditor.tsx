@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { FaBuilding, FaCalendarAlt, FaListUl, FaPlus, FaRegStickyNote, FaStamp, FaUserTie, FaRupeeSign } from "react-icons/fa";
-import { listOf, type Client, type DraftBody, type Invoice, type InvoicingApi, type Registration, type Rounding } from "../../lib/api/invoicingApi";
-import { GST_STATES } from "../../lib/gstStates";
+import { listOf, type Client, type DraftBody, type PreviewBody, type Invoice, type InvoicingApi, type Registration, type Rounding } from "../../lib/api/invoicingApi";
 import { blankLine, estimate, isIntra, lineFromServer, lineProblems, lineToBody, ROUNDING_LABEL, todayIso, type LineDraft } from "../../lib/invoiceText";
-import { formatRupees } from "../../lib/money";
+import { formatRupees, rupeesToPaise } from "../../lib/money";
 import { useToast } from "../../context/ToastContext";
 import { COLOR, errorStyle, Tile } from "../cash/ui";
 import { UnderTabs } from "../expenses/shared";
@@ -16,7 +15,7 @@ import Modal from "../ui/Modal";
 import Select from "../ui/Select";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import { ClientForm } from "./ClientsTab";
-import InvoicePreview from "./InvoicePreview";
+import PaperFrame from "./PaperFrame";
 import LinesEditor, { nextLineKey } from "./LinesEditor";
 import { errText, loadWatermark, Panel, saveWatermark, StatePick, useHsn } from "./shared";
 
@@ -51,7 +50,9 @@ export default function InvoiceEditor({ api, invoice, canCreateClient, onClose, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newClient, setNewClient] = useState(false);
-  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [paper, setPaper] = useState<string | null>(null);
+  const [paperError, setPaperError] = useState<string | null>(null);
+  const [paperBusy, setPaperBusy] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -68,18 +69,28 @@ export default function InvoiceEditor({ api, invoice, canCreateClient, onClose, 
 
   const reg = regs?.find((r) => r.id === registrationId) ?? null;
   const client = clients?.find((c) => c.id === clientId) ?? null;
-  // The logo of the chosen GST details, only for the preview.
-  useEffect(() => {
-    let url: string | null = null; let gone = false;
-    if (reg?.has_logo) api.logo(reg.id).then((r) => { if (gone) return; url = URL.createObjectURL(r.blob); setLogoUrl(url); }).catch(() => { if (!gone) setLogoUrl(null); });
-    else { const t = setTimeout(() => { if (!gone) setLogoUrl(null); }, 0); return () => { gone = true; clearTimeout(t); }; }
-    return () => { gone = true; if (url) URL.revokeObjectURL(url); };
-  }, [api, reg?.id, reg?.has_logo]);
-
   // Until the person picks it, the place of supply follows the client (or the seller's own state).
   const effectiveSupply = supplyTouched ? supply : client?.state_code || supply || reg?.state_code || "";
   const intra = isIntra(reg?.state_code, effectiveSupply);
   const est = useMemo(() => estimate(lines, { inclusive, intra }), [lines, inclusive, intra]);
+  // The Preview tab asks the server to draw the draft with the real invoice template (the same one used for PDF and print).
+  const previewKey = JSON.stringify({
+    registration_id: registrationId || undefined, client_id: clientId || undefined, invoice_date: date || undefined, due_date: due || undefined, place_of_supply: effectiveSupply || undefined,
+    reverse_charge: reverse, rates_include_gst: inclusive, rounding, reference: reference.trim() || undefined, notes: notes.trim() || undefined, terms: terms.trim() || undefined,
+    lines: lines.map((l) => ({ description: l.description.trim(), hsn_sac: l.hsn_sac.trim(), unit: l.unit.trim() || null, quantity: Number(l.quantity) || 0, rate_paise: rupeesToPaise(l.rate) ?? 0, discount_paise: (l.discount.trim() ? rupeesToPaise(l.discount) : 0) ?? 0, gst_bp: l.gst_bp })),
+  } satisfies PreviewBody);
+  useEffect(() => {
+    if (tab !== "preview" || !regs?.length) return;
+    let live = true;
+    const t = setTimeout(() => {
+      setPaperBusy(true);
+      api.preview(JSON.parse(previewKey) as PreviewBody).then(({ blob }) => blob.text())
+        .then((h) => { if (live) { setPaper(h); setPaperError(null); } })
+        .catch((e) => { if (live) setPaperError(errText(e)); })
+        .finally(() => { if (live) setPaperBusy(false); });
+    }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [api, tab, previewKey, regs, tries]);
   const lineErrors = lines.some((l) => Object.keys(lineProblems(l)).length);
   const problems: string[] = [];
   if (!registrationId) problems.push("Choose the GST details you are billing from.");
@@ -113,7 +124,6 @@ export default function InvoiceEditor({ api, invoice, canCreateClient, onClose, 
   </>;
   const needSetup = !!regs && !regs.length;
   const e = (v: boolean) => (touched && v ? "Required" : null);
-  const supplyName = GST_STATES.find((s) => s.code === effectiveSupply)?.name ?? "";
 
   return (
     <Modal open onClose={onClose} title={title} icon={<FaRupeeSign />} size="xl" dirty dismissible={!busy} footer={needSetup ? undefined : footer}
@@ -172,7 +182,10 @@ export default function InvoiceEditor({ api, invoice, canCreateClient, onClose, 
             ) : (
               <div className="d-flex flex-column gap-3">
                 <WatermarkBox wm={wm} onChange={setMark} hasLogo={!!reg?.has_logo} compact />
-                <InvoicePreview d={{ reg, client, logoUrl, invoiceNo: invoice?.invoice_no ?? null, date, due, reference, supplyName, lines, est, intra, inclusive, reverse, notes, terms, watermark: wm }} />
+                {paper ? <PaperFrame html={paper} mark={wm} title="Invoice preview" busy={paperBusy} />
+                  : paperError ? <ErrorState message={paperError} onRetry={() => { setPaperError(null); setTries((n) => n + 1); }} />
+                  : <LoadingState label="Drawing the invoice..." />}
+                {paper && paperError && <div role="alert" style={errorStyle}>{paperError}</div>}
               </div>
             )}
           </div>
