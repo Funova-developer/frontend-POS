@@ -37,6 +37,7 @@ function Inner({ outletId }: { outletId: string }) {
   const router = useRouter(); const pathname = usePathname(); const params = useSearchParams();
   const api = useMemo(() => makeInvoicingApi(outletId), [outletId]);
   const [refresh, setRefresh] = useState(0);
+  const [add, setAdd] = useState(0);
   const [editing, setEditing] = useState<Invoice | "new" | null>(null);
   const tabRaw = params.get("tab"); const tab: Tab = (TABS as readonly string[]).includes(tabRaw ?? "") ? (tabRaw as Tab) : "invoices";
   const open = params.get("inv");
@@ -55,15 +56,17 @@ function Inner({ outletId }: { outletId: string }) {
     <div className="d-flex flex-column gap-3">
       <div className="d-flex flex-wrap align-items-end gap-3">
         <div className="flex-grow-1" style={{ minWidth: 260 }}><UnderTabs tabs={TABS.map((t) => ({ id: t, label: LABEL[t] }))} value={tab} onChange={(t) => go({ tab: t })} /></div>
-        {canCreate && <Button size="lg" leftIcon={<FaPlus />} onClick={() => setEditing("new")}>New invoice</Button>}
+        {tab === "invoices" && canCreate && <Button size="lg" leftIcon={<FaPlus />} onClick={() => setEditing("new")}>New invoice</Button>}
+        {tab === "clients" && canCreate && <Button size="lg" leftIcon={<FaPlus />} onClick={() => setAdd((n) => n + 1)}>Add a client</Button>}
+        {tab === "gst" && canSettings && <Button size="lg" leftIcon={<FaPlus />} onClick={() => setAdd((n) => n + 1)}>Add GST details</Button>}
       </div>
       {tab === "invoices" && <InvoiceList api={api} canCreate={canCreate} refreshKey={refresh} onOpen={(id) => go({ inv: id })} onNew={() => setEditing("new")} />}
-      {tab === "clients" && <ClientsTab api={api} canEdit={canCreate} />}
-      {tab === "gst" && <RegistrationsTab api={api} canEdit={canSettings} />}
+      {tab === "clients" && <ClientsTab api={api} canEdit={canCreate} addSignal={add} />}
+      {tab === "gst" && <RegistrationsTab api={api} canEdit={canSettings} addSignal={add} />}
 
       {editing && <InvoiceEditor api={api} outletId={outletId} invoice={editing === "new" ? null : editing} canCreateClient={canCreate} onClose={() => setEditing(null)}
         onSaved={(inv) => { setEditing(null); bump(); go({ inv: inv.id }); }} />}
-      <InvoiceDetail key={open ?? "none"} api={api} outletId={outletId} id={open} onBack={() => { go({ inv: null }); bump(); }} onEdit={(inv) => setEditing(inv)} onOpen={(id) => go({ inv: id })} onChanged={bump} />
+      <InvoiceDetail key={open ?? "none"} api={api} outletId={outletId} id={editing ? null : open} onBack={() => { go({ inv: null }); bump(); }} onEdit={(inv) => setEditing(inv)} onOpen={(id) => go({ inv: id })} onChanged={bump} />
     </div>
   );
 }

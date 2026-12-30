@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FaPen, FaPlus, FaSearch, FaUserTie } from "react-icons/fa";
+import { FaPen, FaSearch, FaUserTie } from "react-icons/fa";
 import { listOf, type Client, type InvoicingApi } from "../../lib/api/invoicingApi";
 import { blankParty, panOfGstin, partyBody, partyProblems, stateOfGstin, type PartyForm } from "../../lib/invoiceText";
 import { useToast } from "../../context/ToastContext";
@@ -17,11 +17,13 @@ const HOVER = "color-mix(in srgb, var(--accent) 9%, transparent)";
 const fromClient = (c: Client): PartyForm => ({ name: c.name, gstin: c.gstin ?? "", pan: c.pan ?? "", state_code: c.state_code ?? "", address_line1: c.address_line1 ?? "", address_line2: c.address_line2 ?? "", city: c.city ?? "", pincode: c.pincode ?? "", email: c.email ?? "", phone: c.phone ?? "" });
 
 /** The businesses you send invoices to. */
-export default function ClientsTab({ api, canEdit }: { api: InvoicingApi; canEdit: boolean }) {
+export default function ClientsTab({ api, canEdit, addSignal = 0 }: { api: InvoicingApi; canEdit: boolean; addSignal?: number }) {
   const [clients, setClients] = useState<Client[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<Client | "new" | null>(null);
+  const [seen, setSeen] = useState(addSignal);
+  if (addSignal !== seen) { setSeen(addSignal); if (canEdit) setForm("new"); }
   const toast = useToast();
   const load = useCallback(async () => {
     try { setClients(listOf(await api.clients({ search: search.trim() || undefined }))); setError(null); } catch (e) { setError(errText(e)); }
@@ -43,7 +45,6 @@ export default function ClientsTab({ api, canEdit }: { api: InvoicingApi; canEdi
             <FaSearch aria-hidden="true" style={{ position: "absolute", left: 14, top: 14, color: COLOR.mute, fontSize: 13 }} />
             <input className="fv-input" style={{ paddingLeft: 38 }} placeholder="Search by name or GSTIN" aria-label="Search clients" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
-          {canEdit && <Button leftIcon={<FaPlus />} onClick={() => setForm("new")}>Add a client</Button>}
         </div>
       </Card>
       <Card pad="0">

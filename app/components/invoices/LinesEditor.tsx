@@ -15,7 +15,7 @@ export const nextLineKey = () => `l${++counter}`;
 const Label = ({ htmlFor, children, opt }: { htmlFor: string; children: React.ReactNode; opt?: boolean }) => <label className="fv-label d-flex align-items-baseline gap-1" style={{ whiteSpace: "nowrap", minHeight: 20 }} htmlFor={htmlFor}>{children}{opt && <span className="fv-opt" style={{ fontSize: 11, fontWeight: 400 }}>optional</span>}</label>;
 
 /** The lines of an invoice: what is billed, HSN or SAC code (searchable), quantity, rate, discount and GST rate. */
-export default function LinesEditor({ lines, onChange, hsn, showErrors, disabled }: { lines: LineDraft[]; onChange: (l: LineDraft[]) => void; hsn: HsnEntry[]; showErrors: boolean; disabled?: boolean }) {
+export default function LinesEditor({ lines, onChange, hsn, showErrors, disabled, inclusive }: { lines: LineDraft[]; onChange: (l: LineDraft[]) => void; hsn: HsnEntry[]; showErrors: boolean; disabled?: boolean; inclusive?: boolean }) {
   const set = (key: string, patch: Partial<LineDraft>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const pickHsn = (key: string, code: string, rate: number | null) => {
     const patch: Partial<LineDraft> = { hsn_sac: code };
@@ -35,7 +35,7 @@ export default function LinesEditor({ lines, onChange, hsn, showErrors, disabled
                   <span style={{ width: 26, height: 26, borderRadius: 8, background: tint("var(--accent)", 18), color: "var(--accent)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 12.5 }}>{i + 1}</span>Item
                 </span>
                 <span className="d-inline-flex align-items-center gap-3">
-                  <span style={{ fontSize: 13, color: COLOR.mute }}>Before GST <strong style={{ color: "inherit", fontSize: 15 }}>{before === null ? "—" : formatRupees(before)}</strong></span>
+                  <span style={{ fontSize: 13, color: COLOR.mute }}>{inclusive ? "Line total (GST included)" : "Before GST"} <strong style={{ color: "inherit", fontSize: 15 }}>{before === null ? "—" : formatRupees(before)}</strong></span>
                   {lines.length > 1 && !disabled && <Button variant="ghost" size="sm" iconOnly aria-label={`Remove item ${i + 1}`} onClick={() => onChange(lines.filter((x) => x.key !== l.key))}><FaTrash /></Button>}
                 </span>
               </div>
@@ -61,7 +61,7 @@ export default function LinesEditor({ lines, onChange, hsn, showErrors, disabled
                   {p.unit && <div className="fv-error">{p.unit}</div>}
                 </div>
                 <div className="col-6 col-md-3">
-                  <Label htmlFor={`r-${l.key}`}>Rate (₹)</Label>
+                  <Label htmlFor={`r-${l.key}`}>{inclusive ? "Rate with GST (₹)" : "Rate (₹)"}</Label>
                   <input id={`r-${l.key}`} className={`fv-input ${p.rate ? "is-invalid" : ""}`} inputMode="decimal" value={l.rate} disabled={disabled} onChange={(e) => set(l.key, { rate: e.target.value })} />
                   {p.rate && <div className="fv-error">{p.rate}</div>}
                 </div>

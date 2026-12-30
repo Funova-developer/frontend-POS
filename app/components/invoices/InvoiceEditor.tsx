@@ -118,7 +118,7 @@ export default function InvoiceEditor({ api, invoice, canCreateClient, onClose, 
 
   const title = invoice ? `Change draft${invoice.invoice_no ? ` ${invoice.invoice_no}` : ""}` : "New invoice";
   const footer = <>
-    <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+    <Button variant="secondary" className="me-auto" onClick={onClose} disabled={busy}>Cancel</Button>
     {tab === "edit" && <Button variant="soft" onClick={() => setTab("preview")} disabled={busy}>Preview</Button>}
     <Button loading={busy} onClick={() => void save()}>Save and review</Button>
   </>;
@@ -157,7 +157,7 @@ export default function InvoiceEditor({ api, invoice, canCreateClient, onClose, 
                     </div>
                   </Panel>
                   <Panel icon={<FaListUl />} title="Items" sub="Search the HSN or SAC code by number or name; the usual GST rate comes with it">
-                    <LinesEditor lines={lines} onChange={setLines} hsn={hsn} showErrors={touched} />
+                    <LinesEditor lines={lines} onChange={setLines} hsn={hsn} showErrors={touched} inclusive={inclusive} />
                   </Panel>
                   <Panel icon={<FaRegStickyNote />} title="Notes and terms" sub="Printed at the bottom of the invoice">
                     <div className="row g-3">
@@ -170,7 +170,16 @@ export default function InvoiceEditor({ api, invoice, canCreateClient, onClose, 
                   <div className="position-sticky d-flex flex-column gap-3" style={{ top: 0 }}>
                     <Tile fill="theme" label="Invoice total" value={formatRupees(est.total)} hint={`${formatRupees(est.taxable)} before GST · ${intra ? "CGST + SGST" : "IGST"} ${formatRupees(est.cgst + est.sgst + est.igst)}`} />
                     <Panel icon={<FaRupeeSign />} title="Amount options">
-                      <label className="d-flex align-items-start gap-2 mb-2"><input type="checkbox" className="mt-1" checked={inclusive} onChange={(ev) => setInclusive(ev.target.checked)} /><span style={{ fontSize: 14 }}>The rates I typed already include GST</span></label>
+                      <div className="mb-3">
+                        <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>The rates I type are</div>
+                        <div role="group" aria-label="Do the rates include GST" className="d-flex gap-1 p-1" style={{ background: "var(--bg-surface-muted, rgba(0,0,0,.06))", borderRadius: 12 }}>
+                          {([[false, "Without GST"], [true, "With GST included"]] as const).map(([v, label]) => (
+                            <button key={label} type="button" aria-pressed={inclusive === v} onClick={() => setInclusive(v)} className="border-0 flex-fill"
+                              style={{ padding: "8px 6px", borderRadius: 9, fontSize: 13, fontWeight: 600, cursor: "pointer", background: inclusive === v ? "var(--bg-surface, #fff)" : "transparent", boxShadow: inclusive === v ? "0 1px 4px rgba(0,0,0,.15)" : "none", color: "inherit" }}>{label}</button>
+                          ))}
+                        </div>
+                        <div style={{ fontSize: 12.5, color: COLOR.mute, marginTop: 6 }}>{inclusive ? "GST is taken out of the rate you type: 118 becomes 100 + 18." : "GST is added on top of the rate you type: 100 becomes 118."}</div>
+                      </div>
                       <label className="d-flex align-items-start gap-2 mb-3"><input type="checkbox" className="mt-1" checked={reverse} onChange={(ev) => setReverse(ev.target.checked)} /><span style={{ fontSize: 14 }}>Tax is paid by the client (reverse charge)</span></label>
                       <FormField label="Round off">{(x) => <Select id={x.id} value={rounding} onValueChange={(v) => setRounding(v as Rounding)} options={(Object.keys(ROUNDING_LABEL) as Rounding[]).map((r) => ({ value: r, label: ROUNDING_LABEL[r] }))} />}</FormField>
                       <div style={{ fontSize: 12.5, color: COLOR.mute }} data-testid="estimate">An estimate while you type. The exact amount is worked out when you save.</div>

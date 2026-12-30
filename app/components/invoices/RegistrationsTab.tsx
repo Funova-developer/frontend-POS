@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FaBuilding, FaImage, FaPen, FaPlus, FaTrash } from "react-icons/fa";
+import { FaBuilding, FaImage, FaPen, FaTrash } from "react-icons/fa";
 import { listOf, type Bank, type InvoicingApi, type Registration, type RegistrationBody } from "../../lib/api/invoicingApi";
 import { logoFileProblem, prepareLogo } from "../../lib/logoImage";
 import { gstinProblem, ifscProblem, panOfGstin, pinProblem, stateOfGstin } from "../../lib/invoiceText";
@@ -15,10 +15,12 @@ import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import { errText } from "./shared";
 
 /** The GST registrations (GSTINs) your invoices are issued under, with the bank details printed on them. */
-export default function RegistrationsTab({ api, canEdit }: { api: InvoicingApi; canEdit: boolean }) {
+export default function RegistrationsTab({ api, canEdit, addSignal = 0 }: { api: InvoicingApi; canEdit: boolean; addSignal?: number }) {
   const [rows, setRows] = useState<Registration[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<Registration | "new" | null>(null);
+  const [seen, setSeen] = useState(addSignal);
+  if (addSignal !== seen) { setSeen(addSignal); if (canEdit) setForm("new"); }
   const toast = useToast();
   const load = useCallback(async () => { try { setRows(listOf(await api.registrations())); setError(null); } catch (e) { setError(errText(e)); } }, [api]);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
@@ -26,10 +28,7 @@ export default function RegistrationsTab({ api, canEdit }: { api: InvoicingApi; 
   if (!rows) return <LoadingState label="Loading your GST details..." />;
   return (
     <div>
-      <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-        <p className="text-secondary mb-0" style={{ fontSize: "0.88rem", maxWidth: 560 }}>Your business name, GSTIN, address and bank account. They are printed in the “Billed by” part of every invoice.</p>
-        {canEdit && <Button leftIcon={<FaPlus />} onClick={() => setForm("new")}>Add GST details</Button>}
-      </div>
+      <p className="text-secondary mb-3" style={{ fontSize: "0.88rem", maxWidth: 620 }}>Your business name, GSTIN, address and bank account. They are printed in the “Billed by” part of every invoice.</p>
       {!rows.length ? <EmptyState title="No GST details yet" description={canEdit ? "Add your GSTIN first. Without it no invoice can be made." : "Ask the owner to add the GSTIN. Without it no invoice can be made."} /> : (
         <div className="row g-3">
           {rows.map((r) => (

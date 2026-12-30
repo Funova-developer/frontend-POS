@@ -133,7 +133,7 @@ function Detail({ api, outletId, id, onBack, onEdit, onOpen, onChanged }: { api:
     <Modal open onClose={onBack} size="xl" icon={<FaFileInvoice />} title={label} dismissible={!busy && !dlg}
       description={`${DOC_LABEL[inv.doc_type]}${inv.buyer?.name ? ` for ${inv.buyer.name}` : ""}`}
       footer={<>
-        <Button variant="secondary" onClick={onBack}>Close</Button>
+        <Button variant="secondary" className={!isDraft && inv.status !== "cancelled" && canWrite ? "me-auto" : undefined} onClick={onBack}>Close</Button>
         {!isDraft && inv.status !== "cancelled" && canWrite && <Button leftIcon={<FaPaperPlane />} onClick={() => { setDlgError(null); setDlg("send"); }}>Send</Button>}
       </>}>
       <div className="d-flex flex-column gap-3">
@@ -168,7 +168,7 @@ function Detail({ api, outletId, id, onBack, onEdit, onOpen, onChanged }: { api:
           <div className="col-12 col-xl-4 d-flex flex-column gap-3">
             <Panel icon={<FaFileInvoice />} title="Details">
               <Line k="Client" v={inv.buyer?.name ?? "—"} />
-              <Line k="Invoice date" v={inv.invoice_date ? formatDate(inv.invoice_date) : "—"} />
+              <Line k="Invoice date" v={inv.invoice_date ? formatDate(inv.invoice_date) : isDraft ? "The day you issue it" : "—"} />
               {inv.due_date && <Line k="Due date" v={formatDate(inv.due_date)} tone={overdue ? "danger" : undefined} />}
               <Line k="Tax" v={inv.is_intra_state ? "CGST + SGST" : "IGST"} />
               {!isDraft && <Line k="Received" v={formatRupees(inv.amount_paid_paise)} />}
