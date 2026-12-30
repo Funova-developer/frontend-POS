@@ -9,7 +9,7 @@ import { ApiError } from "../../lib/apiClient";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { blankLine, DOC_LABEL, emailLooksRight, lineToBody, mailtoLink, METHOD_LABEL, sendText, sortFindings, STATUS_LOOK, todayIso, whatsappLink, type LineDraft } from "../../lib/invoiceText";
 import { formatRupees, paiseToInput, rupeesToPaise } from "../../lib/money";
-import { Chip, COLOR, errorStyle, Tile, type Tone } from "../cash/ui";
+import { cardStyle, Chip, COLOR, errorStyle, type Tone } from "../cash/ui";
 import Button from "../ui/Button";
 import DatePicker from "../ui/DatePicker";
 import Select from "../ui/Select";
@@ -137,17 +137,26 @@ function Detail({ api, outletId, id, onBack, onEdit, onOpen, onChanged }: { api:
         {!isDraft && inv.status !== "cancelled" && canWrite && <Button leftIcon={<FaPaperPlane />} onClick={() => { setDlgError(null); setDlg("send"); }}>Send</Button>}
       </>}>
       <div className="d-flex flex-column gap-3">
-        <div className="d-flex flex-wrap align-items-center gap-2" data-testid="invoice-title">
-          <Chip tone={chipTone} size="md">{overdue ? "Overdue" : look.label}</Chip>
-          {inv.doc_type === "credit_note" && <Chip tone="blue" size="md">Credit note</Chip>}
-          {inv.sent_at && <span style={{ fontSize: 13, color: COLOR.mute }}>Sent on {formatDateTime(inv.sent_at)}</span>}
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-3" data-testid="invoice-title" style={{ ...cardStyle, padding: "14px 20px" }}>
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <Chip tone={chipTone} size="md">{overdue ? "Overdue" : look.label}</Chip>
+            {inv.doc_type === "credit_note" && <Chip tone="blue" size="md">Credit note</Chip>}
+            {inv.sent_at && <span style={{ fontSize: 13, color: COLOR.mute }}>Sent on {formatDateTime(inv.sent_at)}</span>}
+          </div>
+          <div className="text-end">
+            <div style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute }}>{isDraft || inv.doc_type === "credit_note" ? "Total" : due > 0 ? "Still to receive" : "Fully received"}</div>
+            <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1.15, fontVariantNumeric: "tabular-nums", color: due > 0 && !isDraft && inv.doc_type === "invoice" ? (inv.is_overdue ? COLOR.bad : "inherit") : isDraft || inv.doc_type === "credit_note" ? "inherit" : COLOR.good }}>
+              {formatRupees(isDraft || inv.doc_type === "credit_note" ? inv.totals.grand_total_paise : due > 0 ? due : inv.totals.grand_total_paise)}
+            </div>
+            <div style={{ fontSize: 12.5, color: COLOR.mute }}>Invoice total {formatRupees(inv.totals.grand_total_paise)}{inv.credited_paise > 0 ? ` · ${formatRupees(inv.credited_paise)} credited back` : ""}</div>
+          </div>
         </div>
         {inv.cancel_reason && <div role="alert" style={errorStyle}>Cancelled: {inv.cancel_reason}</div>}
         <div className="row g-3">
           <div className="col-12 col-xl-8 d-flex flex-column gap-3">
-            <div className="d-flex flex-wrap align-items-center justify-content-between gap-3" style={{ border: `1px solid ${COLOR.line}`, borderRadius: 12, padding: "10px 14px" }}>
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2" style={{ ...cardStyle, padding: "10px 14px" }}>
               <WatermarkBox wm={wm} onChange={setMark} hasLogo compact />
-              <div className="d-flex flex-wrap gap-2">
+              <div className="d-flex gap-2">
                 <Button variant="soft" size="sm" leftIcon={<FaPrint />} disabled={busy} onClick={() => void print()}>Print</Button>
                 <Button variant="soft" size="sm" leftIcon={<FaDownload />} disabled={busy} onClick={() => void download("pdf")}>PDF</Button>
                 <Button variant="soft" size="sm" leftIcon={<FaDownload />} disabled={busy} onClick={() => void download("png")}>Image</Button>
@@ -157,9 +166,6 @@ function Detail({ api, outletId, id, onBack, onEdit, onOpen, onChanged }: { api:
               <PaperFrame html={docHtml} mark={wm} title="Invoice" />}
           </div>
           <div className="col-12 col-xl-4 d-flex flex-column gap-3">
-            <Tile fill={isDraft ? "theme" : due > 0 && inv.doc_type === "invoice" ? (inv.is_overdue ? "dark" : "amber") : "teal"} label={isDraft || inv.doc_type === "credit_note" ? "Total" : due > 0 ? "Still to receive" : "Fully received"}
-              value={formatRupees(isDraft || inv.doc_type === "credit_note" ? inv.totals.grand_total_paise : due > 0 ? due : inv.totals.grand_total_paise)}
-              hint={`Invoice total ${formatRupees(inv.totals.grand_total_paise)}${inv.credited_paise > 0 ? ` · ${formatRupees(inv.credited_paise)} credited back` : ""}`} />
             <Panel icon={<FaFileInvoice />} title="Details">
               <Line k="Client" v={inv.buyer?.name ?? "—"} />
               <Line k="Invoice date" v={inv.invoice_date ? formatDate(inv.invoice_date) : "—"} />

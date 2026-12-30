@@ -6,7 +6,7 @@ import { listOf, type Client, type DraftBody, type PreviewBody, type Invoice, ty
 import { blankLine, estimate, isIntra, lineFromServer, lineProblems, lineToBody, ROUNDING_LABEL, todayIso, type LineDraft } from "../../lib/invoiceText";
 import { formatRupees, rupeesToPaise } from "../../lib/money";
 import { useToast } from "../../context/ToastContext";
-import { COLOR, errorStyle, Tile } from "../cash/ui";
+import { cardStyle, COLOR, errorStyle, Tile } from "../cash/ui";
 import { UnderTabs } from "../expenses/shared";
 import Button from "../ui/Button";
 import DatePicker from "../ui/DatePicker";
@@ -181,7 +181,7 @@ export default function InvoiceEditor({ api, invoice, canCreateClient, onClose, 
               </div>
             ) : (
               <div className="d-flex flex-column gap-3">
-                <WatermarkBox wm={wm} onChange={setMark} hasLogo={!!reg?.has_logo} compact />
+                <div style={{ ...cardStyle, padding: "10px 14px" }}><WatermarkBox wm={wm} onChange={setMark} hasLogo={!!reg?.has_logo} compact /></div>
                 {paper ? <PaperFrame html={paper} mark={wm} title="Invoice preview" busy={paperBusy} />
                   : paperError ? <ErrorState message={paperError} onRetry={() => { setPaperError(null); setTries((n) => n + 1); }} />
                   : <LoadingState label="Drawing the invoice..." />}
@@ -201,16 +201,40 @@ export function WatermarkBox({ wm, onChange, hasLogo, compact }: { wm: { text: s
   const pill = (on: boolean, label: string, click: () => void) => (
     <button key={label} type="button" aria-pressed={on} onClick={click} className="border-0" style={{ padding: "6px 14px", borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: "pointer", background: on ? "var(--accent)" : "var(--bg-surface-muted, rgba(0,0,0,.06))", color: on ? "var(--accent-contrast, #fff)" : "inherit" }}>{label}</button>
   );
-  const body = (
-    <div className="d-flex flex-column gap-2">
-      <div className="d-flex flex-wrap gap-2">
-        {pill(none, "None", () => onChange({ text: "", logo: false }))}
-        {MARKS.map((m) => pill(wm.text === m, m, () => onChange({ text: m, logo: false })))}
-        {hasLogo && pill(wm.logo && !wm.text, "My logo", () => onChange({ text: "", logo: true }))}
+  if (compact) return <WatermarkSelect wm={wm} onChange={onChange} hasLogo={hasLogo} />;
+  return (
+    <Panel icon={<FaStamp />} title="Watermark" sub="A faint word across the paper. Shown in the preview and in downloads.">
+      <div className="d-flex flex-column gap-2">
+        <div className="d-flex flex-wrap gap-2">
+          {pill(none, "None", () => onChange({ text: "", logo: false }))}
+          {MARKS.map((m) => pill(wm.text === m, m, () => onChange({ text: m, logo: false })))}
+          {hasLogo && pill(wm.logo && !wm.text, "My logo", () => onChange({ text: "", logo: true }))}
+        </div>
+        <input className="fv-input" aria-label="Your own watermark word" placeholder="Or type your own word" maxLength={30} value={MARKS.includes(wm.text) ? "" : wm.text} onChange={(ev) => onChange({ text: ev.target.value, logo: false })} />
       </div>
-      <input className="fv-input" aria-label="Your own watermark word" placeholder="Or type your own word" maxLength={30} value={MARKS.includes(wm.text) ? "" : wm.text} onChange={(ev) => onChange({ text: ev.target.value, logo: false })} />
+    </Panel>
+  );
+}
+
+/** One small drop-down instead of a row of pills: None, a ready word, the logo, or your own word. */
+function WatermarkSelect({ wm, onChange, hasLogo }: { wm: { text: string; logo: boolean }; onChange: (w: { text: string; logo: boolean }) => void; hasLogo: boolean }) {
+  const [own, setOwn] = useState(() => !!wm.text && !MARKS.includes(wm.text));
+  const value = own ? "own" : wm.logo && !wm.text ? "logo" : MARKS.includes(wm.text) ? wm.text : "none";
+  const pick = (v: string) => {
+    setOwn(v === "own");
+    if (v === "none") onChange({ text: "", logo: false });
+    else if (v === "logo") onChange({ text: "", logo: true });
+    else if (v === "own") onChange({ text: MARKS.includes(wm.text) ? "" : wm.text, logo: false });
+    else onChange({ text: v, logo: false });
+  };
+  return (
+    <div className="d-flex flex-wrap align-items-center gap-2">
+      <span className="d-inline-flex align-items-center gap-2" style={{ fontWeight: 600, fontSize: 14 }}><FaStamp aria-hidden="true" /> Watermark</span>
+      <div style={{ width: 190 }}>
+        <Select value={value} searchable={false} onValueChange={pick} aria-label="Watermark"
+          options={[{ value: "none", label: "None" }, ...MARKS.map((m) => ({ value: m, label: m })), ...(hasLogo ? [{ value: "logo", label: "My logo" }] : []), { value: "own", label: "My own word…" }]} />
+      </div>
+      {own && <input className="fv-input" style={{ width: 170 }} aria-label="Your own watermark word" placeholder="Type a word" maxLength={30} autoFocus value={wm.text} onChange={(ev) => onChange({ text: ev.target.value, logo: false })} />}
     </div>
   );
-  if (compact) return <div className="d-flex flex-wrap align-items-center gap-3"><span className="d-inline-flex align-items-center gap-2" style={{ fontWeight: 700, fontSize: 14 }}><FaStamp aria-hidden="true" /> Watermark</span>{body}</div>;
-  return <Panel icon={<FaStamp />} title="Watermark" sub="A faint word across the paper. Shown in the preview and in downloads.">{body}</Panel>;
 }

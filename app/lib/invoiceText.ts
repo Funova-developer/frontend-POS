@@ -53,13 +53,14 @@ export const lineFromServer = (l: Invoice["lines"][number], key: string): LineDr
   discount: l.discount_paise ? (l.discount_paise / 100).toFixed(2).replace(/\.00$/, "") : "", gst_bp: l.gst_bp,
 });
 
-export function lineProblems(l: LineDraft): Partial<Record<"description" | "hsn_sac" | "quantity" | "rate" | "discount", string>> {
-  const p: Partial<Record<"description" | "hsn_sac" | "quantity" | "rate" | "discount", string>> = {};
+export function lineProblems(l: LineDraft): Partial<Record<"description" | "hsn_sac" | "quantity" | "unit" | "rate" | "discount", string>> {
+  const p: Partial<Record<"description" | "hsn_sac" | "quantity" | "unit" | "rate" | "discount", string>> = {};
   if (!l.description.trim()) p.description = "Say what is being billed.";
   const h = hsnProblem(l.hsn_sac); if (h) p.hsn_sac = h;
   const q = Number(l.quantity);
   if (!l.quantity.trim() || !Number.isFinite(q) || q <= 0) p.quantity = "Quantity must be more than 0.";
   else if (Math.abs(Math.round(q * 1000) - q * 1000) > 1e-9) p.quantity = "At most 3 decimals.";
+  if (/^[\d.,\s]+$/.test(l.unit.trim()) && l.unit.trim()) p.unit = "Unit is a word, like nos, kg or hr.";
   const rate = rupeesToPaise(l.rate); if (rate === null) p.rate = "Type the rate in rupees, like 250 or 250.50.";
   const d = l.discount.trim() ? rupeesToPaise(l.discount) : 0; if (d === null) p.discount = "Type the discount in rupees.";
   if (rate !== null && d !== null && Number.isFinite(q) && q > 0 && d > Math.round(rate * q)) p.discount = "The discount is more than the line.";

@@ -57,7 +57,8 @@ export default function LinesEditor({ lines, onChange, hsn, showErrors, disabled
                 </div>
                 <div className="col-6 col-md-2">
                   <Label htmlFor={`u-${l.key}`} opt>Unit</Label>
-                  <input id={`u-${l.key}`} className="fv-input" maxLength={20} value={l.unit} disabled={disabled} placeholder="nos, kg, hr" onChange={(e) => set(l.key, { unit: e.target.value })} />
+                  <input id={`u-${l.key}`} className={`fv-input ${p.unit ? "is-invalid" : ""}`} maxLength={20} value={l.unit} disabled={disabled} placeholder="nos, kg, hr" onChange={(e) => set(l.key, { unit: e.target.value })} />
+                  {p.unit && <div className="fv-error">{p.unit}</div>}
                 </div>
                 <div className="col-6 col-md-3">
                   <Label htmlFor={`r-${l.key}`}>Rate (₹)</Label>
