@@ -56,6 +56,12 @@ export interface DraftBody {
   rates_include_gst?: boolean; rounding?: Rounding; reference?: string | null; notes?: string | null; terms?: string | null; lines?: LineBody[];
 }
 
+/** The draft as typed in the editor, however unfinished: the server draws it with the same template as the real invoice. */
+export interface PreviewBody extends Omit<DraftBody, "lines" | "client_id"> {
+  client_id?: string | null;
+  lines: { description?: string; hsn_sac?: string; unit?: string | null; quantity?: number; rate_paise?: number; discount_paise?: number; gst_bp?: number }[];
+}
+
 export interface HsnEntry { code: string; kind: string; title: string; description: string; rate_bp: number | null; rate_note?: string; used_for: string[] }
 
 export const makeInvoicingApi = (outletId: string | null) => ({
@@ -81,8 +87,9 @@ export const makeInvoicingApi = (outletId: string | null) => ({
   creditNote: (id: string, b: { reason: string; invoice_date?: string; lines?: LineBody[] }) => coreRequest<Invoice>(`/invoicing/invoices/${id}/credit-note`, { outletId, method: "POST", body: b }),
   correct: (id: string) => coreRequest<Invoice>(`/invoicing/invoices/${id}/correct`, { outletId, method: "POST", body: {} }),
   send: (id: string, b: { channel: "email" | "whatsapp" | "link"; to?: string; message?: string }) => coreRequest<{ status: string; channel: string; to: string | null; document_url: string }>(`/invoicing/invoices/${id}/send`, { outletId, method: "POST", body: b }),
+  preview: (b: PreviewBody) => coreBlob("/invoicing/invoices/preview", { outletId, method: "POST", body: b }),
   hsn: (search = "") => coreRequest<{ verified_on: string; disclaimer: string; data: HsnEntry[] }>("/documents/catalog/hsn", { outletId, query: search ? { search } : {} }),
-  document: (id: string, format: "pdf" | "png" | "html") => coreBlob(`/invoicing/invoices/${id}/document`, { outletId, query: { format } }),
+  document: (id: string, format: "pdf" | "png" | "html", mark?: { text?: string; logo?: boolean }) => coreBlob(`/invoicing/invoices/${id}/document`, { outletId, query: { format, ...(mark?.text?.trim() ? { watermark: mark.text.trim() } : mark?.logo ? { watermark_logo: "true" } : {}) } }),
 });
 export type InvoicingApi = ReturnType<typeof makeInvoicingApi>;
 export const listOf = <T,>(r: { data: T[] } | T[]): T[] => (Array.isArray(r) ? r : r.data);

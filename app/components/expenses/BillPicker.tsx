@@ -8,6 +8,7 @@ import { FaCamera, FaFilePdf, FaFolderOpen, FaTimes } from "react-icons/fa";
 import { ACCEPT, isAllowedType, isPdf, MAX_FILE_BYTES, MAX_FILES, sizeText } from "../../lib/expenseText";
 import { fitsServer, prepareBill } from "../../lib/imagePrep";
 import Button from "../ui/Button";
+import { warnStyle } from "../cash/ui";
 
 /** Picks bill photos and PDFs: the camera on a phone, or files on a computer. Big pictures are made smaller before they are sent. */
 export default function BillPicker({ files, onChange, room = MAX_FILES, disabled, compact }: { files: File[]; onChange: (f: File[]) => void; room?: number; disabled?: boolean; compact?: boolean }) {
@@ -51,7 +52,7 @@ export default function BillPicker({ files, onChange, room = MAX_FILES, disabled
         <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void add(e.target.files)} aria-label="Take a photo of the bill" />
         <input ref={gallery} type="file" accept={ACCEPT} multiple hidden onChange={(e) => void add(e.target.files)} aria-label="Choose bill files" />
       </div>
-      {notice && <div className="alert alert-warning py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.82rem" }}>{notice}</div>}
+      {notice && <div role="alert" style={warnStyle}>{notice}</div>}
       {previews.length > 0 && (
         <ul className="list-unstyled d-flex flex-wrap gap-2 mb-0">
           {previews.map(({ f, url }, i) => (

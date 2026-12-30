@@ -1,25 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FaPen, FaPlus } from "react-icons/fa";
+import { FaPen, FaSearch, FaUserTie } from "react-icons/fa";
 import { listOf, type Client, type InvoicingApi } from "../../lib/api/invoicingApi";
 import { blankParty, panOfGstin, partyBody, partyProblems, stateOfGstin, type PartyForm } from "../../lib/invoiceText";
 import { useToast } from "../../context/ToastContext";
 import Button from "../ui/Button";
 import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
-import StatusChip from "../ui/StatusChip";
+import { Card, Chip, COLOR, Grid, th, td, Tile } from "../cash/ui";
+import { CatAvatar } from "../expenses/shared";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import { errText, StatePick } from "./shared";
 
+const HOVER = "color-mix(in srgb, var(--accent) 9%, transparent)";
 const fromClient = (c: Client): PartyForm => ({ name: c.name, gstin: c.gstin ?? "", pan: c.pan ?? "", state_code: c.state_code ?? "", address_line1: c.address_line1 ?? "", address_line2: c.address_line2 ?? "", city: c.city ?? "", pincode: c.pincode ?? "", email: c.email ?? "", phone: c.phone ?? "" });
 
 /** The businesses you send invoices to. */
-export default function ClientsTab({ api, canEdit }: { api: InvoicingApi; canEdit: boolean }) {
+export default function ClientsTab({ api, canEdit, addSignal = 0 }: { api: InvoicingApi; canEdit: boolean; addSignal?: number }) {
   const [clients, setClients] = useState<Client[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<Client | "new" | null>(null);
+  const [seen, setSeen] = useState(addSignal);
+  if (addSignal !== seen) { setSeen(addSignal); if (canEdit) setForm("new"); }
   const toast = useToast();
   const load = useCallback(async () => {
     try { setClients(listOf(await api.clients({ search: search.trim() || undefined }))); setError(null); } catch (e) { setError(errText(e)); }
@@ -28,32 +32,43 @@ export default function ClientsTab({ api, canEdit }: { api: InvoicingApi; canEdi
 
   if (error && !clients) return <ErrorState message={error} onRetry={() => void load()} />;
   if (!clients) return <LoadingState label="Loading your clients..." />;
+  const active = clients.filter((c) => c.is_active).length;
   return (
-    <div>
-      <div className="d-flex flex-wrap gap-2 justify-content-between mb-3">
-        <input className="fv-input" style={{ maxWidth: 320 }} placeholder="Search by name or GSTIN" aria-label="Search clients" value={search} onChange={(e) => setSearch(e.target.value)} />
-        {canEdit && <Button leftIcon={<FaPlus />} onClick={() => setForm("new")}>Add a client</Button>}
-      </div>
-      {!clients.length ? (
-        <EmptyState title={search ? "No client matches" : "No clients yet"} description={search ? "Try another name or GSTIN." : "Add the businesses you bill. You pick them again and again while making invoices."} />
-      ) : (
-        <div className="table-responsive">
-          <table className="pos-table">
-            <thead><tr><th>Name</th><th>GSTIN</th><th>State</th><th>Contact</th><th /></tr></thead>
-            <tbody>
-              {clients.map((c) => (
-                <tr key={c.id}>
-                  <td className="fw-semibold">{c.name} {!c.is_active && <StatusChip tone="neutral">Switched off</StatusChip>}</td>
-                  <td>{c.gstin ?? <span className="text-secondary">No GSTIN</span>}</td>
-                  <td>{c.state ?? "—"}</td>
-                  <td>{[c.email, c.phone].filter(Boolean).join(" · ") || "—"}</td>
-                  <td className="text-end">{canEdit && <Button variant="ghost" size="sm" leftIcon={<FaPen />} onClick={() => setForm(c)}>Edit</Button>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <div className="d-flex flex-column gap-3">
+      <Grid min={210}>
+        <Tile fill="theme" label="Clients" value={String(clients.length)} hint={`${active} active`} />
+        <Tile top={COLOR.good} label="With GSTIN" value={String(clients.filter((c) => c.gstin).length)} hint="Business clients" />
+      </Grid>
+      <Card pad="16px 20px">
+        <div className="d-flex flex-wrap gap-3 justify-content-between align-items-center">
+          <div style={{ position: "relative", width: 340, maxWidth: "100%" }}>
+            <FaSearch aria-hidden="true" style={{ position: "absolute", left: 14, top: 14, color: COLOR.mute, fontSize: 13 }} />
+            <input className="fv-input" style={{ paddingLeft: 38 }} placeholder="Search by name or GSTIN" aria-label="Search clients" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
         </div>
-      )}
+      </Card>
+      <Card pad="0">
+        {!clients.length ? (
+          <EmptyState title={search ? "No client matches" : "No clients yet"} description={search ? "Try another name or GSTIN." : "Add the businesses you bill. You pick them again and again while making invoices."} />
+        ) : (
+          <div className="table-responsive">
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 760 }}>
+              <thead><tr><th style={th}>Client</th><th style={th}>GSTIN</th><th style={th}>State</th><th style={th}>Contact</th><th style={{ ...th, textAlign: "right" }}>Actions</th></tr></thead>
+              <tbody>
+                {clients.map((c) => (
+                  <tr key={c.id} style={{ opacity: c.is_active ? 1 : 0.6 }} onMouseEnter={(e) => { e.currentTarget.style.background = HOVER; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
+                    <td style={{ ...td, verticalAlign: "middle" }}><div className="d-flex align-items-center gap-3"><CatAvatar name={c.name} /><div><div style={{ fontWeight: 700 }}>{c.name}</div>{!c.is_active && <Chip tone="grey">Switched off</Chip>}</div></div></td>
+                    <td style={{ ...td, verticalAlign: "middle" }}>{c.gstin ? <span style={{ fontWeight: 600 }}>{c.gstin}</span> : <Chip tone="grey">No GSTIN</Chip>}</td>
+                    <td style={{ ...td, verticalAlign: "middle" }}>{c.state ?? "—"}</td>
+                    <td style={{ ...td, verticalAlign: "middle", color: COLOR.mute }}>{[c.email, c.phone].filter(Boolean).join(" · ") || "—"}</td>
+                    <td style={{ ...td, verticalAlign: "middle", textAlign: "right" }}>{canEdit && <Button variant="soft" size="sm" leftIcon={<FaPen />} onClick={() => setForm(c)}>Edit</Button>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
       {form && <ClientForm api={api} client={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={(c) => { toast.success(`${c.name} is saved.`, "Saved"); setForm(null); void load(); }} />}
     </div>
   );
@@ -86,7 +101,7 @@ export function ClientForm({ api, client, onClose, onSaved }: { api: InvoicingAp
   };
   const err = (k: keyof PartyForm) => (touched ? p[k] ?? null : null);
   return (
-    <Modal open onClose={onClose} title={client ? "Change client" : "Add a client"} size="lg" dismissible={!busy} dirty
+    <Modal open onClose={onClose} title={client ? "Change client" : "Add a client"} description="Their GSTIN fills the state and PAN by itself." icon={<FaUserTie />} size="lg" dismissible={!busy} dirty
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button loading={busy} onClick={() => void save()}>Save client</Button></>}>
       {error && <div className="alert alert-danger py-2" role="alert">{error}</div>}
       <div className="row g-3">

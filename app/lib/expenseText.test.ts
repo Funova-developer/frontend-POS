@@ -37,6 +37,8 @@ describe("periods", () => {
     assert.deepEqual(rangeFor("week", "2026-03-03"), { from: "2026-02-25", to: "2026-03-03" });
   });
   it("knows this month and last month, also in January", () => {
+    assert.deepEqual(rangeFor("quarter", "2026-11-25"), { from: "2026-10-01", to: "2026-11-25" });
+    assert.deepEqual(rangeFor("year", "2026-12-25"), { from: "2026-01-01", to: "2026-12-25" });
     assert.deepEqual(rangeFor("month", "2026-12-25"), { from: "2026-12-01", to: "2026-12-25" });
     assert.deepEqual(rangeFor("last_month", "2026-12-25"), { from: "2026-11-01", to: "2026-11-30" });
     assert.deepEqual(rangeFor("last_month", "2026-01-10"), { from: "2025-12-01", to: "2025-12-31" });
@@ -89,9 +91,8 @@ describe("the form", () => {
     assert.ok(p.category_id && p.amount && p.description);
   });
   it("needs a counter for a drawer payment", () => assert.ok(problemsOf(form({ paid_from: "drawer" })).shift_id));
-  it("needs seller, bill number, date and a rate for a GST bill", () => {
-    const p = problemsOf(form({ bill_type: "gst" }));
-    assert.ok(p.paid_to && p.bill_number && p.bill_date && p.rate);
+  it("lets a GST bill be saved with only the amount: seller, number, date and rate are optional", () => {
+    assert.deepEqual(problemsOf(form({ bill_type: "gst" })), {});
     assert.deepEqual(problemsOf(form({ bill_type: "gst", paid_to: "Metro", bill_number: "77", bill_date: "2026-12-20", rateBp: 1800 })), {});
   });
   it("refuses a future bill date and a mistyped GSTIN", () => {

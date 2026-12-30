@@ -5,7 +5,7 @@ import type { CashSettings } from "./api/cashApi";
 
 const base: CashSettings = {
   drawer_mode: "shared", shift_opening: "manual", float_paise: 0, petty_enabled: false, petty_target_paise: 0, petty_low_paise: 0, blind_count: "off", require_denominations: false,
-  variance_tolerance_paise: 5000, variance_action: "none", paid_out_limit_paise: 0, drop_alert_paise: 0, day_close_needs_settled_bills: true,
+  variance_tolerance_paise: 5000, variance_action: "none", paid_out_limit_paise: 0, drop_alert_paise: 0, day_close_needs_settled_bills: true, auto_close_enabled: false, auto_close_time: "02:00",
 };
 
 describe("cash text", () => {

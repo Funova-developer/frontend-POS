@@ -1,35 +1,49 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { FaBan, FaPen, FaPlus } from "react-icons/fa";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FaBan, FaCashRegister, FaPen, FaPiggyBank, FaPlus, FaWallet } from "react-icons/fa";
 import { useToast } from "../../context/ToastContext";
 import type { ExpenseApi, ExpenseDetail } from "../../lib/api/expenseApi";
-import { ACTION_TEXT, BILL_TEXT, changeLines, dayLabel, MAX_FILES, PAID_FROM_TEXT, taxLines } from "../../lib/expenseText";
+import { BILL_TEXT, dayLabel, MAX_FILES, PAID_FROM_TEXT, taxLines } from "../../lib/expenseText";
 import { formatRupees } from "../../lib/money";
 import { useAction } from "../../lib/useAction";
 import { Money, when } from "../cash/shared";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import Modal from "../ui/Modal";
-import StatusChip from "../ui/StatusChip";
+import HistoryTimeline from "./HistoryTimeline";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import BillPicker from "./BillPicker";
 import BillViewer, { BillThumb } from "./BillViewer";
 import { BillChip, errText } from "./shared";
+import { Card, Chip, COLOR, errorStyle, panel, tint, warnStyle } from "../cash/ui";
 
-const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <div className="d-flex gap-3 py-1" style={{ fontSize: "0.88rem" }}><dt className="fw-normal text-secondary flex-shrink-0" style={{ width: 130 }}>{label}</dt><dd className="mb-0 flex-grow-1">{children}</dd></div>
+const Heading = ({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) => (
+  <div className="d-flex align-items-center justify-content-between gap-2 mb-3"><h3 className="mb-0" style={{ fontSize: 16, fontWeight: 700 }}>{children}</h3>{right}</div>
 );
-const Heading = ({ children }: { children: React.ReactNode }) => <h3 className="text-uppercase fw-semibold text-secondary mb-2" style={{ fontSize: "0.72rem", letterSpacing: "0.06em" }}>{children}</h3>;
+const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div style={{ minWidth: 0 }}><div style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute, marginBottom: 2 }}>{label}</div><div style={{ fontSize: 14.5, fontWeight: 600, overflowWrap: "anywhere" }}>{children}</div></div>
+);
+const noteBox: React.CSSProperties = { ...panel, padding: "10px 14px", fontSize: 14 };
+function MoneyRow({ out, icon, title, sub, paise }: { out: boolean; icon: React.ReactNode; title: string; sub: string; paise: number }) {
+  return (
+    <li className="d-flex align-items-center gap-3" style={{ ...panel, padding: "10px 14px" }}>
+      <span aria-hidden="true" className="d-inline-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 36, height: 36, borderRadius: 12, background: tint(out ? COLOR.bad : COLOR.good, 14), color: out ? COLOR.bad : COLOR.good }}>{icon}</span>
+      <span className="flex-grow-1" style={{ minWidth: 0 }}><span className="d-block" style={{ fontWeight: 700, fontSize: 14.5 }}>{title}</span><span className="d-block" style={{ fontSize: 13, color: COLOR.mute }}>{sub}</span></span>
+      <span style={{ fontWeight: 700, fontSize: 16, whiteSpace: "nowrap", color: out ? "#E5383B" : COLOR.good }}>{out ? "−" : "+"}<Money paise={paise} /></span>
+    </li>
+  );
+}
 
 /** One expense with everything about it: the bill, the tax, the photos, what it did to the cash book and every change ever made. */
-export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onChanged, canCashView }: {
-  api: ExpenseApi; id: string | null; onClose: () => void; onCorrect: (e: ExpenseDetail) => void; onChanged: () => void; canCashView: boolean;
+export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onChanged, canCashView, refreshKey, readOnly = false }: {
+  readOnly?: boolean; api: ExpenseApi; id: string | null; refreshKey: number; onClose: () => void; onCorrect: (e: ExpenseDetail) => void; onChanged: () => void; canCashView: boolean;
 }) {
   const toast = useToast();
   const { busy, run } = useAction();
-  const [e, setE] = useState<ExpenseDetail | null>(null);
+  const [eRaw, setE] = useState<ExpenseDetail | null>(null);
+  const e = useMemo(() => (eRaw && readOnly ? { ...eRaw, can: { ...eRaw.can, void: false, edit: false, add_files: false } } : eRaw), [eRaw, readOnly]);
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -46,6 +60,8 @@ export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onCha
     const t = setTimeout(() => { setE(null); setError(null); setViewing(null); setAdding(false); setNewFiles([]); void load(); }, 0);
     return () => clearTimeout(t);
   }, [id, load]);
+  const firstRefresh = useRef(true);
+  useEffect(() => { if (firstRefresh.current) { firstRefresh.current = false; return; } if (id) { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); } }, [refreshKey, id, load]);
 
   const sendFiles = async () => {
     if (!e) return;
@@ -63,7 +79,7 @@ export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onCha
 
   return (
     <>
-      <Modal open={open} onClose={onClose} size="lg" title={e ? `${e.label} · ${formatRupees(e.amount_paise)}` : "Expense"} description={e ? e.description : undefined}
+      <Modal open={open} onClose={onClose} size="lg" title={e ? e.label : "Expense"} description={e ? `${dayLabel(e.expense_date)} · written by ${e.created_by_name ?? "someone"}` : undefined}
         footer={e && !cancelled ? (
           <>
             {e.can.void && <Button variant="danger-soft" leftIcon={<FaBan />} onClick={() => { setCancelError(null); setCancelling(true); }}>Cancel this expense</Button>}
@@ -71,46 +87,56 @@ export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onCha
             {!e.can.edit && <Button variant="secondary" onClick={onClose}>Close</Button>}
           </>) : <Button variant="secondary" onClick={onClose}>Close</Button>}>
         {error && !e ? <ErrorState message={error} onRetry={() => void load()} /> : !e ? <LoadingState label="Opening the expense..." /> : (
-          <div className="d-flex flex-column gap-4">
+          <div className="d-flex flex-column gap-3">
             {cancelled && (
-              <div className="fv-banner fv-banner-warn" role="status">
-                <span><strong>Cancelled</strong> by {e.voided_by_name ?? "someone"} on {e.voided_at ? when(e.voided_at) : "-"}. Reason: {e.void_reason}. The money went back to where it came from. This expense stays here for the record.</span>
+              <div style={{ ...warnStyle, background: tint(COLOR.bad, 10), borderColor: tint(COLOR.bad, 35) }} role="status">
+                <strong>Cancelled</strong> by {e.voided_by_name ?? "someone"} on {e.voided_at ? when(e.voided_at) : "-"}. Reason: {e.void_reason}. The money went back to where it came from. This expense stays here for the record.
               </div>
             )}
-            {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{error}</div>}
+            {error && <div role="alert" style={errorStyle}>{error}</div>}
 
-            <section>
-              <dl className="mb-0">
-                <Row label="Amount"><span className="fw-bold" style={{ fontSize: "1.1rem" }}><Money paise={e.amount_paise} /></span></Row>
-                <Row label="Date">{dayLabel(e.expense_date)}</Row>
-                <Row label="Category">{e.category_name ?? "-"}</Row>
-                <Row label="Paid to">{e.paid_to || <span className="text-secondary">Not written</span>}</Row>
-                <Row label="Paid from">{PAID_FROM_TEXT[e.paid_from].title}{e.reference ? <span className="text-secondary"> · {e.reference}</span> : null}</Row>
-                <Row label="Bill"><BillChip type={e.bill_type} files={e.files_count} />{e.bill_type !== "none" && (e.bill_number || e.bill_date) && <span className="text-secondary ms-2">{e.bill_number ? `No. ${e.bill_number}` : ""}{e.bill_number && e.bill_date ? " · " : ""}{e.bill_date ? dayLabel(e.bill_date) : ""}</span>}</Row>
-                {e.vendor_gstin && <Row label="Seller's GSTIN"><span style={{ letterSpacing: "0.04em" }}>{e.vendor_gstin}</span></Row>}
-                <Row label="Written by">{e.created_by_name ?? "-"} <span className="text-secondary">· {when(e.created_at)}</span></Row>
-              </dl>
-            </section>
+            <Card>
+              <div className="d-flex flex-wrap align-items-start justify-content-between gap-3">
+                <div style={{ minWidth: 0 }}>
+                  <div className="d-flex flex-wrap gap-2 mb-2"><Chip tone="grey">{e.category_name ?? "-"}</Chip><BillChip type={e.bill_type} files={e.files_count} />{cancelled && <Chip tone="red">Cancelled</Chip>}{e.revision > 1 && !cancelled && <Chip tone="amber">Corrected</Chip>}</div>
+                  <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.3, textDecoration: cancelled ? "line-through" : undefined }}>{e.description}</div>
+                </div>
+                <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: "-0.02em", color: cancelled ? COLOR.mute : "#E5383B", lineHeight: 1 }}><Money paise={e.amount_paise} /></div>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 18, marginTop: 20, paddingTop: 18, borderTop: `1px solid ${COLOR.line}` }}>
+                <Fact label="Paid from">{PAID_FROM_TEXT[e.paid_from].title.replace("a counter's drawer", e.counter_name ? `${e.counter_name}'s drawer` : "a counter's drawer")}{e.reference ? <span style={{ color: COLOR.mute, fontWeight: 400 }}> · {e.reference}</span> : null}</Fact>
+                <Fact label="Paid to">{e.paid_to || <span style={{ color: COLOR.mute, fontWeight: 400 }}>Not written</span>}</Fact>
+                <Fact label="Written by">{e.created_by_name ?? "-"}<div style={{ fontSize: 12.5, color: COLOR.mute, fontWeight: 400 }}>{when(e.created_at)}</div></Fact>
+                {e.bill_type !== "none" && (e.bill_number || e.bill_date) && <Fact label="Bill">{e.bill_number ? `No. ${e.bill_number}` : ""}{e.bill_number && e.bill_date ? " · " : ""}{e.bill_date ? dayLabel(e.bill_date) : ""}</Fact>}
+                {e.vendor_gstin && <Fact label="Seller's GSTIN"><span style={{ letterSpacing: "0.04em" }}>{e.vendor_gstin}</span></Fact>}
+              </div>
+            </Card>
 
-            {tax && (
-              <section>
-                <Heading>GST in the bill</Heading>
-                <dl className="pos-surface-muted rounded-3 p-3 mb-0 row g-1" style={{ fontSize: "0.88rem" }}>
-                  {tax.map(([k, v]) => <div key={k} className="col-12 d-flex justify-content-between"><dt className="fw-normal text-secondary">{k}</dt><dd className="mb-0 fw-semibold">{v}</dd></div>)}
-                  <div className="col-12 d-flex justify-content-between border-top pt-1 mt-1"><dt className="fw-semibold">Amount on the bill</dt><dd className="mb-0 fw-semibold">{formatRupees(e.amount_paise)}</dd></div>
-                </dl>
-              </section>
+            {e.gst_incomplete && !cancelled && (
+              <div style={warnStyle} role="status" className="d-flex flex-wrap align-items-center gap-2 justify-content-between">
+                <span><strong>GST details are missing.</strong> The bill is kept, but the seller, bill number, date or tax are not written yet. Add them when you have the bill in hand.</span>
+                {e.can.edit && <Button size="sm" variant="secondary" onClick={() => onCorrect(e)}>Add the details</Button>}
+              </div>
             )}
 
-            <section>
-              <div className="d-flex align-items-center justify-content-between mb-2"><Heading>Bill photos and PDFs</Heading>
-                {e.can.add_files && room > 0 && !adding && <Button size="sm" variant="soft" leftIcon={<FaPlus />} onClick={() => setAdding(true)}>Add a bill</Button>}</div>
+            {tax && (
+              <Card>
+                <Heading>GST in the bill</Heading>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
+                  {tax.map(([k, v]) => <div key={k} style={{ ...panel, padding: "10px 14px" }}><div style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute }}>{k}</div><div style={{ fontSize: 17, fontWeight: 700 }}>{v}</div></div>)}
+                  <div style={{ ...panel, padding: "10px 14px", background: tint("var(--accent)", 10) }}><div style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute }}>Amount on the bill</div><div style={{ fontSize: 17, fontWeight: 700 }}>{formatRupees(e.amount_paise)}</div></div>
+                </div>
+              </Card>
+            )}
+
+            <Card>
+              <Heading right={e.can.add_files && room > 0 && !adding ? <Button size="sm" variant="soft" leftIcon={<FaPlus />} onClick={() => setAdding(true)}>Add a bill</Button> : undefined}>Bill photos and PDFs</Heading>
               {files.length ? (
-                <ul className="list-unstyled d-flex flex-wrap gap-2 mb-0">{files.map((f, i) => <li key={f.id}><BillThumb api={api} file={f} index={i} onOpen={() => setViewing(i)} /></li>)}</ul>
+                <ul className="list-unstyled d-flex flex-wrap gap-3 mb-0">{files.map((f, i) => <li key={f.id}><BillThumb api={api} file={f} index={i} onOpen={() => setViewing(i)} /></li>)}</ul>
               ) : e.bill_type === "none" ? (
-                <p className="text-secondary mb-0" style={{ fontSize: "0.86rem" }}>{BILL_TEXT.none.title}. No photo is kept for this expense.</p>
+                <p className="mb-0" style={{ fontSize: 14, color: COLOR.mute }}>{BILL_TEXT.none.title}. No photo is kept for this expense.{e.can.edit && " To add one, correct the expense and choose GST bill or Bill without GST."}</p>
               ) : (
-                <div className="fv-banner fv-banner-warn" role="status"><span>There is no photo of the bill yet. Add one so the accountant has the paper.</span></div>
+                <div style={warnStyle} role="status">There is no photo of the bill yet. Add one so the accountant has the paper.</div>
               )}
               {adding && (
                 <div className="mt-3 d-flex flex-column gap-2">
@@ -119,41 +145,33 @@ export default function ExpenseDetailDialog({ api, id, onClose, onCorrect, onCha
                     <Button size="sm" loading={busy} disabled={!newFiles.length} onClick={() => void run(sendFiles, { silent: true })}>Send {newFiles.length || ""} file{newFiles.length === 1 ? "" : "s"}</Button></div>
                 </div>
               )}
-              {!e.can.add_files && !cancelled && e.bill_type !== "none" && !e.can.edit && files.length < MAX_FILES && <p className="text-secondary mt-2 mb-0" style={{ fontSize: "0.8rem" }}>You cannot add bills to this expense.</p>}
-              {e.bill_type === "none" && e.can.edit && <p className="text-secondary mt-2 mb-0" style={{ fontSize: "0.8rem" }}>To add a photo, correct the expense and choose GST bill or Bill without GST.</p>}
-            </section>
+            </Card>
 
-            {e.cash_entries.length > 0 && (
-              <section>
-                <div className="d-flex align-items-center justify-content-between mb-2"><Heading>What it did to the cash book</Heading>{canCashView && <Link href="/cash?tab=history" className="btn btn-link p-0" style={{ fontSize: "0.8rem" }}>Open the cash history</Link>}</div>
-                <ul className="list-unstyled mb-0 rounded-3 overflow-hidden" style={{ border: "1px solid var(--border-color)" }}>
-                  {e.cash_entries.map((c, i) => (
-                    <li key={c.id} className="d-flex flex-wrap gap-2 justify-content-between px-3 py-2" style={{ borderTop: i ? "1px solid var(--border-color)" : undefined, fontSize: "0.86rem" }}>
-                      <span><span className="fw-semibold">{c.amount_paise < 0 ? "Left" : "Came back to"} the {c.account === "main" ? "safe" : "petty box"}</span><span className="d-block text-secondary" style={{ fontSize: "0.78rem" }}>{c.reason} · {when(c.created_at)}</span></span>
-                      <span className="fw-semibold text-nowrap"><Money paise={Math.abs(c.amount_paise)} tone={c.amount_paise < 0 ? "bad" : "good"} /></span>
-                    </li>
-                  ))}
+            {(e.cash_entries.length > 0 || e.drawer_entries.length > 0) && (
+              <Card>
+                <Heading right={canCashView ? <Link href="/cash?tab=book" style={{ fontSize: 13.5, fontWeight: 600 }}>Open the cash book</Link> : undefined}>Where the money went</Heading>
+                <ul className="list-unstyled mb-0 d-flex flex-column gap-2">
+                  {e.cash_entries.map((c) => {
+                    const out = c.amount_paise < 0; const box = c.account === "main" ? "safe" : "petty box";
+                    return <MoneyRow key={c.id} out={out} icon={c.account === "main" ? <FaPiggyBank /> : <FaWallet />} title={out ? `Left the ${box}` : `Came back to the ${box}`} sub={`${c.reason} · ${when(c.created_at)}`} paise={Math.abs(c.amount_paise)} />;
+                  })}
+                  {e.drawer_entries.map((m) => {
+                    const out = m.kind !== "paid_in";
+                    return <MoneyRow key={m.id} out={out} icon={<FaCashRegister />} title={out ? `Left ${e.counter_name ?? "the counter"}'s drawer` : `Came back to ${e.counter_name ?? "the counter"}'s drawer`} sub={`${m.reason} · ${when(m.at)}`} paise={m.amount_paise} />;
+                  })}
                 </ul>
-              </section>
+                {e.paid_from === "drawer" && <p className="mb-0 mt-3" style={{ fontSize: 13.5, color: COLOR.mute }}>Paid from {e.counter_name ? `${e.counter_name}'s drawer` : "a counter's drawer"}, so that counter&apos;s shift shows it as an expense.</p>}
+              </Card>
             )}
-            {e.paid_from === "drawer" && <p className="text-secondary mb-0" style={{ fontSize: "0.84rem" }}>This was paid from a counter&apos;s drawer, so that counter&apos;s shift shows it as an expense.</p>}
-            {!e.can.edit && !cancelled && (
-              <div className="fv-banner" role="status"><span>{e.can.same_day ? "You can look at this expense but not change it." : "This expense is from an earlier day. Changing it would move the cash of that day, so only the owner can, and the correction goes into today's cash book."}</span></div>
+            {!e.can.edit && !cancelled && !readOnly && (
+              <div style={noteBox} role="status">{e.can.same_day ? "You can look at this expense but not change it." : "This expense is from an earlier day. Changing it would move the cash of that day, so only the owner can, and the correction goes into today's cash book."}</div>
             )}
 
-            <section>
+            <Card>
               <Heading>Everything that happened to it</Heading>
-              <ol className="list-unstyled mb-0 d-flex flex-column gap-3" style={{ borderLeft: "2px solid var(--border-color)", paddingLeft: 16 }}>
-                {[...e.history].reverse().map((h) => (
-                  <li key={h.n}>
-                    <div className="d-flex flex-wrap gap-2 align-items-center"><StatusChip tone={h.action === "voided" ? "danger" : h.action === "created" ? "success" : "info"}>{ACTION_TEXT[h.action]}</StatusChip><span style={{ fontSize: "0.86rem" }}>{h.by_name ?? "Someone"}</span><span className="text-secondary" style={{ fontSize: "0.8rem" }}>{when(h.at)}</span></div>
-                    {h.reason && <div className="text-secondary" style={{ fontSize: "0.84rem" }}>Reason: {h.reason}</div>}
-                    {changeLines(h.changes).map((l) => <div key={l} className="text-secondary" style={{ fontSize: "0.84rem" }}>{l}</div>)}
-                  </li>
-                ))}
-              </ol>
-              <p className="text-secondary mt-3 mb-0" style={{ fontSize: "0.78rem" }}>Nothing here can be changed or deleted afterwards.</p>
-            </section>
+              <HistoryTimeline history={e.history} />
+              <p className="mt-3 mb-0" style={{ fontSize: 13, color: COLOR.mute }}>Nothing here can be changed or deleted afterwards.</p>
+            </Card>
           </div>
         )}
       </Modal>

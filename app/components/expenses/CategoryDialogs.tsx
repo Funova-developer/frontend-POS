@@ -8,6 +8,7 @@ import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import { errText } from "./shared";
+import { COLOR, Tab, errorStyle, tint } from "../cash/ui";
 
 type Scope = "outlet" | "business";
 
@@ -50,7 +51,7 @@ export function CategoryDialog({ api, open, onClose, onSaved, editing, canBusine
       description={editing ? undefined : "A category groups expenses, like Gas, Vegetables or Rent, so the reports show where the money went."}
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void save()} loading={busy} disabled={!ok}>{editing ? "Save" : "Make category"}</Button></>}>
       <form className="d-flex flex-column gap-3" onSubmit={(e) => { e.preventDefault(); if (ok) void save(); }}>
-        {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{error}</div>}
+        {error && <div role="alert" style={errorStyle}>{error}</div>}
         <FormField label="Name" required>{(p) => <input {...p} className="fv-input" value={name} maxLength={60} autoFocus onChange={(e) => setName(e.target.value)} placeholder="For example: Gas cylinder" />}</FormField>
         <FormField label="Heading" optional hint="Keeps a long list tidy, like Kitchen and stock, or Staff.">
           {(p) => <><input {...p} className="fv-input" list="expense-groups" value={group} maxLength={40} onChange={(e) => setGroup(e.target.value)} /><datalist id="expense-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist></>}
@@ -100,11 +101,11 @@ export function SuggestionsDialog({ api, open, onClose, onAdded, canBusiness, ou
       description="Tick the ones your outlet needs. You can change the names later, and add your own."
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void add()} loading={busy} disabled={!picked.size || busy}>{picked.size ? `Add ${picked.size} categor${picked.size === 1 ? "y" : "ies"}` : "Add"}</Button></>}>
       <div className="d-flex flex-column gap-3">
-        {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{error}</div>}
+        {error && <div role="alert" style={errorStyle}>{error}</div>}
         {canBusiness ? (
           <div className="d-flex flex-wrap gap-2" role="group" aria-label="Who can use them">
-            <button type="button" aria-pressed={scope === "outlet"} className={`pos-pill ${scope === "outlet" ? "active" : ""}`} onClick={() => setScope("outlet")}>Only {outletName}</button>
-            <button type="button" aria-pressed={scope === "business"} className={`pos-pill ${scope === "business" ? "active" : ""}`} onClick={() => setScope("business")}>Every outlet</button>
+            <Tab on={scope === "outlet"} onClick={() => setScope("outlet")}>Only {outletName}</Tab>
+            <Tab on={scope === "business"} onClick={() => setScope("business")}>Every outlet</Tab>
           </div>
         ) : <p className="text-secondary mb-0" style={{ fontSize: "0.84rem" }}>They will be seen only at <strong>{outletName}</strong>.</p>}
         {loadError ? <ErrorState message={loadError} /> : !list ? <LoadingState label="Loading the list..." /> : !groups.length ? <EmptyState title="No suggestions" /> : (
@@ -114,22 +115,34 @@ export function SuggestionsDialog({ api, open, onClose, onAdded, canBusiness, ou
               <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())} disabled={!picked.size}>Select none</Button>
               {!free.length && <span className="text-secondary" style={{ fontSize: "0.84rem" }}>Everything on this list is already added.</span>}
             </div>
-            <div className="row g-3">
-              {groups.map(([g, items]) => (
-                <div key={g} className="col-12 col-md-6">
-                  <div className="fw-semibold mb-1" style={{ fontSize: "0.85rem" }}>{g}</div>
-                  <ul className="list-unstyled mb-0 d-flex flex-column gap-1">
-                    {items.map((s) => (
-                      <li key={s.key}>
-                        <label className="d-flex align-items-center gap-2" style={{ opacity: s.already_added ? 0.55 : 1, fontSize: "0.9rem" }}>
-                          <input type="checkbox" checked={s.already_added || picked.has(s.key)} disabled={s.already_added} onChange={() => toggle(s.key)} />
-                          <span>{s.name}</span>{s.already_added && <span className="text-secondary" style={{ fontSize: "0.75rem" }}>already added</span>}
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+            <div className="row g-3 align-items-start">
+              {groups.map(([g, items]) => {
+                const left = items.filter((s) => !s.already_added);
+                const all = left.length > 0 && left.every((s) => picked.has(s.key));
+                return (
+                  <div key={g} className="col-12 col-md-6">
+                    <div style={{ border: `1px solid ${COLOR.line}`, borderRadius: 14, overflow: "hidden" }}>
+                      <div className="d-flex justify-content-between align-items-center" style={{ padding: "10px 14px", background: "var(--bg-surface-muted, transparent)", borderBottom: `1px solid ${COLOR.line}` }}>
+                        <span style={{ fontWeight: 700, fontSize: 14 }}>{g}</span>
+                        {left.length > 0 && <button type="button" className="border-0 bg-transparent" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--accent)" }}
+                          onClick={() => setPicked((cur) => { const n = new Set(cur); for (const x of left) { if (all) n.delete(x.key); else n.add(x.key); } return n; })}>{all ? "Clear" : "Pick all"}</button>}
+                      </div>
+                      <div className="d-flex flex-wrap gap-2" style={{ padding: 12 }}>
+                        {items.map((s) => {
+                          const on = s.already_added || picked.has(s.key);
+                          return (
+                            <button key={s.key} type="button" disabled={s.already_added} aria-pressed={on} onClick={() => toggle(s.key)} className="border-0"
+                              style={{ padding: "6px 12px", borderRadius: 999, fontSize: 13.5, fontWeight: 600, cursor: s.already_added ? "default" : "pointer", color: "inherit", opacity: s.already_added ? 0.55 : 1,
+                                background: on ? tint(COLOR.good, 20) : "var(--bg-surface-muted, rgba(127,127,127,0.1))", boxShadow: on ? `inset 0 0 0 1.5px ${COLOR.good}` : "none" }}>
+                              {on ? "✓ " : ""}{s.name}{s.already_added ? " · added" : ""}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </>
         )}

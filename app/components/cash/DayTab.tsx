@@ -1,25 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FaLock, FaLockOpen } from "react-icons/fa";
+import { FaArrowDown, FaArrowUp, FaCheck, FaLock, FaLockOpen, FaMoon } from "react-icons/fa";
 import type { CashApi, DayDoc } from "../../lib/api/cashApi";
-import { cleanCounts, type Counts, dayText, denominationTotalPaise, todayYmd } from "../../lib/cashText";
+import { cleanCounts, type Counts, dayText, denominationTotalPaise } from "../../lib/cashText";
 import { formatRupees } from "../../lib/money";
 import { useAction } from "../../lib/useAction";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
+import DatePicker from "../ui/DatePicker";
 import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
-import StatusChip from "../ui/StatusChip";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
+import CountCard, { Seg } from "./CountCard";
 import Denominations from "./Denominations";
-import { errText, Money, RupeeInput, Stat, useRupees, when } from "./shared";
+import { cardStyle, Chip, COLOR, errorStyle, Figure, Grid, noteStyle, Tile, td, th, tint } from "./ui";
+import { errText, Money, RupeeInput, useRupees, when } from "./shared";
 
-const Diff = ({ paise }: { paise: number | null }) => paise === null ? <span>-</span> : paise === 0 ? <StatusChip tone="success">Matches</StatusChip> : <StatusChip tone={paise < 0 ? "danger" : "warning"}>{paise < 0 ? "Short" : "Over"} {formatRupees(Math.abs(paise))}</StatusChip>;
+const Diff = ({ paise }: { paise: number | null }) => paise === null ? <span>-</span> : paise === 0 ? <Chip tone="green">Matches</Chip> : <Chip tone={paise < 0 ? "red" : "amber"}>{paise < 0 ? "Short" : "Over"} {formatRupees(Math.abs(paise))}</Chip>;
 
 /** The end of the business day: count the safe and the petty box, compare with the book, and lock the day. */
-export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen, pettyOn, businessDate }: {
-  api: CashApi; refreshKey: number; onChanged: () => void; canClose: boolean; canReopen: boolean; pettyOn: boolean; businessDate: string;
+const box: React.CSSProperties = { ...cardStyle, padding: "20px 24px" };
+
+export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen, pettyOn, businessDate, autoClose, go }: {
+  api: CashApi; refreshKey: number; onChanged: () => void; canClose: boolean; canReopen: boolean; pettyOn: boolean; businessDate: string; autoClose: { enabled: boolean; time: string }; go: (tab: "counters") => void;
 }) {
   const [date, setDate] = useState(businessDate);
   const [d, setD] = useState<DayDoc | null>(null);
@@ -39,43 +43,69 @@ export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen
     <div className="d-flex flex-column gap-3">
       <div className="d-flex flex-wrap align-items-end justify-content-between gap-2">
         <div className="d-flex align-items-end gap-2">
-          <label className="d-flex flex-column text-secondary" style={{ fontSize: "0.75rem" }}>Day<input type="date" className="fv-input" value={date} max={todayYmd()} onChange={(e) => e.target.value && setDate(e.target.value)} /></label>
+          <label className="d-flex flex-column gap-1" style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute, width: 220 }}>Day<DatePicker value={date} max={businessDate} onChange={(v) => v && setDate(v)} aria-label="Day" /></label>
           {!isCurrent && <Button size="sm" variant="ghost" onClick={() => setDate(businessDate)}>Back to today</Button>}
         </div>
         <div className="d-flex align-items-center gap-2">
-          <StatusChip tone={closed ? "neutral" : "success"}>{closed ? "Closed" : "Open"}</StatusChip>
+          <Chip tone={closed ? "grey" : "green"} size="md">{closed ? (d.auto_closed ? "Closed by itself" : "Closed") : "Open"}</Chip>
           {!closed && canClose && <Button leftIcon={<FaLock />} onClick={() => setClosing(true)}>Close this day</Button>}
-          {closed && canReopen && <Button leftIcon={<FaLockOpen />} variant="soft" onClick={() => { setReopenError(null); setReopen(true); }}>Open this day again</Button>}
+          {closed && canReopen && isCurrent && <Button leftIcon={<FaLockOpen />} variant="soft" onClick={() => { setReopenError(null); setReopen(true); }}>Open this day again</Button>}
+          {closed && !isCurrent && <span className="text-secondary" style={{ fontSize: "0.78rem" }}>A day can only be opened again on the same day.</span>}
         </div>
       </div>
-      <div className="fw-bold" style={{ fontSize: "1.05rem" }}>{dayText(d.business_date)}</div>
+      <div style={{ fontSize: 20, fontWeight: 700 }}>{dayText(d.business_date)}</div>
 
-      <div className="row g-3">
-        <div className="col-6 col-lg-3"><Stat icon={<FaLockOpen />} label="Safe at the start" value={<Money paise={d.opening_main_paise} />} /></div>
-        <div className="col-6 col-lg-3"><Stat icon={<FaLockOpen />} label="Came in" value={<Money paise={d.came_in_paise} tone="good" />} /></div>
-        <div className="col-6 col-lg-3"><Stat icon={<FaLockOpen />} label="Went out" value={<Money paise={d.went_out_paise} tone="bad" />} /></div>
-        <div className="col-6 col-lg-3"><Stat icon={<FaLockOpen />} label={closed ? "Book at closing" : "Book says now"} value={<Money paise={closed ? d.book_main_paise : d.book_now_main_paise} />} hint={`${d.entries} entries`} /></div>
-      </div>
+      <Grid min={220}>
+        <Tile fill="theme" label="Safe at the start" value={formatRupees(d.opening_main_paise)} />
+        <Figure icon={<FaArrowDown />} color={COLOR.good} label="Came in" value={`+${formatRupees(d.came_in_paise)}`} hint="Sales, cash added, other outlets" />
+        <Figure icon={<FaArrowUp />} color={COLOR.bad} label="Went out" value={`−${formatRupees(d.went_out_paise)}`} hint="Expenses, bank, cash taken out" />
+        <Tile fill="dark" label={closed ? "Book at closing" : "Book says now"} value={formatRupees((closed ? d.book_main_paise : d.book_now_main_paise) ?? 0)} hint={`${d.entries} entries`} />
+      </Grid>
 
-      <div className="pos-surface-muted rounded-3 p-3">
-        <div className="fw-bold mb-2">Shifts of the day</div>
-        <div className="d-flex flex-wrap gap-3">
-          <span><strong>{d.shifts_closed}</strong> closed</span>
-          <span style={{ color: d.shifts_open ? "#b54708" : undefined }}><strong>{d.shifts_open}</strong> still open</span>
-          <span style={{ color: d.shifts_with_difference ? "#b42318" : undefined }}><strong>{d.shifts_with_difference}</strong> with a difference</span>
+      <div>
+        <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 10 }}>{closed ? "How this day ended" : "Closing this day, step by step"}</div>
+        {(() => {
+          const steps = [
+            { ok: d.shifts_open === 0, title: d.shifts_open === 0 ? `All ${d.shifts_closed} ${d.shifts_closed === 1 ? "counter is" : "counters are"} closed` : `${d.shifts_open} ${d.shifts_open === 1 ? "counter is" : "counters are"} still open`,
+              help: d.shifts_open === 0 ? (d.shifts_with_difference ? `${d.shifts_with_difference} had a difference. Look at them under Counters.` : "No difference found.") : "Every counter must be counted and closed first.", action: d.shifts_open > 0 && !closed ? () => go("counters") : undefined, actionLabel: "Open Counters" },
+            { ok: closed, title: closed ? "The safe" + (pettyOn ? " and the petty box were counted" : " was counted") : "Count the safe" + (pettyOn ? " and the petty box" : ""), help: closed ? `Book ${d.book_main_paise === null ? "-" : formatRupees(d.book_main_paise)}, counted ${d.counted_main_paise === null ? "-" : formatRupees(d.counted_main_paise)}.` : "Count what is really there. A difference is saved as its own entry with your reason." },
+            { ok: closed, title: closed ? "The day is locked" : "The day gets locked", help: closed ? "No cash can move on this day until it is opened again, and that is possible only on the same day." : "After this, nothing can be added or taken out of this day." },
+          ];
+          const current = closed ? -1 : steps.findIndex((x) => !x.ok);
+          return (
+            <Grid min={290} gap={14}>
+              {steps.map((st, i) => {
+                const color = st.ok ? COLOR.good : i === current ? "var(--accent)" : COLOR.mute;
+                return (
+                  <div key={i} style={{ ...cardStyle, padding: "18px 20px", height: "100%", display: "flex", flexDirection: "column", gap: 10, background: st.ok ? tint(COLOR.good, 9) : undefined, border: `1px solid ${st.ok ? tint(COLOR.good, 38) : i === current ? "var(--accent)" : COLOR.line}`, boxShadow: i === current ? "0 0 0 3px var(--accent-soft)" : undefined }}>
+                    <div className="d-flex align-items-center justify-content-between gap-2">
+                      <span style={{ width: 36, height: 36, borderRadius: 12, display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 15, background: st.ok ? tint(COLOR.good, 24) : "transparent", border: st.ok ? "none" : `1.5px solid ${color}`, color }}>{st.ok ? <FaCheck size={13} /> : i + 1}</span>
+                      <Chip tone={st.ok ? "green" : i === current ? "blue" : "grey"}>{st.ok ? "Done" : i === current ? "Next" : "Waiting"}</Chip>
+                    </div>
+                    <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.3 }}>{st.title}</div>
+                    <div style={{ fontSize: 13.5, color: COLOR.mute, flexGrow: 1 }}>{st.help}</div>
+                    {st.action && <div><Button size="sm" onClick={st.action}>{st.actionLabel}</Button></div>}
+                  </div>
+                );
+              })}
+            </Grid>
+          );
+        })()}
+        <div className="d-flex align-items-start gap-2" style={{ ...noteStyle, padding: "12px 16px", marginTop: 14, fontSize: 13.5 }}>
+          <FaMoon style={{ color: "var(--accent)", marginTop: 3, flex: "none" }} />
+          <span>{autoClose.enabled ? `If nobody closes it, the system closes this day by itself at ${autoClose.time}: forgotten counters go to the safe as the book expects, marked not counted. The day report then goes to the owner.` : "Auto-close is off. The owner can switch it on in Rules."}</span>
         </div>
-        {!closed && d.shifts_open > 0 && <p className="text-secondary mt-2 mb-0" style={{ fontSize: "0.85rem" }}>Every shift must be closed before the day can be closed.</p>}
       </div>
 
       {closed && (
-        <div className="pos-surface-muted rounded-3 p-3">
+        <div style={box}>
           <div className="fw-bold mb-2">How the day was closed</div>
           <div className="table-responsive">
-            <table className="pos-table w-100">
-              <thead><tr><th>Box</th><th className="text-end">Book said</th><th className="text-end">Counted</th><th>Result</th></tr></thead>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr><th style={th}>Box</th><th style={{ ...th, textAlign: "right" }}>Book said</th><th style={{ ...th, textAlign: "right" }}>Counted</th><th style={th}>Result</th></tr></thead>
               <tbody>
-                <tr><td className="fw-semibold">Safe</td><td className="text-end"><Money paise={d.book_main_paise} /></td><td className="text-end"><Money paise={d.counted_main_paise} strong /></td><td><Diff paise={d.variance_main_paise} /></td></tr>
-                {pettyOn && <tr><td className="fw-semibold">Petty box</td><td className="text-end"><Money paise={d.book_petty_paise} /></td><td className="text-end"><Money paise={d.counted_petty_paise} strong /></td><td><Diff paise={d.variance_petty_paise} /></td></tr>}
+                <tr><td style={{ ...td, fontWeight: 600 }}>Safe</td><td style={{ ...td, textAlign: "right" }}><Money paise={d.book_main_paise} /></td><td style={{ ...td, textAlign: "right" }}><Money paise={d.counted_main_paise} strong /></td><td style={td}><Diff paise={d.variance_main_paise} /></td></tr>
+                {pettyOn && <tr><td style={{ ...td, fontWeight: 600 }}>Petty box</td><td style={{ ...td, textAlign: "right" }}><Money paise={d.book_petty_paise} /></td><td style={{ ...td, textAlign: "right" }}><Money paise={d.counted_petty_paise} strong /></td><td style={td}><Diff paise={d.variance_petty_paise} /></td></tr>}
               </tbody>
             </table>
           </div>
@@ -84,7 +114,7 @@ export default function DayTab({ api, refreshKey, onChanged, canClose, canReopen
       )}
 
       {d.events.length > 0 && (
-        <div className="pos-surface-muted rounded-3 p-3">
+        <div style={box}>
           <div className="fw-bold mb-2">What happened to this day</div>
           {d.events.map((e, i) => (
             <div key={i} className="py-1 border-top" style={{ fontSize: "0.88rem" }}>
@@ -133,26 +163,21 @@ function CloseDialog({ api, d, pettyOn, onClose, onDone }: { api: CashApi; d: Da
     <Modal open onClose={onClose} size="lg" title="Close the day" description="Count what is really in the safe and the petty box, then compare with the book. Any difference is saved as its own entry, so the book matches again." dismissible={!busy} dirty={main.text !== "" || petty.text !== ""}
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void submit()} loading={busy} disabled={!ready || needNote || busy}>Close the day</Button></>}>
       <div className="d-flex flex-column gap-3">
-        {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{error}</div>}
-        <div className="d-flex gap-2" role="radiogroup" aria-label="How to count">
-          <button type="button" role="radio" aria-checked={!useNotes} className={`pos-pill ${!useNotes ? "active" : ""}`} onClick={() => setUseNotes(false)}>Type the totals</button>
-          <button type="button" role="radio" aria-checked={useNotes} className={`pos-pill ${useNotes ? "active" : ""}`} onClick={() => setUseNotes(true)}>Count notes and coins</button>
-        </div>
+        {error && <div role="alert" style={errorStyle}>{error}</div>}
+        <Seg label="How to count" value={useNotes ? "notes" : "total"} onChange={(v) => setUseNotes(v === "notes")} options={[{ value: "total", label: "Type the totals" }, { value: "notes", label: "Count notes and coins" }]} />
         <div className="row g-3">
-          <div className={pettyOn ? "col-12 col-md-6" : "col-12"}>
-            <div className="fw-semibold mb-1">Safe</div>
-            {useNotes ? <Denominations value={mainNotes} onChange={setMainNotes} /> : (
+          <div className={pettyOn ? "col-12 col-lg-6" : "col-12"}>
+            <CountCard title="Safe" expected={d.book_now_main_paise} counted={mainPaise} />
+            <div className="mt-3">{useNotes ? <Denominations value={mainNotes} onChange={setMainNotes} hideTotal /> : (
               <FormField label="Cash counted in the safe" required error={main.invalid ? "Type an amount like 25000" : null}>{(p) => <RupeeInput {...p} value={main.text} onChange={main.setText} invalid={main.invalid} autoFocus />}</FormField>
-            )}
-            {diffMain !== null && <div className="mt-2"><Diff paise={diffMain} /></div>}
+            )}</div>
           </div>
           {pettyOn && (
-            <div className="col-12 col-md-6">
-              <div className="fw-semibold mb-1">Petty box</div>
-              {useNotes ? <Denominations value={pettyNotes} onChange={setPettyNotes} /> : (
+            <div className="col-12 col-lg-6">
+              <CountCard title="Petty box" expected={d.book_now_petty_paise} counted={pettyPaise} />
+              <div className="mt-3">{useNotes ? <Denominations value={pettyNotes} onChange={setPettyNotes} hideTotal /> : (
                 <FormField label="Cash counted in the petty box" required error={petty.invalid ? "Type an amount like 1500" : null}>{(p) => <RupeeInput {...p} value={petty.text} onChange={petty.setText} invalid={petty.invalid} />}</FormField>
-              )}
-              {diffPetty !== null && <div className="mt-2"><Diff paise={diffPetty} /></div>}
+              )}</div>
             </div>
           )}
         </div>

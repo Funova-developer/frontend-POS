@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FaCheckCircle, FaPlus } from "react-icons/fa";
+import { FaCashRegister, FaChevronDown, FaChevronUp, FaCreditCard, FaEllipsisH, FaFileAlt, FaFileInvoice, FaMobileAlt, FaPiggyBank, FaPlus, FaRegTimesCircle, FaUniversity, FaWallet } from "react-icons/fa";
 import { useToast } from "../../context/ToastContext";
 import { makeCashApi, type Overview } from "../../lib/api/cashApi";
 import type { BillType, Category, ExpenseApi, ExpenseDetail, ExpenseEdit, ExpenseIn, PaidFrom } from "../../lib/api/expenseApi";
@@ -11,27 +11,44 @@ import { formatBp, formatRupees, paiseToInput, percentToBp, rupeesToPaise } from
 import { useAction } from "../../lib/useAction";
 import { RupeeInput } from "../cash/shared";
 import Button from "../ui/Button";
+import DatePicker from "../ui/DatePicker";
 import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
 import Select from "../ui/Select";
 import BillPicker from "./BillPicker";
 import { CategoryDialog } from "./CategoryDialogs";
 import { errText, newKey } from "./shared";
+import { cardStyle, Chip, COLOR, errorStyle, noteStyle, panel, Tab, tint, warnStyle } from "../cash/ui";
 
-const Heading = ({ children, hint }: { children: React.ReactNode; hint?: string }) => (
-  <div className="mb-2"><div className="text-uppercase fw-semibold text-secondary" style={{ fontSize: "0.72rem", letterSpacing: "0.06em" }}>{children}</div>{hint && <div className="text-secondary" style={{ fontSize: "0.8rem" }}>{hint}</div>}</div>
-);
-
-/** A big tappable choice. `selected` is shown with the accent colour and a tick, never by colour alone. */
-function Choice({ selected, title, help, onClick, disabled }: { selected: boolean; title: string; help?: string; onClick: () => void; disabled?: boolean }) {
+/** One step of the form: a number, a title, a line of help, then the fields. The steps are in the order a person thinks: what, how paid, bill. */
+function Step({ n, title, hint, children, aside }: { n: number; title: string; hint?: string; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
-    <button type="button" role="radio" aria-checked={selected} disabled={disabled} onClick={onClick} className="text-start w-100 rounded-3 p-2 px-3 h-100"
-      style={{ border: `1.5px solid ${selected ? "var(--accent)" : "var(--border-color)"}`, background: selected ? "var(--accent-soft)" : "transparent", color: "inherit", opacity: disabled ? 0.5 : 1 }}>
-      <span className="d-flex align-items-center gap-2 fw-semibold" style={{ fontSize: "0.9rem" }}>{selected && <FaCheckCircle style={{ color: "var(--accent)" }} aria-hidden="true" />}{title}</span>
-      {help && <span className="d-block text-secondary" style={{ fontSize: "0.76rem" }}>{help}</span>}
+    <section style={{ ...cardStyle, padding: "18px 20px" }}>
+      <div className="d-flex align-items-start gap-3 mb-3">
+        <span aria-hidden="true" className="d-inline-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 30, height: 30, borderRadius: 999, background: "var(--accent)", color: "var(--accent-contrast, #fff)", fontWeight: 700, fontSize: 14 }}>{n}</span>
+        <div className="flex-grow-1" style={{ minWidth: 0 }}><div style={{ fontSize: 17, fontWeight: 700, lineHeight: 1.25 }}>{title}</div>{hint && <div style={{ fontSize: 13.5, color: COLOR.mute, marginTop: 2 }}>{hint}</div>}</div>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A big tappable card: an icon, a title, a line under it. The chosen one has the accent border and a filled icon, not colour alone. */
+function Pick({ on, icon, title, sub, onClick, disabled }: { on: boolean; icon: React.ReactNode; title: string; sub?: React.ReactNode; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" role="radio" aria-checked={on} disabled={disabled} onClick={onClick} className="text-start w-100 h-100 d-flex align-items-center gap-3"
+      style={{ padding: "12px 14px", borderRadius: 14, color: "inherit", opacity: disabled ? 0.5 : 1, cursor: disabled ? "not-allowed" : "pointer",
+        border: `1.5px solid ${on ? "var(--accent)" : COLOR.line}`, background: on ? tint("var(--accent)", 10) : "var(--bg-surface, transparent)" }}>
+      <span aria-hidden="true" className="d-inline-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 38, height: 38, borderRadius: 12, background: on ? "var(--accent)" : tint("var(--accent)", 12), color: on ? "var(--accent-contrast, #fff)" : "var(--accent)" }}>{icon}</span>
+      <span style={{ minWidth: 0 }}><span className="d-block" style={{ fontWeight: 700, fontSize: 14.5 }}>{title}</span>{sub && <span className="d-block" style={{ fontSize: 12.5, color: COLOR.mute }}>{sub}</span>}</span>
     </button>
   );
 }
+
+const PAY_ICON: Record<PaidFrom, React.ReactNode> = { main: <FaPiggyBank />, petty: <FaWallet />, drawer: <FaCashRegister />, upi: <FaMobileAlt />, card: <FaCreditCard />, bank: <FaUniversity />, other: <FaEllipsisH /> };
+const PAY_NAME: Record<PaidFrom, string> = { main: "The safe", petty: "The petty box", drawer: "A counter's drawer", upi: "UPI", card: "Card", bank: "Bank or cheque", other: "Something else" };
+const BILL_ICON: Record<BillType, React.ReactNode> = { none: <FaRegTimesCircle />, non_gst: <FaFileAlt />, gst: <FaFileInvoice /> };
 
 const textOf = (p: number | null | undefined) => (p === null || p === undefined ? "" : paiseToInput(p));
 type Tax = { rateMode: "rate" | "own"; rateBp: number | null; otherRate: string; interstate: boolean; taxable: string; cgst: string; sgst: string; igst: string };
@@ -57,7 +74,7 @@ export default function ExpenseForm({ api, outletId, outletName, open, onClose, 
   const [tax, setTax] = useState<Tax>({ rateMode: "rate", rateBp: null, otherRate: "", interstate: false, taxable: "", cgst: "", sgst: "", igst: "" });
   const [files, setFiles] = useState<File[]>([]);
   const [reason, setReason] = useState(""); const [expenseDate, setExpenseDate] = useState("");
-  const [touched, setTouched] = useState(false);
+  const [touched, setTouched] = useState(false); const [showDetails, setShowDetails] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newCat, setNewCat] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
@@ -71,14 +88,14 @@ export default function ExpenseForm({ api, outletId, outletName, open, onClose, 
       setCategoryId(e?.category_id ?? ""); setAmount(e ? paiseToInput(e.amount_paise) : ""); setDescription(e?.description ?? ""); setPaidTo(e?.paid_to ?? "");
       setPaidFrom(e?.paid_from ?? "main"); setShiftId(e?.shift_id ?? ""); setReference(e?.reference ?? ""); setBill(e?.bill_type ?? "none"); setBillNumber(e?.bill_number ?? "");
       setBillDate(e?.bill_date ?? ""); setGstin(e?.vendor_gstin ?? "");
-      const typed = !!e && e.bill_type === "gst" && e.gst_rate_bp === null;
+      const typed = !!e && e.bill_type === "gst" && e.gst_rate_bp === null && e.taxable_paise !== null;
       setTax({ rateMode: typed ? "own" : "rate", rateBp: e?.gst_rate_bp ?? null, otherRate: e?.gst_rate_bp !== null && e?.gst_rate_bp !== undefined && !(GST_RATES as readonly number[]).includes(e.gst_rate_bp / 100) ? String(e.gst_rate_bp / 100) : "",
         interstate: (e?.igst_paise ?? 0) > 0, taxable: textOf(e?.taxable_paise), cgst: textOf(e?.cgst_paise), sgst: textOf(e?.sgst_paise), igst: textOf(e?.igst_paise) });
-      setFiles([]); setReason(""); setExpenseDate(""); setTouched(false); setError(null); setProgress(null);
+      setFiles([]); setReason(""); setExpenseDate(e?.expense_date ?? today); setShowDetails(!!e && e.bill_type !== "none" && !!(e.paid_to || e.bill_number || e.bill_date || e.vendor_gstin || e.gst_rate_bp !== null)); setTouched(false); setError(null); setProgress(null);
       key.current = newKey();
     }, 0);
     return () => clearTimeout(t);
-  }, [open, editing]);
+  }, [open, editing, today]);
 
   // What the safe, the petty box and the open counters hold, so the person is told before the server has to refuse.
   useEffect(() => {
@@ -158,8 +175,8 @@ export default function ExpenseForm({ api, outletId, outletName, open, onClose, 
       if (bill !== "none") { if (billNumber.trim()) body.bill_number = billNumber.trim(); if (billDate) body.bill_date = billDate; }
       if (bill === "gst") {
         if (gstin.trim()) body.vendor_gstin = gstin.trim().toUpperCase();
-        if (tax.rateMode === "rate") { body.gst_rate_bp = tax.rateBp as number; body.interstate = tax.interstate; }
-        else { body.taxable_paise = state.taxable ?? 0; body.cgst_paise = state.cgst ?? 0; body.sgst_paise = state.sgst ?? 0; body.igst_paise = state.igst ?? 0; }
+        if (tax.rateMode === "rate") { if (tax.rateBp !== null) { body.gst_rate_bp = tax.rateBp; body.interstate = tax.interstate; } }
+        else if (state.taxable !== null || state.cgst !== null || state.sgst !== null || state.igst !== null) { body.taxable_paise = state.taxable ?? 0; body.cgst_paise = state.cgst ?? 0; body.sgst_paise = state.sgst ?? 0; body.igst_paise = state.igst ?? 0; }
       }
       if (canBackdate && !isCash(paidFrom) && expenseDate && expenseDate !== today) body.expense_date = expenseDate;
       result = await run(() => api.create(body, key.current), { silent: true, onError: (_m, e) => setError(errText(e)) });
@@ -181,19 +198,23 @@ export default function ExpenseForm({ api, outletId, outletName, open, onClose, 
   const drawerOptions = (cash?.drawers ?? []).map((d) => ({ value: d.shift_id, label: `${d.register_name}${d.cashier_name ? ` · ${d.cashier_name}` : ""}`, description: "Shift open now" }));
   if (editing?.shift_id && !drawerOptions.some((o) => o.value === editing.shift_id)) drawerOptions.push({ value: editing.shift_id, label: "The counter that paid", description: "Shift may be closed" });
 
+  const canPickDate = canBackdate && !isEdit && !isCash(paidFrom);
+  const boxName = paidFrom === "main" ? "safe" : "petty box";
+  const hasBill = bill !== "none";
+  const detailsCount = [paidTo, billNumber, billDate, gstin].filter((v) => v.trim() !== "").length + (tax.rateBp !== null ? 1 : 0);
+
   return (
     <>
-      <Modal open={open && !newCat} onClose={onClose} size="lg" dismissible={!busy} dirty={!isEdit ? (amount !== "" || description !== "" || files.length > 0) : !!changes}
+      <Modal open={open && !newCat} onClose={onClose} size="xl" dismissible={!busy} dirty={!isEdit ? (amount !== "" || description !== "" || files.length > 0) : !!changes}
         title={isEdit ? `Correct ${editing?.label}` : "New expense"}
         description={isEdit ? (pastDay ? `This expense is from ${dayLabel(editing?.expense_date)}. Only you, as the owner, can change it. The money moves in today's cash book, and the old day stays as it was.` : "Change what is wrong. The first version stays in the history with your reason.")
-          : `At ${outletName}. It is written down for today.`}
-        footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void submit()} loading={busy} disabled={busy || (touched && !canSave)}>{isEdit ? "Save correction" : "Save expense"}</Button></>}>
-        <form className="d-flex flex-column gap-4" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
-          {error && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.86rem" }}>{error}</div>}
-          {progress && <div className="alert alert-info py-2 px-3 mb-0" role="status" style={{ fontSize: "0.86rem" }}>{progress}</div>}
+          : `At ${outletName}`}
+        footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void submit()} loading={busy} disabled={busy || (touched && !canSave)}>{isEdit ? "Save correction" : amountPaise ? `Save expense · ${formatRupees(amountPaise)}` : "Save expense"}</Button></>}>
+        <form className="d-flex flex-column gap-3" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
+          {error && <div role="alert" style={errorStyle}>{error}</div>}
+          {progress && <div role="status" style={{ ...noteStyle, padding: "10px 14px", fontSize: 14 }}>{progress}</div>}
 
-          <section>
-            <Heading>What was it</Heading>
+          <Step n={1} title="What was it" hint="The amount, what it was for, and which category it belongs to.">
             <div className="row g-3">
               <div className="col-12 col-md-5">
                 <FormField label="Amount paid" required error={shown("amount") ?? (amount.trim() !== "" && amountPaise === null ? "Type an amount like 500 or 250.50" : null)} hint={bill === "gst" ? "The full amount, with tax." : undefined}>
@@ -204,118 +225,137 @@ export default function ExpenseForm({ api, outletId, outletName, open, onClose, 
                 <FormField label="Category" required error={shown("category_id")}>
                   {(p) => <Select id={p.id} value={categoryId} onValueChange={setCategoryId} options={catOptions} placeholder={catOptions.length ? "Choose a category" : "No category yet"} aria-label="Category" aria-invalid={p["aria-invalid"]} aria-describedby={p["aria-describedby"]} />}
                 </FormField>
-                {canManageCategories && <button type="button" className="btn btn-link p-0 mt-1 d-inline-flex align-items-center gap-1" style={{ fontSize: "0.82rem" }} onClick={() => setNewCat(true)}><FaPlus size={10} aria-hidden="true" />Make a new category</button>}
-                {!catOptions.length && !canManageCategories && <div className="text-secondary mt-1" style={{ fontSize: "0.8rem" }}>Ask your manager to add categories first.</div>}
+                {canManageCategories && <button type="button" className="btn-link p-0 mt-1 d-inline-flex align-items-center gap-1 border-0 bg-transparent fw-semibold" style={{ fontSize: 13, color: "var(--accent)" }} onClick={() => setNewCat(true)}><FaPlus size={10} aria-hidden="true" />Make a new category</button>}
+                {!catOptions.length && !canManageCategories && <div style={{ fontSize: 13, color: COLOR.mute }} className="mt-1">Ask your manager to add categories first.</div>}
               </div>
               <div className="col-12">
                 <FormField label="What was it for" required error={shown("description")} hint="For example: Gas cylinders, 2 pieces · Vegetables for the week · Salary of Ravi, December">
                   {(p) => <input {...p} className="fv-input" value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} />}
                 </FormField>
               </div>
-              {bill === "none" && (
-                <div className="col-12 col-md-6">
+              {!hasBill && (
+                <div className="col-12 col-md-7">
                   <FormField label="Paid to" optional hint="The shop, the supplier or the person.">{(p) => <input {...p} className="fv-input" value={paidTo} maxLength={150} onChange={(e) => setPaidTo(e.target.value)} />}</FormField>
                 </div>
               )}
-            </div>
-          </section>
-
-          <section>
-            <Heading hint={PAID_FROM_TEXT[paidFrom].help}>How was it paid</Heading>
-            <div role="radiogroup" aria-label="How it was paid" className="d-flex flex-column gap-2">
-              <div className="d-flex flex-wrap gap-2 align-items-center"><span className="text-secondary" style={{ fontSize: "0.76rem", width: 74 }}>Cash</span>
-                {cashModes.map((m) => <button key={m} type="button" role="radio" aria-checked={paidFrom === m} className={`pos-pill ${paidFrom === m ? "active" : ""}`} onClick={() => setPaidFrom(m)}>{PAID_FROM_TEXT[m].title.replace("Cash from ", "").replace(/^the /, "The ").replace("a counter's drawer", "A counter's drawer")}</button>)}
-              </div>
-              <div className="d-flex flex-wrap gap-2 align-items-center"><span className="text-secondary" style={{ fontSize: "0.76rem", width: 74 }}>Not cash</span>
-                {otherModes.map((m) => <button key={m} type="button" role="radio" aria-checked={paidFrom === m} className={`pos-pill ${paidFrom === m ? "active" : ""}`} onClick={() => setPaidFrom(m)}>{PAID_FROM_TEXT[m].title}</button>)}
-              </div>
-            </div>
-            {!cash && canSeeCash === false && isCash(paidFrom) && <p className="text-secondary mt-2 mb-0" style={{ fontSize: "0.8rem" }}>You cannot see the cash book, so only the safe is offered.</p>}
-            {available !== undefined && <p className={`mt-2 mb-0 ${tooMuch ? "text-danger fw-semibold" : "text-secondary"}`} style={{ fontSize: "0.84rem" }} role={tooMuch ? "alert" : undefined}>
-              {tooMuch ? `There is only ${formatRupees(available)} in the ${paidFrom === "main" ? "safe" : "petty box"}. Put cash in first, or choose another way to pay.` : `The ${paidFrom === "main" ? "safe" : "petty box"} has ${formatRupees(balance)} now.`}</p>}
-            {paidFrom === "drawer" && (
-              <div className="mt-2" style={{ maxWidth: 420 }}>
-                <FormField label="Which counter's drawer" required error={shown("shift_id")}>
-                  {(p) => <Select id={p.id} value={shiftId} onValueChange={setShiftId} options={drawerOptions} placeholder="Choose a counter" aria-label="Counter" aria-invalid={p["aria-invalid"]} aria-describedby={p["aria-describedby"]} />}
+              <div className="col-12 col-md-5">
+                <FormField label="Date of the expense" hint={canPickDate ? "Today unless it was forgotten earlier." : isCash(paidFrom) && !isEdit ? "Cash is always written on today's date, so a closed day never changes." : undefined}>
+                  {(p) => canPickDate
+                    ? <DatePicker id={p.id} value={expenseDate} max={today} onChange={(v) => setExpenseDate(v || today)} aria-label="Date of the expense" />
+                    : <div><Chip tone="grey" size="md">{isEdit ? dayLabel(editing?.expense_date) : `Today · ${dayLabel(today)}`}</Chip></div>}
                 </FormField>
               </div>
-            )}
-            {!isCash(paidFrom) && (
-              <div className="row g-3 mt-0">
-                <div className="col-12 col-md-6"><FormField label="Payment reference" optional hint="The UPI or transaction number, or the cheque number.">{(p) => <input {...p} className="fv-input" value={reference} maxLength={100} onChange={(e) => setReference(e.target.value)} />}</FormField></div>
-                {canBackdate && !isEdit && <div className="col-12 col-md-6"><FormField label="Date of the expense" optional hint="Only for one that was forgotten. Leave empty for today."><>{/* the owner may write an earlier day for a payment that did not touch the cash book */}<input type="date" className="fv-input" value={expenseDate} max={today} onChange={(e) => setExpenseDate(e.target.value)} /></></FormField></div>}
-              </div>
-            )}
-          </section>
+            </div>
+          </Step>
 
-          <section>
-            <Heading hint={BILL_TEXT[bill].help}>Is there a bill</Heading>
+          <Step n={2} title="How was it paid" hint={PAID_FROM_TEXT[paidFrom].help}>
+            <div className="d-flex flex-column gap-3" role="radiogroup" aria-label="How it was paid">
+              <div>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute, marginBottom: 6 }}>Cash. It also goes into the cash book.</div>
+                <div className="row g-2">
+                  {cashModes.map((m) => {
+                    const bal = m === "main" ? cash?.main_paise : m === "petty" ? cash?.petty_paise : undefined;
+                    return <div key={m} className="col-12 col-md-4"><Pick on={paidFrom === m} onClick={() => setPaidFrom(m)} icon={PAY_ICON[m]} title={PAY_NAME[m]}
+                      sub={bal !== undefined ? `${formatRupees(bal)} in it` : m === "drawer" ? `${cash?.drawers.length ?? 0} open now` : undefined} /></div>;
+                  })}
+                </div>
+                {!cash && canSeeCash === false && isCash(paidFrom) && <p style={{ fontSize: 13, color: COLOR.mute }} className="mt-2 mb-0">You cannot see the cash book, so only the safe is offered.</p>}
+                {available !== undefined && <p className="mt-2 mb-0" style={{ fontSize: 13.5, fontWeight: tooMuch ? 600 : 400, color: tooMuch ? COLOR.bad : COLOR.mute }} role={tooMuch ? "alert" : undefined}>
+                  {tooMuch ? `There is only ${formatRupees(available)} in the ${boxName}. Put cash in first, or choose another way to pay.` : `After this, the ${boxName} will have ${formatRupees(available - (amountPaise ?? 0))}.`}</p>}
+                {paidFrom === "drawer" && (
+                  <div className="mt-2" style={{ maxWidth: 420 }}>
+                    <FormField label="Which counter's drawer" required error={shown("shift_id")}>
+                      {(p) => <Select id={p.id} value={shiftId} onValueChange={setShiftId} options={drawerOptions} placeholder="Choose a counter" aria-label="Counter" aria-invalid={p["aria-invalid"]} aria-describedby={p["aria-describedby"]} />}
+                    </FormField>
+                  </div>
+                )}
+              </div>
+              <div>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: COLOR.mute, marginBottom: 6 }}>Not cash. The cash book is not touched.</div>
+                <div className="d-flex flex-wrap gap-2">{otherModes.map((m) => <Tab key={m} on={paidFrom === m} onClick={() => setPaidFrom(m)}>{PAY_NAME[m]}</Tab>)}</div>
+                {!isCash(paidFrom) && (
+                  <div className="mt-3" style={{ maxWidth: 420 }}><FormField label="Payment reference" optional hint="The UPI or transaction number, or the cheque number.">{(p) => <input {...p} className="fv-input" value={reference} maxLength={100} onChange={(e) => setReference(e.target.value)} />}</FormField></div>
+                )}
+              </div>
+            </div>
+          </Step>
+
+          <Step n={3} title="Is there a bill" hint={BILL_TEXT[bill].help}>
             <div className="row g-2" role="radiogroup" aria-label="Bill">
-              {BILL_ORDER.map((b) => <div key={b} className="col-12 col-md-4"><Choice selected={bill === b} title={BILL_TEXT[b].title} onClick={() => setBill(b)} /></div>)}
+              {BILL_ORDER.map((b) => <div key={b} className="col-12 col-md-4"><Pick on={bill === b} onClick={() => setBill(b)} icon={BILL_ICON[b]} title={BILL_TEXT[b].title} sub={b === "none" ? "Tea, a small shop, a tip" : b === "non_gst" ? "A paper bill with no GST" : "A tax invoice"} /></div>)}
             </div>
 
-            {bill !== "none" && (
-              <div className="row g-3 mt-1">
-                <div className="col-12 col-md-6"><FormField label={bill === "gst" ? "Seller" : "Paid to"} required={bill === "gst"} optional={bill !== "gst"} error={shown("paid_to")}>{(p) => <input {...p} className="fv-input" value={paidTo} maxLength={150} onChange={(e) => setPaidTo(e.target.value)} placeholder={bill === "gst" ? "Name on the bill" : "Shop or supplier"} />}</FormField></div>
-                <div className="col-6 col-md-3"><FormField label="Bill number" required={bill === "gst"} optional={bill !== "gst"} error={shown("bill_number")}>{(p) => <input {...p} className="fv-input" value={billNumber} maxLength={60} onChange={(e) => setBillNumber(e.target.value)} />}</FormField></div>
-                <div className="col-6 col-md-3"><FormField label="Bill date" required={bill === "gst"} optional={bill !== "gst"} error={shown("bill_date")}>{(p) => <input {...p} type="date" className="fv-input" value={billDate} max={today} onChange={(e) => setBillDate(e.target.value)} />}</FormField></div>
+            {hasBill && !isEdit && (
+              <div className="mt-3">
+                <BillPicker files={files} onChange={setFiles} disabled={busy} />
+                <p className="mb-0 mt-2" style={{ fontSize: 13, color: COLOR.mute }}>{bill === "gst" ? "The photo is enough. You do not have to fill the details below, you can add them later from the expense." : "You can also add the photo later from the expense."}</p>
               </div>
             )}
+            {!hasBill && !isEdit && <p className="mt-3 mb-0" style={{ fontSize: 13, color: COLOR.mute }}>No photo is asked for. If there is a paper bill, choose &quot;Bill without GST&quot; or &quot;GST bill&quot; above and add it.</p>}
+            {isEdit && editing && editing.files_count > 0 && bill === "none" && <div className="mt-2" style={warnStyle}>This expense has bill photos, so it cannot become &quot;No bill&quot;.</div>}
 
-            {bill === "gst" && (
-              <div className="mt-3 d-flex flex-column gap-3">
-                <div className="row g-3">
-                  <div className="col-12 col-md-6"><FormField label="Seller's GSTIN" optional error={shown("vendor_gstin")} hint="15 letters and digits. It is checked.">{(p) => <input {...p} className="fv-input text-uppercase" value={gstin} maxLength={15} autoCapitalize="characters" onChange={(e) => setGstin(e.target.value.toUpperCase())} style={{ letterSpacing: "0.04em" }} />}</FormField></div>
-                </div>
-                <div>
-                  <div className="d-flex flex-wrap align-items-center gap-2 mb-1"><span className="fw-semibold" style={{ fontSize: "0.85rem" }}>GST on the bill</span>
-                    {!isEdit && <button type="button" className="btn btn-link p-0" style={{ fontSize: "0.8rem" }} onClick={() => setTax((t) => ({ ...t, rateMode: t.rateMode === "rate" ? "own" : "rate" }))}>{tax.rateMode === "rate" ? "I will type the tax from the bill" : "Work the tax out from the rate"}</button>}
-                  </div>
-                  {tax.rateMode === "rate" ? (
-                    <>
-                      <div className="d-flex flex-wrap gap-2 align-items-center" role="radiogroup" aria-label="GST rate">
-                        {GST_RATES.map((r) => <button key={r} type="button" role="radio" aria-checked={tax.rateBp === r * 100} className={`pos-pill ${tax.rateBp === r * 100 ? "active" : ""}`} onClick={() => setTax((t) => ({ ...t, rateBp: r * 100, otherRate: "" }))}>{r}%</button>)}
-                        <span className="d-inline-flex align-items-center gap-1"><input className="fv-input" style={{ width: 84 }} inputMode="decimal" placeholder="Other %" aria-label="Another GST rate in percent" value={tax.otherRate}
-                          onChange={(e) => { const v = e.target.value; const bp = v.trim() === "" ? null : percentToBp(v); setTax((t) => ({ ...t, otherRate: v, rateBp: bp })); }} /></span>
-                      </div>
-                      {shown("rate") && <div className="text-danger mt-1" style={{ fontSize: "0.8rem" }}>{shown("rate")}</div>}
-                      <label className="d-flex align-items-center gap-2 mt-2" style={{ fontSize: "0.85rem" }}><input type="checkbox" checked={tax.interstate} onChange={(e) => setTax((t) => ({ ...t, interstate: e.target.checked }))} />The seller is in another state (IGST instead of CGST + SGST)</label>
-                      {split && (
-                        <dl className="pos-surface-muted rounded-3 p-3 mt-2 mb-0 row g-1" style={{ fontSize: "0.86rem" }} aria-label="How the bill splits">
-                          <dt className="col-7 fw-normal text-secondary">Value before tax</dt><dd className="col-5 text-end mb-0">{formatRupees(split.taxable_paise)}</dd>
-                          {tax.interstate ? <><dt className="col-7 fw-normal text-secondary">IGST {formatBp(tax.rateBp)}</dt><dd className="col-5 text-end mb-0">{formatRupees(split.igst_paise)}</dd></> : <>
-                            <dt className="col-7 fw-normal text-secondary">CGST {formatBp((tax.rateBp ?? 0) / 2)}</dt><dd className="col-5 text-end mb-0">{formatRupees(split.cgst_paise)}</dd>
-                            <dt className="col-7 fw-normal text-secondary">SGST {formatBp((tax.rateBp ?? 0) / 2)}</dt><dd className="col-5 text-end mb-0">{formatRupees(split.sgst_paise)}</dd></>}
-                          <dt className="col-7 fw-semibold">Amount on the bill</dt><dd className="col-5 text-end mb-0 fw-semibold">{formatRupees(amountPaise)}</dd>
-                        </dl>
-                      )}
-                    </>
-                  ) : (
-                    <div className="row g-2">
-                      {([["taxable", "Value before tax"], ["cgst", "CGST"], ["sgst", "SGST"], ["igst", "IGST"]] as const).map(([k, label]) => (
-                        <div key={k} className="col-6 col-md-3"><FormField label={label} optional={k !== "taxable"} required={k === "taxable"}>{(p) => <RupeeInput {...p} value={tax[k]} onChange={(v) => setTax((t) => ({ ...t, [k]: v }))} invalid={tax[k].trim() !== "" && rupeesToPaise(tax[k]) === null} />}</FormField></div>
-                      ))}
-                      <div className="col-12">{shown("split") ? <div className="text-danger" style={{ fontSize: "0.82rem" }} role="alert">{shown("split")}</div> : <div className="text-secondary" style={{ fontSize: "0.8rem" }}>The value and the tax must add up to the amount of the bill.</div>}</div>
+            {hasBill && (
+              <div className="mt-3" style={{ ...panel, padding: 0, overflow: "hidden" }}>
+                <button type="button" onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails} className="w-100 d-flex align-items-center gap-2 border-0 bg-transparent text-start" style={{ padding: "12px 16px", color: "inherit" }}>
+                  <span style={{ fontWeight: 700, fontSize: 14.5 }}>Bill details</span><Chip tone="grey">Optional</Chip>
+                  {detailsCount > 0 && <span style={{ fontSize: 13, color: COLOR.mute }}>{detailsCount} filled</span>}
+                  <span className="ms-auto" style={{ color: COLOR.mute }}>{showDetails ? <FaChevronUp size={12} /> : <FaChevronDown size={12} />}</span>
+                </button>
+                {showDetails && (
+                  <div style={{ padding: "4px 16px 16px", borderTop: `1px solid ${COLOR.line}` }} className="d-flex flex-column gap-3 pt-3">
+                    <div className="row g-3">
+                      <div className="col-12 col-md-6"><FormField label={bill === "gst" ? "Seller" : "Paid to"} optional>{(p) => <input {...p} className="fv-input" value={paidTo} maxLength={150} onChange={(e) => setPaidTo(e.target.value)} placeholder={bill === "gst" ? "Name on the bill" : "Shop or supplier"} />}</FormField></div>
+                      <div className="col-6 col-md-3"><FormField label="Bill number" optional>{(p) => <input {...p} className="fv-input" value={billNumber} maxLength={60} onChange={(e) => setBillNumber(e.target.value)} />}</FormField></div>
+                      <div className="col-6 col-md-3"><FormField label="Bill date" optional error={shown("bill_date")}>{(p) => <DatePicker id={p.id} value={billDate} max={today} onChange={setBillDate} clearable aria-label="Bill date" />}</FormField></div>
                     </div>
-                  )}
-                </div>
+                    {bill === "gst" && (
+                      <>
+                        <div className="row g-3"><div className="col-12 col-md-6"><FormField label="Seller's GSTIN" optional error={shown("vendor_gstin")} hint="15 letters and digits. It is checked.">{(p) => <input {...p} className="fv-input text-uppercase" value={gstin} maxLength={15} autoCapitalize="characters" onChange={(e) => setGstin(e.target.value.toUpperCase())} style={{ letterSpacing: "0.04em" }} />}</FormField></div></div>
+                        <div>
+                          <div className="d-flex flex-wrap align-items-center gap-2 mb-2"><span style={{ fontWeight: 600, fontSize: 14 }}>GST on the bill</span><Chip tone="grey">Optional</Chip>
+                            {!isEdit && <button type="button" className="btn-link p-0 border-0 bg-transparent fw-semibold" style={{ fontSize: 13, color: "var(--accent)" }} onClick={() => setTax((t) => ({ ...t, rateMode: t.rateMode === "rate" ? "own" : "rate" }))}>{tax.rateMode === "rate" ? "I will type the tax from the bill" : "Work the tax out from the rate"}</button>}
+                          </div>
+                          {tax.rateMode === "rate" ? (
+                            <>
+                              <div className="d-flex flex-wrap gap-2 align-items-center" role="radiogroup" aria-label="GST rate">
+                                {GST_RATES.map((r) => <Tab key={r} on={tax.rateBp === r * 100} onClick={() => setTax((t) => ({ ...t, rateBp: t.rateBp === r * 100 ? null : r * 100, otherRate: "" }))}>{r}%</Tab>)}
+                                <input className="fv-input" style={{ width: 96 }} inputMode="decimal" placeholder="Other %" aria-label="Another GST rate in percent" value={tax.otherRate}
+                                  onChange={(e) => { const v = e.target.value; const bp = v.trim() === "" ? null : percentToBp(v); setTax((t) => ({ ...t, otherRate: v, rateBp: bp })); }} />
+                              </div>
+                              <label className="d-flex align-items-center gap-2 mt-2" style={{ fontSize: 14 }}><input type="checkbox" checked={tax.interstate} onChange={(e) => setTax((t) => ({ ...t, interstate: e.target.checked }))} />The seller is in another state (IGST instead of CGST + SGST)</label>
+                              {split && (
+                                <dl className="p-3 mt-2 mb-0 row g-1" style={{ ...panel, fontSize: 14 }} aria-label="How the bill splits">
+                                  <dt className="col-7 fw-normal text-secondary">Value before tax</dt><dd className="col-5 text-end mb-0">{formatRupees(split.taxable_paise)}</dd>
+                                  {tax.interstate ? <><dt className="col-7 fw-normal text-secondary">IGST {formatBp(tax.rateBp)}</dt><dd className="col-5 text-end mb-0">{formatRupees(split.igst_paise)}</dd></> : <>
+                                    <dt className="col-7 fw-normal text-secondary">CGST {formatBp((tax.rateBp ?? 0) / 2)}</dt><dd className="col-5 text-end mb-0">{formatRupees(split.cgst_paise)}</dd>
+                                    <dt className="col-7 fw-normal text-secondary">SGST {formatBp((tax.rateBp ?? 0) / 2)}</dt><dd className="col-5 text-end mb-0">{formatRupees(split.sgst_paise)}</dd></>}
+                                  <dt className="col-7 fw-semibold">Amount on the bill</dt><dd className="col-5 text-end mb-0 fw-semibold">{formatRupees(amountPaise)}</dd>
+                                </dl>
+                              )}
+                            </>
+                          ) : (
+                            <div className="row g-2">
+                              {([["taxable", "Value before tax"], ["cgst", "CGST"], ["sgst", "SGST"], ["igst", "IGST"]] as const).map(([k, label]) => (
+                                <div key={k} className="col-6 col-md-3"><FormField label={label} optional>{(p) => <RupeeInput {...p} value={tax[k]} onChange={(v) => setTax((t) => ({ ...t, [k]: v }))} invalid={tax[k].trim() !== "" && rupeesToPaise(tax[k]) === null} />}</FormField></div>
+                              ))}
+                              <div className="col-12">{shown("split") ? <div style={{ fontSize: 13, color: COLOR.bad }} role="alert">{shown("split")}</div> : <div style={{ fontSize: 13, color: COLOR.mute }}>If you write the tax, the value and the tax must add up to the amount of the bill.</div>}</div>
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             )}
-
-            {bill !== "none" && !isEdit && (
-              <div className="mt-3"><Heading hint="You can also add it later from the expense.">Photo or PDF of the bill</Heading><BillPicker files={files} onChange={setFiles} disabled={busy} /></div>
-            )}
-            {bill === "none" && !isEdit && <p className="text-secondary mt-2 mb-0" style={{ fontSize: "0.8rem" }}>No photo is asked for. If there is a paper bill, choose &quot;Bill without GST&quot; or &quot;GST bill&quot; above to add it.</p>}
-            {isEdit && editing && editing.files_count > 0 && bill === "none" && <div className="alert alert-warning py-2 px-3 mt-2 mb-0" style={{ fontSize: "0.82rem" }}>This expense has bill photos, so it cannot become &quot;No bill&quot;.</div>}
-          </section>
+          </Step>
 
           {isEdit && (
-            <section>
-              <Heading>Why are you correcting it</Heading>
-              <FormField label="Reason" required error={touched && !reasonOk ? "Write why, at least 3 letters." : touched && !changes ? "You have not changed anything." : null} hint="It stays in the history of this expense.">
+            <Step n={4} title="Why are you correcting it" hint="It stays in the history of this expense.">
+              <FormField label="Reason" required error={touched && !reasonOk ? "Write why, at least 3 letters." : touched && !changes ? "You have not changed anything." : null}>
                 {(p) => <input {...p} className="fv-input" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="For example: typed the wrong amount" />}
               </FormField>
-            </section>
+            </Step>
           )}
         </form>
       </Modal>

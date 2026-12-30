@@ -157,7 +157,7 @@ export const PAGE_TITLE: Record<NavPageId, string> = {
   sync: "Offline and sync",
   invoices: "GST invoices",
   stock: "Stock",
-  cash: "Cash",
+  cash: "Cash drawer",
   "day-close": "Day close",
   reports: "Reports",
   payments: "Payments",

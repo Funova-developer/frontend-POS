@@ -8,8 +8,20 @@ import { useAction } from "../../lib/useAction";
 import Button from "../ui/Button";
 import FormField from "../ui/FormField";
 import Modal from "../ui/Modal";
+import Select from "../ui/Select";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import { errText, RupeeInput, when } from "./shared";
+import { cardStyle, COLOR, errorStyle } from "./ui";
+
+/** Every quarter of an hour, shown like "02:15 am". A saved time that is not on the list is kept. */
+const timeOptions = (current: string) => {
+  const out: { value: string; label: string }[] = [];
+  for (let m = 0; m < 24 * 60; m += 15) {
+    const h = Math.floor(m / 60), mm = m % 60;
+    out.push({ value: `${String(h).padStart(2, "0")}:${String(mm).padStart(2, "0")}`, label: `${String(h % 12 || 12).padStart(2, "0")}:${String(mm).padStart(2, "0")} ${h < 12 ? "am" : "pm"}` });
+  }
+  return current && !out.some((o) => o.value === current) ? [{ value: current, label: current }, ...out] : out;
+};
 
 function Choice<T extends string>({ value, current, onPick, title, help, disabled, badge }: { value: T; current: T; onPick: (v: T) => void; title: string; help: string; disabled?: boolean; badge?: string }) {
   const on = value === current;
@@ -26,9 +38,9 @@ function Choice<T extends string>({ value, current, onPick, title, help, disable
 }
 
 const Section = ({ title, help, children }: { title: string; help?: string; children: React.ReactNode }) => (
-  <div className="pos-surface-muted rounded-3 p-3">
-    <div className="fw-bold">{title}</div>
-    {help && <div className="text-secondary mb-3" style={{ fontSize: "0.82rem" }}>{help}</div>}
+  <div style={{ ...cardStyle, padding: "20px 24px" }}>
+    <div style={{ fontSize: 17, fontWeight: 700 }}>{title}</div>
+    {help && <div style={{ fontSize: 14, color: COLOR.mute, marginBottom: 14, marginTop: 2 }}>{help}</div>}
     <div className={help ? "" : "mt-2"}>{children}</div>
   </div>
 );
@@ -52,7 +64,7 @@ function Rupees({ label, hint, paise, onChange, disabled }: { label: string; hin
 }
 
 /** The owner's rules for cash at this outlet. A change counts from the NEXT shift, so a cashier is never surprised in the middle of a shift. */
-export default function SettingsTab({ api, refreshKey, canEdit, onChanged }: { api: CashApi; refreshKey: number; canEdit: boolean; onChanged: () => void }) {
+export default function SettingsTab({ api, refreshKey, canEdit, onChanged, registers }: { api: CashApi; refreshKey: number; canEdit: boolean; onChanged: () => void; registers: number | null }) {
   const [doc, setDoc] = useState<SettingsDoc | null>(null);
   const [draft, setDraft] = useState<CashSettings | null>(null);
   const [reason, setReason] = useState("");
@@ -104,12 +116,24 @@ export default function SettingsTab({ api, refreshKey, canEdit, onChanged }: { a
         {floatMissing && <div className="text-danger mt-1" style={{ fontSize: "0.82rem" }}>Choose the float amount.</div>}
       </Section>
 
-      <Section title="Who may use a drawer" help="Whether a drawer belongs to the person who opened it.">
+      <Section title="Close the day by itself" help="If nobody closes the day, the system does it at this time. Forgotten counters go to the safe as the book expects, marked &quot;not counted&quot;.">
+        <Toggle on={draft.auto_close_enabled} onChange={(v) => set("auto_close_enabled", v)} disabled={!canEdit} label="Close the day automatically" help="Counters still open are closed, the cash day is closed and the day's sales report (Z-report) is closed too." />
+        {draft.auto_close_enabled && (
+          <div className="mt-3" style={{ maxWidth: 260 }}>
+            <FormField label="Close at" hint="Outlet time. A time after midnight, like 02:00, belongs to the day that just ended.">{(p) => <Select id={p.id} disabled={!canEdit} value={draft.auto_close_time} onValueChange={(v) => v && set("auto_close_time", v)} options={timeOptions(draft.auto_close_time)} aria-label="Close at" />}</FormField>
+          </div>
+        )}
+        <div className="text-secondary mt-3" style={{ fontSize: "0.82rem" }}>
+          The owner&apos;s day report is sent when the day closes. Create it once in <a href="/reports?tab=schedules">Reports, then Schedules</a>, and choose &quot;when the day closes&quot;. A day with no sales and no cash moves is skipped. A day with open bills is tried again until the bills are settled.
+        </div>
+      </Section>
+
+      {registers !== 1 && <Section title="Who may use a drawer" help="Whether a drawer belongs to the person who opened it.">
         <div className="row g-2" role="radiogroup" aria-label="Drawer owner">
           <div className="col-12 col-md-6"><Choice<DrawerMode> value="shared" current={draft.drawer_mode} onPick={(v) => set("drawer_mode", v)} disabled={!canEdit} title="Shared counter" help="Any cashier can take payment on an open drawer, and any cashier can close it. Fits a counter where people swap." /></div>
           <div className="col-12 col-md-6"><Choice<DrawerMode> value="personal" current={draft.drawer_mode} onPick={(v) => set("drawer_mode", v)} disabled={!canEdit} title="One drawer per cashier" help="Only the cashier who opened the drawer takes cash on it. A manager can step in. Every rupee has one name on it." /></div>
         </div>
-      </Section>
+      </Section>}
 
       <Section title="Counting at closing" help="What the cashier sees while he counts, and how.">
         <div className="row g-2" role="radiogroup" aria-label="Blind count">
@@ -152,8 +176,8 @@ export default function SettingsTab({ api, refreshKey, canEdit, onChanged }: { a
       )}
 
       {canEdit && (
-        <div className="pos-surface-muted rounded-3 p-3 d-flex flex-column gap-3" style={{ position: "sticky", bottom: 8 }}>
-          {saveError && <div className="alert alert-danger py-2 px-3 mb-0" role="alert" style={{ fontSize: "0.85rem" }}>{saveError} {saveError.includes("changed these settings") && <Button size="sm" variant="secondary" onClick={() => { setSaveError(null); void load(); }}>Reload</Button>}</div>}
+        <div className="d-flex flex-column gap-3" style={{ ...cardStyle, padding: "16px 20px", position: "sticky", bottom: 8, boxShadow: "0 -4px 16px rgba(0,0,0,0.08)" }}>
+          {saveError && <div role="alert" style={errorStyle}>{saveError} {saveError.includes("changed these settings") && <Button size="sm" variant="secondary" onClick={() => { setSaveError(null); void load(); }}>Reload</Button>}</div>}
           <FormField label="Why are you changing it?" optional hint="Saved with this version, so everybody can see later why it was changed.">{(p) => <input {...p} className="fv-input" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />}</FormField>
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span className="text-secondary" style={{ fontSize: "0.82rem" }}>Version {doc.version}{doc.changed_by_name ? `, last changed by ${doc.changed_by_name}` : ""}{doc.updated_at ? ` on ${when(doc.updated_at)}` : ""}</span>

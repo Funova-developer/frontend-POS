@@ -19,7 +19,7 @@ export const isCash = (p: PaidFrom): boolean => PAID_FROM_TEXT[p].cash;
 export const BILL_TEXT: Record<BillType, { title: string; help: string }> = {
   none: { title: "No bill", help: "Tea, a small shop, a tip. Just write what it was for." },
   non_gst: { title: "Bill without GST", help: "A paper bill that has no GST on it. Add a photo of it." },
-  gst: { title: "GST bill", help: "A tax invoice with GST. Write the seller and bill details, and add a photo." },
+  gst: { title: "GST bill", help: "A tax invoice with GST. A photo of the bill is enough. You can add the details now or later." },
 };
 export const BILL_ORDER: BillType[] = ["none", "non_gst", "gst"];
 
@@ -41,9 +41,9 @@ export const splitTotal = (s: Split): number => s.taxable_paise + s.cgst_paise +
 export const looksLikeGstin = (g: string): boolean => /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/.test(g.trim().toUpperCase());
 
 // ------------------------------------------------------------------------------------------------------------------ periods
-export type Period = "today" | "yesterday" | "week" | "month" | "last_month" | "all" | "custom";
-export const PERIOD_TEXT: Record<Period, string> = { today: "Today", yesterday: "Yesterday", week: "Last 7 days", month: "This month", last_month: "Last month", all: "All time", custom: "Pick dates" };
-export const PERIOD_ORDER: Period[] = ["today", "yesterday", "week", "month", "last_month", "all", "custom"];
+export type Period = "today" | "yesterday" | "week" | "month" | "last_month" | "quarter" | "year" | "all" | "custom";
+export const PERIOD_TEXT: Record<Period, string> = { today: "Today", yesterday: "Yesterday", week: "Last 7 days", month: "This month", last_month: "Last month", quarter: "This quarter", year: "This year", all: "All time", custom: "Pick dates" };
+export const PERIOD_ORDER: Period[] = ["today", "yesterday", "week", "month", "last_month", "quarter", "year", "all", "custom"];
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -56,6 +56,8 @@ export function rangeFor(period: Period, today: string): { from: string; to: str
   if (period === "week") return { from: ymd(new Date(y, m - 1, d - 6)), to: today };
   if (period === "month") return { from: ymd(new Date(base.getFullYear(), base.getMonth(), 1)), to: today };
   if (period === "last_month") return { from: ymd(new Date(y, m - 2, 1)), to: ymd(new Date(y, m - 1, 0)) };
+  if (period === "quarter") return { from: ymd(new Date(y, Math.floor((m - 1) / 3) * 3, 1)), to: today };
+  if (period === "year") return { from: ymd(new Date(y, 0, 1)), to: today };
   return { from: "", to: "" };
 }
 
@@ -123,6 +125,11 @@ export function changeLines(changes: Record<string, [unknown, unknown]>): string
     if (!Array.isArray(pair)) continue;
     const name = FIELD_NAME[field] ?? field.replace(/_/g, " ");
     if (field === "category_id" || field === "shift_id") out.push(`${name} was changed`);
+    else if (field === "file") {
+      const bytes = /(\d+) bytes/.exec(String(pair[1] ?? ""))?.[1];
+      const kb = bytes ? Math.max(1, Math.round(Number(bytes) / 1024)) : null;
+      out.push(`A bill ${/pdf/i.test(String(pair[1])) ? "PDF" : "photo"} was added${kb ? ` (${kb} KB)` : ""}`);
+    }
     else out.push(`${name}: ${valueText(field, pair[0])} → ${valueText(field, pair[1])}`);
   }
   return out;
@@ -175,13 +182,11 @@ export function problemsOf(f: FormState): Problems {
   if (f.description.trim().length < 3) p.description = "Write what it was for, at least 3 letters.";
   if (f.paid_from === "drawer" && !f.shift_id) p.shift_id = "Choose the counter whose drawer paid.";
   if (f.bill_type === "gst") {
-    if (!f.paid_to.trim()) p.paid_to = "Write the name of the seller.";
-    if (!f.bill_number.trim()) p.bill_number = "Write the bill number.";
-    if (!f.bill_date) p.bill_date = "Write the date on the bill.";
-    else if (f.bill_date > f.today) p.bill_date = "The bill cannot be dated in the future.";
+    // seller, number, date and tax are all optional: the photo of the bill is enough, the rest can be added later
+    if (f.bill_date && f.bill_date > f.today) p.bill_date = "The bill cannot be dated in the future.";
     if (f.vendor_gstin.trim() && !looksLikeGstin(f.vendor_gstin)) p.vendor_gstin = "A GSTIN has 15 letters and digits, like 29ABCDE1234F1Z5.";
-    if (f.rateMode === "rate") { if (f.rateBp === null) p.rate = "Choose the GST rate on the bill."; }
-    else if (f.amountPaise) {
+    const typed = f.taxable !== null || f.cgst !== null || f.sgst !== null || f.igst !== null;
+    if (f.rateMode === "own" && typed && f.amountPaise) {
       const total = (f.taxable ?? 0) + (f.cgst ?? 0) + (f.sgst ?? 0) + (f.igst ?? 0);
       if (f.taxable === null) p.split = "Write the value before tax.";
       else if (total !== f.amountPaise) p.split = `The value and the tax add up to ${formatRupees(total)}, but the bill is ${formatRupees(f.amountPaise)}.`;
