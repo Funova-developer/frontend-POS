@@ -55,7 +55,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const me = await authApi.getMe();
-      setUser(me);
+      // Keep the same object when nothing changed. Everything that loads "for this user" runs again for a new one,
+      // and a refused request reloads the user, so a new object each time made an endless loop.
+      setUser((prev) => (JSON.stringify(prev) === JSON.stringify(me) ? prev : me));
       setBackendReachable(true);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {

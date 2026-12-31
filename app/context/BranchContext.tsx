@@ -28,9 +28,11 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
   const [all, setAll] = useState<Outlet[] | null>(null);
   const [chosen, setChosen] = useState("");
   const loading = isAuthenticated && !platform && all === null;
+  // Until a forced step is done (new password, two-step setup, new PIN) the server refuses everything else: do not ask.
+  const gated = Boolean(user?.must_change_password || user?.mfa?.setup_required || user?.pin_must_change);
 
   useEffect(() => {
-    if (!isAuthenticated || platform) return;
+    if (!isAuthenticated || platform || gated) return;
     let live = true;
     void (async () => {
       let list: Outlet[] = [];
@@ -43,7 +45,7 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
       if (live) setAll(list);
     })();
     return () => { live = false; };
-  }, [isAuthenticated, platform, user?.access?.outlets]);
+  }, [isAuthenticated, platform, gated, user?.access?.outlets]);
 
   const branches = useMemo(() => reachableBranches(all ?? [], user?.access), [all, user?.access]);
 
