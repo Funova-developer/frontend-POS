@@ -185,11 +185,14 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 export default function ConsoleLayout({ children }: { children: React.ReactNode }) {
+  // The frame reads the address. On pages with a changing part (/staff/[id]) that is only known in the browser, so it needs this boundary to build.
   return (
-    <SearchProvider>
-      <BranchProvider>
-        <Shell>{children}</Shell>
-      </BranchProvider>
-    </SearchProvider>
+    <Suspense fallback={<FullScreenMessage text="Loading..." />}>
+      <SearchProvider>
+        <BranchProvider>
+          <Shell>{children}</Shell>
+        </BranchProvider>
+      </SearchProvider>
+    </Suspense>
   );
 }
