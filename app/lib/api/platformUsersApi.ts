@@ -199,10 +199,9 @@ export const platformUsersApi = {
 
   createTenant(payload: {
     name: string;
-    slug?: string;
-    owner_name: string;
-    owner_email: string;
-    owner_password?: string;
+    slug: string;
+    /** Without a password the owner is invited by email and chooses one. */
+    owner: { name: string; email: string; password?: string };
   }) {
     return apiRequest<Record<string, unknown>>("/platform/tenants", {
       method: "POST",

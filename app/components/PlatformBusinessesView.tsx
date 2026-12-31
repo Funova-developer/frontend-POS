@@ -8,6 +8,13 @@ import { ApiError } from "../lib/apiClient";
 import PageHeader from "./PageHeader";
 import PasswordInput from "./PasswordInput";
 
+/** The business's short name in the system: small letters, digits and dashes, made from its name. */
+function slugOf(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60).replace(/^-+|-+$/g, "");
+  // A name with no Latin letters (Hindi, for example) still needs one.
+  return slug.length >= 2 ? slug : `business-${Date.now().toString(36)}`;
+}
+
 export default function PlatformBusinessesView() {
   const toast = useToast();
   const [tenants, setTenants] = useState<Array<Record<string, unknown>>>([]);
@@ -46,9 +53,8 @@ export default function PlatformBusinessesView() {
     try {
       await platformUsersApi.createTenant({
         name: name.trim(),
-        owner_name: ownerName.trim(),
-        owner_email: ownerEmail.trim(),
-        owner_password: ownerPassword.trim() || undefined,
+        slug: slugOf(name),
+        owner: { name: ownerName.trim(), email: ownerEmail.trim(), password: ownerPassword.trim() || undefined },
       });
       setName("");
       setOwnerName("");
@@ -57,7 +63,9 @@ export default function PlatformBusinessesView() {
       toast.success("Business created");
       await loadTenants();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to create business.");
+      // Say which field was refused and why, not only "Validation failed".
+      const why = err instanceof ApiError && Array.isArray(err.details) ? (err.details as { message?: string }[]).map((d) => d.message).filter(Boolean).join("; ") : "";
+      toast.error(why || (err instanceof ApiError ? err.message : "Failed to create business."));
     }
   };
 
