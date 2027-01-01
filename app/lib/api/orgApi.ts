@@ -91,7 +91,7 @@ export const orgApi = {
   createRole(payload: {
     name: string;
     key?: string;
-    description?: string;
+    description?: string | null;
     /** Start with everything this role can do (the new role is your own copy). */
     copy_from_role_id?: string;
     permissions?: Array<string | { key: string; limit?: number | null }>;
@@ -102,11 +102,15 @@ export const orgApi = {
     id: string,
     payload: {
       name?: string;
-      description?: string;
+      description?: string | null;
       permissions?: Array<string | { key: string; limit?: number | null }>;
     }
   ) {
     return apiRequest<Role>(`/roles/${id}`, { method: "PATCH", body: payload });
+  },
+  /** Delete a role the business made. Only when nobody has it (the server says 409 otherwise). */
+  deleteRole(id: string) {
+    return apiRequest<void>(`/roles/${id}`, { method: "DELETE" });
   },
   /** "Edit" on a built-in role: this business gets its own version and its people move onto it. */
   customizeRole(id: string) {
