@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FaChartLine, FaCalendarCheck, FaCalendarAlt, FaClipboardList, FaCog, FaFingerprint, FaFileAlt, FaIdBadge, FaUserClock, FaUsers } from "react-icons/fa";
+import { FaCalendarCheck, FaCalendarAlt, FaChartLine, FaClipboardList, FaCog, FaIdBadge, FaMoneyCheckAlt, FaUserClock, FaUsers, FaFingerprint } from "react-icons/fa";
 import "../attendance.css";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
@@ -11,9 +11,8 @@ import { useOutletChoice } from "../lib/useOutletChoice";
 import LoginSync from "./attendance/LoginSync";
 import KioskPanel from "./attendance/KioskPanel";
 import MyPanel from "./attendance/MyPanel";
-import OverviewTab from "./attendance/OverviewTab";
-import ReportsTab from "./attendance/ReportsTab";
-import PunchesTab from "./attendance/PunchesTab";
+import InsightsTab, { type InsightPart } from "./attendance/InsightsTab";
+import PayrollTab from "./attendance/PayrollTab";
 import RegisterTab from "./attendance/RegisterTab";
 import RequestsTab from "./attendance/RequestsTab";
 import SetupTab from "./attendance/SetupTab";
@@ -24,11 +23,21 @@ import PageHeader from "./PageHeader";
 import Select from "./ui/Select";
 import { EmptyState, ErrorState, LoadingState } from "./ui/StateBoxes";
 
-const TABS = ["today", "overview", "register", "reports", "requests", "staff", "punches", "setup", "counter", "me"] as const;
+const TABS = ["today", "month", "team", "requests", "insights", "payroll", "setup", "counter", "me"] as const;
 type Tab = (typeof TABS)[number];
-const LABEL: Record<Tab, string> = { today: "Today", overview: "Overview", register: "Register", reports: "Reports", requests: "Requests", staff: "Staff", punches: "Punches", setup: "Setup", counter: "Counter punch", me: "My day" };
-
-const ICON: Record<Tab, React.ReactNode> = { today: <FaCalendarCheck />, overview: <FaChartLine />, register: <FaCalendarAlt />, reports: <FaFileAlt />, requests: <FaClipboardList />, staff: <FaUsers />, punches: <FaFingerprint />, setup: <FaCog />, counter: <FaUserClock />, me: <FaIdBadge /> };
+const LABEL: Record<Tab, string> = { today: "Today", month: "Month", team: "Team", requests: "Requests", insights: "Insights", payroll: "Payroll", setup: "Setup", counter: "Counter punch", me: "My day" };
+const ICON: Record<Tab, React.ReactNode> = { today: <FaCalendarCheck />, month: <FaCalendarAlt />, team: <FaUsers />, requests: <FaClipboardList />, insights: <FaChartLine />, payroll: <FaMoneyCheckAlt />, setup: <FaCog />, counter: <FaFingerprint />, me: <FaIdBadge /> };
+/** One plain line under the tabs saying what the screen is for. */
+const INTRO: Partial<Record<Tab, string>> = {
+  today: "Tap Present, Half day or Absent next to a name. Everything else is optional.",
+  month: "The whole month for everyone. Tap a square to see or fix a day.",
+  team: "The people who work here.",
+  requests: "Leave and day-fix requests that wait for your answer.",
+  payroll: "Work the salary out from attendance, check it, then mark it paid.",
+  setup: "Set these once. You can change them any time.",
+};
+/** Old links and bookmarks keep working. */
+const ALIAS: Record<string, { tab: Tab; part?: InsightPart }> = { register: { tab: "month" }, staff: { tab: "team" }, overview: { tab: "insights", part: "charts" }, reports: { tab: "insights", part: "download" }, punches: { tab: "insights", part: "punches" } };
 
 /** Who came to work: the board of the day, the monthly register, staff, every punch, and how the outlet takes attendance. */
 export default function AttendanceView() {
@@ -54,6 +63,7 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
   const caps = {
     view: can("attendance.view", outletId), mark: can("attendance.mark", outletId), manage: can("attendance.manage", outletId), kiosk: can("attendance.kiosk", outletId),
     erase: can("attendance.employee.erase", outletId), lock: can("attendance.month.lock", outletId), business: can("attendance.manage"),
+    payView: can("payroll.view", outletId), payManage: can("payroll.manage", outletId), payPay: can("payroll.pay", outletId), payEnable: can("payroll.enable", outletId),
   };
   const [refresh, setRefresh] = useState(0);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -61,14 +71,21 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState({ leave: 0, corrections: 0 });
   const changed = useCallback(() => setRefresh((n) => n + 1), []);
-  const on = (k: "feat_requests" | "feat_punches" | "feat_overview" | "feat_reports" | "allow_kiosk") => (settings ? settings[k] : false);
-  // Each tab shows only to people whose role allows it: the owner sees all, everyone else only what the owner has given them.
+  const on = (k: "feat_requests" | "feat_punches" | "feat_overview" | "feat_reports" | "feat_payroll" | "allow_kiosk") => (settings ? settings[k] : false);
+  const [linked, setLinked] = useState<boolean | null>(null);
+  useEffect(() => { let live = true; void api.me().then((m) => { if (live) setLinked(m.linked); }).catch(() => { if (live) setLinked(false); }); return () => { live = false; }; }, [api]);
+  // Each tab shows only to people whose role allows it, and only if the owner switched the feature on.
+  const insightParts: InsightPart[] = [caps.manage && on("feat_overview") ? "charts" : null, caps.manage && on("feat_reports") ? "download" : null, caps.mark && on("feat_punches") ? "punches" : null].filter((x): x is InsightPart => x !== null);
   const allowed: Record<Tab, boolean> = {
-    today: caps.view, register: caps.view, staff: caps.view, requests: caps.mark && on("feat_requests"), punches: caps.mark && on("feat_punches"),
-    overview: caps.manage && on("feat_overview"), reports: caps.manage && on("feat_reports"), setup: caps.manage, counter: caps.kiosk && on("allow_kiosk"), me: true,
+    today: caps.view, month: caps.view, team: caps.view, requests: caps.mark && on("feat_requests"), insights: insightParts.length > 0,
+    payroll: on("feat_payroll") && caps.payView, setup: caps.manage, counter: caps.kiosk && on("allow_kiosk"), me: false,
   };
+  const others = TABS.filter((t) => allowed[t]);
+  allowed.me = linked === true || others.length === 0;
   const visible = TABS.filter((t) => allowed[t]);
-  const raw = params.get("tab"); const tab: Tab = (visible as readonly string[]).includes(raw ?? "") ? (raw as Tab) : visible[0] ?? "me";
+  const raw = params.get("tab"); const legacy = raw ? ALIAS[raw] : undefined;
+  const wanted = (legacy?.tab ?? raw ?? "") as string;
+  const tab: Tab = (visible as readonly string[]).includes(wanted) ? (wanted as Tab) : visible[0] ?? "me";
   const today = todayYmd();
 
 
@@ -105,14 +122,14 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
       )}
 
       {caps.manage && <LoginSync api={api} outletId={outletId} onChanged={changed} />}
-      {tab === "today" && <TodayTab api={api} outletId={outletId} refreshKey={refresh} canMark={caps.mark} today={today} onChanged={changed} onGo={go} />}
-      {tab === "overview" && <OverviewTab api={api} refreshKey={refresh} today={today} />}
-      {tab === "reports" && <ReportsTab api={api} refreshKey={refresh} today={today} outletName={outletName} />}
-      {tab === "register" && <RegisterTab api={api} refreshKey={refresh} canMark={caps.mark} canLock={caps.lock} today={today} onChanged={changed} />}
+      {INTRO[tab] && <p className="at-intro">{INTRO[tab]}</p>}
+      {tab === "today" && <TodayTab api={api} outletId={outletId} refreshKey={refresh} canMark={caps.mark} canManage={caps.manage} today={today} onChanged={changed} onGo={go} />}
+      {tab === "month" && <RegisterTab api={api} refreshKey={refresh} canMark={caps.mark} canLock={caps.lock} today={today} onChanged={changed} />}
+      {tab === "team" && <StaffTab api={api} refreshKey={refresh} outletId={outletId} shifts={shifts} defaultWeeklyOff={settings?.weekly_off ?? [0]} canManage={caps.manage} canErase={caps.erase} onChanged={changed} />}
       {tab === "requests" && <RequestsTab api={api} refreshKey={refresh} canMark={caps.mark} today={today} waiting={waiting} onChanged={changed} />}
-      {tab === "staff" && <StaffTab api={api} refreshKey={refresh} outletId={outletId} shifts={shifts} defaultWeeklyOff={settings?.weekly_off ?? [0]} canManage={caps.manage} canErase={caps.erase} onChanged={changed} />}
-      {tab === "punches" && <PunchesTab api={api} refreshKey={refresh} canMark={caps.mark} canManage={caps.manage} onChanged={changed} />}
-      {tab === "setup" && (settings ? <SetupTab api={api} settings={settings} outletName={outletName} canManage={caps.manage} canBusiness={caps.business} onSettings={setSettings} onChanged={changed} /> : problem ? null : <LoadingState />)}
+      {tab === "insights" && <InsightsTab api={api} refreshKey={refresh} today={today} outletName={outletName} parts={insightParts} first={legacy?.part && insightParts.includes(legacy.part) ? legacy.part : insightParts[0]} canMark={caps.mark} canManage={caps.manage} onChanged={changed} />}
+      {tab === "payroll" && <PayrollTab api={api} refreshKey={refresh} today={today} outletName={outletName} canManage={caps.payManage} canPay={caps.payPay} onChanged={changed} />}
+      {tab === "setup" && (settings ? <SetupTab api={api} settings={settings} outletName={outletName} canManage={caps.manage} canBusiness={caps.business} canPayroll={caps.payEnable} onSettings={setSettings} onChanged={changed} /> : problem ? null : <LoadingState label="Opening setup..." />)}
       {tab === "counter" && <KioskPanel api={api} enabled={settings ? settings.allow_kiosk : true} />}
       {tab === "me" && <MyPanel api={api} refreshKey={refresh} onChanged={changed} />}
     </div>

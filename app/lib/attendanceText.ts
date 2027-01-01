@@ -254,7 +254,18 @@ const ERROR_TEXT: Record<string, string> = {
   REQUEST_NOT_YOURS: "You can take back only your own request that nobody answered yet.",
   TOO_MANY_REQUESTS: "Too many tries. Wait a minute and try again.",
   RATE_LIMITED: "Too many tries. Wait a minute and try again.",
+  PAYROLL_OFF: "Payroll is switched off. The owner can switch it on in Setup.",
+  OWNER_ONLY: "Only the owner can switch payroll on or off.",
+  PAY_MISSING: "Some people have no pay set. Set their pay, work the payroll out again, then check it.",
+  RUN_NOT_FOUND: "This payroll is not there any more. Reload.",
+  RUN_NOT_CHECKED: "Check the payroll before paying it.",
+  RUN_CHANGED: "Something changed after you checked (attendance, pay, an advance or a bonus). Work it out again, look at it, check it, then pay.",
+  RUN_PAID: "This month is already paid, so it cannot change. Use the next month.",
+  ADVANCE_NOT_FOUND: "This advance is not there any more. Reload.",
+  ADVANCE_CLOSED: "This advance is already closed.",
+  ADJUSTMENT_NOT_FOUND: "This bonus or deduction is not there any more. Reload.",
 };
+
 export function attendanceErrorText(code: string | undefined, fallback: string, details?: unknown): string {
   if ((code === "CODE_OR_PIN_WRONG" || code === "LEAVE_BALANCE" || code === "LEAVE_OVERLAP") && fallback) return fallback; // the server says how many tries or days, and which dates
   if (code === "EMPLOYEE_HAS_HISTORY") {
@@ -407,3 +418,24 @@ export function historyLine(h: { action: string; before: Record<string, unknown>
   if ((b.note ?? null) !== (a.note ?? null) && a.note !== undefined) changes.push(a.note ? `Note: ${String(a.note)}` : "Note removed");
   return { title, changes };
 }
+
+// ---- payroll
+export const PAY_TYPE_TEXT: Record<"monthly" | "daily" | "hourly", { title: string; unit: string; help: string }> = {
+  monthly: { title: "Monthly salary", unit: "a month", help: "A fixed salary. Cut for days he did not come." },
+  daily: { title: "Daily wage", unit: "a day", help: "A wage for every day that counts." },
+  hourly: { title: "Per hour", unit: "an hour", help: "A rate for every hour he worked." },
+};
+export const PAY_WARNING_TEXT: Record<string, string> = {
+  NO_PAY_SET: "Pay is not set",
+  ONE_PUNCH_DAYS: "A day has only one punch, so it is not counted",
+  UNMARKED_ABSENT: "Some days are not marked and count as absent",
+  DEDUCTION_MORE_THAN_PAY: "Deductions are more than the pay",
+};
+/** "1,250.50" or "1250" typed by a person, in paise. `null` if it is not a sensible amount. */
+export function rupeesToPaise(v: string): number | null {
+  const t = v.replace(/[,\s₹]/g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  const p = Math.round(Number(t) * 100);
+  return p > 0 && p <= 10_000_000_000 ? p : null;
+}
+export const paiseToInput = (p: number | null | undefined): string => (p === null || p === undefined ? "" : String(Math.round(p) / 100));

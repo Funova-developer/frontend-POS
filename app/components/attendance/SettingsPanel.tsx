@@ -13,7 +13,7 @@ import { Note, Toggle } from "./shared";
 const num = (v: string): number | null => (v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v));
 
 /** How the outlet takes attendance (which ways of punching are on) and its rules (hours, late, overtime, how far back a manager may edit). */
-export default function SettingsPanel({ api, settings, canManage, onSaved }: { api: AttendanceApi; settings: Settings; canManage: boolean; onSaved: (s: Settings) => void }) {
+export default function SettingsPanel({ api, settings, canManage, canPayroll, onSaved }: { api: AttendanceApi; settings: Settings; canManage: boolean; canPayroll: boolean; onSaved: (s: Settings) => void }) {
   const { busy, run } = useAction();
   const [s, setS] = useState<Settings>(settings);
   const [err, setErr] = useState<string | null>(null);
@@ -58,6 +58,7 @@ export default function SettingsPanel({ api, settings, canManage, onSaved }: { a
         <Toggle checked={s.feat_punches} disabled={!canManage} onChange={(v) => set("feat_punches", v)} title="List of every punch" help="See each punch, dismiss a wrong one, add one by hand." />
         <Toggle checked={s.feat_overview} disabled={!canManage} onChange={(v) => set("feat_overview", v)} title="Overview with charts" help="Attendance rate, late arrivals and the days people miss." />
         <Toggle checked={s.feat_reports} disabled={!canManage} onChange={(v) => set("feat_reports", v)} title="Reports and downloads" help="Summary and day-wise reports as Excel, CSV or print." />
+        <Toggle checked={s.feat_payroll} disabled={!canPayroll} onChange={(v) => set("feat_payroll", v)} title="Payroll (owner only)" help={canPayroll ? "Salary, advances, bonus and payslips worked out from attendance." : "Only the owner can switch payroll on or off."} />
       </section>
 
       <section className="pos-surface-muted rounded-3 p-3" aria-labelledby="att-ways">
@@ -108,6 +109,9 @@ export default function SettingsPanel({ api, settings, canManage, onSaved }: { a
         <div className="row g-3">
           <div className="col-6 col-md-4"><FormField label="Full day (minutes)" hint={`= ${minutesText(s.full_day_minutes)} of work`}>{(p) => <input type="number" min={60} max={1440} className="fv-input w-100" disabled={!canManage} value={s.full_day_minutes} onChange={(e) => set("full_day_minutes", num(e.target.value) ?? 480)} {...p} />}</FormField></div>
           <div className="col-6 col-md-4"><FormField label="Half day (minutes)" hint={`= ${minutesText(s.half_day_minutes)}. Less than this is absent.`}>{(p) => <input type="number" min={30} max={1440} className="fv-input w-100" disabled={!canManage} value={s.half_day_minutes} onChange={(e) => set("half_day_minutes", num(e.target.value) ?? 240)} {...p} />}</FormField></div>
+        </div>
+        <details className="mt-3 at-more"><summary>More rules (late, overtime, how far back a manager may edit)</summary>
+        <div className="row g-3 mt-1">
           <div className="col-6 col-md-4"><FormField label="Two punches count as one if closer than (minutes)" hint="Stops a double tap. 0 turns it off.">{(p) => <input type="number" min={0} max={60} className="fv-input w-100" disabled={!canManage} value={s.double_punch_minutes} onChange={(e) => set("double_punch_minutes", num(e.target.value) ?? 0)} {...p} />}</FormField></div>
           <div className="col-6 col-md-4"><FormField label="Late is counted after (minutes)" hint="He is on time up to this long after the shift starts.">{(p) => <input type="number" min={0} max={240} className="fv-input w-100" disabled={!canManage} value={s.grace_late_minutes} onChange={(e) => set("grace_late_minutes", num(e.target.value) ?? 0)} {...p} />}</FormField></div>
           <div className="col-6 col-md-4"><FormField label="Early leaving is counted after (minutes)" hint="Leaving this much before the end is fine.">{(p) => <input type="number" min={0} max={240} className="fv-input w-100" disabled={!canManage} value={s.grace_early_minutes} onChange={(e) => set("grace_early_minutes", num(e.target.value) ?? 0)} {...p} />}</FormField></div>
@@ -115,6 +119,7 @@ export default function SettingsPanel({ api, settings, canManage, onSaved }: { a
         </div>
         <div className="mt-2"><Toggle checked={s.overtime_on} disabled={!canManage} onChange={(v) => set("overtime_on", v)} title="Count overtime" help="Time worked after the full day is written as overtime." /></div>
         {s.overtime_on && <div className="row g-3"><div className="col-6 col-md-4"><FormField label="Overtime starts after (minutes)" hint={`= ${minutesText(s.overtime_after_minutes)} of work`}>{(p) => <input type="number" min={60} max={1440} className="fv-input w-100" disabled={!canManage} value={s.overtime_after_minutes} onChange={(e) => set("overtime_after_minutes", num(e.target.value) ?? 540)} {...p} />}</FormField></div></div>}
+        </details>
         <FormField label="Usual weekly day off" hint="New staff start with these days off. Each person can have his own." className="mt-3">
           {() => <div className="d-flex flex-wrap gap-2" role="group" aria-label="Usual weekly day off">{DAY_SHORT.map((d, i) => { const on = s.weekly_off.includes(i); return <button key={d} type="button" disabled={!canManage} aria-pressed={on} title={DAY_NAMES[i]} className={`pos-pill ${on ? "active" : ""}`} onClick={() => set("weekly_off", on ? s.weekly_off.filter((x) => x !== i) : [...s.weekly_off, i])}>{d}</button>; })}</div>}
         </FormField>

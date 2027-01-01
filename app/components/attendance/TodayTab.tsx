@@ -13,6 +13,7 @@ import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import StatusChip from "../ui/StatusChip";
 import { Kpi } from "./AttKit";
 import AbsentDialog from "./AbsentDialog";
+import GuideCard from "./GuideCard";
 import BulkDialog from "./BulkDialog";
 import MarkDialog from "./MarkDialog";
 import { DayNav, errText, Note, PersonCell, StatusPill } from "./shared";
@@ -33,8 +34,8 @@ const matches = (p: BoardPerson, f: Filter): boolean => {
 };
 
 /** Who is in, who is late, who did not come: the screen a manager keeps open during the day. */
-export default function TodayTab({ api, outletId, refreshKey, canMark, today, onChanged, onGo }: {
-  api: AttendanceApi; outletId: string; refreshKey: number; canMark: boolean; today: string; onChanged: () => void; onGo: (tab: "punches") => void;
+export default function TodayTab({ api, outletId, refreshKey, canMark, canManage, today, onChanged, onGo }: {
+  api: AttendanceApi; outletId: string; refreshKey: number; canMark: boolean; canManage: boolean; today: string; onChanged: () => void; onGo: (tab: "team" | "setup" | "insights") => void;
 }) {
   const [date, setDate] = useState(today);
   const [board, setBoard] = useState<Board | null>(null);
@@ -86,6 +87,7 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, today, on
   if (error && !board) return <ErrorState message={error} onRetry={() => void load()} />;
   if (!board) return <LoadingState label="Opening the board..." />;
   const c = board.counts;
+  if (c.total === 0) return <GuideCard canManage={canManage} onTeam={() => onGo("team")} onSetup={() => onGo("setup")} />;
   const fix = board.people.filter((p) => matches(p, "fix")).length;
 
   return (
@@ -96,7 +98,7 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, today, on
       {board.unmatched_punches > 0 && (
         <Note tone="warning">
           <span className="d-inline-flex flex-wrap align-items-center gap-2"><FaExclamationTriangle aria-hidden="true" />{board.unmatched_punches} punch{board.unmatched_punches === 1 ? "" : "es"} came from a machine but no staff member has that machine number.
-            <button type="button" className="btn btn-link p-0 align-baseline" onClick={() => onGo("punches")}>See them</button></span>
+            <button type="button" className="btn btn-link p-0 align-baseline" onClick={() => onGo("insights")}>See them</button></span>
         </Note>
       )}
 
@@ -128,7 +130,7 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, today, on
       )}
 
       {c.total === 0 ? (
-        <EmptyState title="No staff yet" description="Add the people who work at this outlet in the Staff tab. They are then marked here every day." />
+        <EmptyState title="No staff yet" description="Add the people who work at this outlet in the Team tab. They are then marked here every day." />
       ) : people.length === 0 ? (
         <EmptyState title="Nobody here" description={q ? "No one matches your search." : "No one fits this filter."} action={<Button variant="secondary" onClick={() => { setFilter("all"); setQ(""); }}>Show everyone</Button>} />
       ) : (

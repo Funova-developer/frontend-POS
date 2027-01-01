@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  addDays, addMonths, attendanceErrorText, balanceLine, correctionProblems, leaveProblems, historyLine, loginsToAdd, loginReport, rangeText, daysText, expandCode, initials, minutesText, monthLabel, parseImport, pinOk, qrLink, registerStats, shiftMinutes, shiftText, staffProblems, timeOk, weekdayOf, weeklyOffText,
+  addDays, addMonths, attendanceErrorText, rupeesToPaise, paiseToInput, balanceLine, correctionProblems, leaveProblems, historyLine, loginsToAdd, loginReport, rangeText, daysText, expandCode, initials, minutesText, monthLabel, parseImport, pinOk, qrLink, registerStats, shiftMinutes, shiftText, staffProblems, timeOk, weekdayOf, weeklyOffText,
 } from "./attendanceText.ts";
 
 describe("minutes and days", () => {
@@ -186,4 +186,16 @@ describe("history of a day", () => {
   it("unknown actions still read well", () => {
     assert.equal(historyLine({ action: "some_new_thing", before: null, after: null }).title, "Some new thing");
   });
+});
+
+it("payroll: rupees typed by a person become paise, and nonsense is refused", () => {
+  assert.equal(rupeesToPaise("18000"), 1_800_000);
+  assert.equal(rupeesToPaise(" ₹1,250.50 "), 125_050);
+  assert.equal(rupeesToPaise("0"), null);
+  assert.equal(rupeesToPaise("-5"), null);
+  assert.equal(rupeesToPaise("12.345"), null);
+  assert.equal(rupeesToPaise("abc"), null);
+  assert.equal(paiseToInput(125_050), "1250.5");
+  assert.equal(paiseToInput(null), "");
+  assert.match(attendanceErrorText("RUN_CHANGED", ""), /Work it out again/);
 });
