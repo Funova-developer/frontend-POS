@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { FaArrowLeft, FaExclamationTriangle } from "react-icons/fa";
+import {
+  FaArrowLeft, FaCalendarAlt, FaCalendarCheck, FaClock, FaEnvelope, FaExclamationTriangle, FaHistory, FaKey,
+  FaMapMarkerAlt, FaPhoneAlt, FaShieldAlt, FaUserShield, FaDesktop, FaUser,
+} from "react-icons/fa";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../context/AuthContext";
 import { orgApi } from "../../lib/api/orgApi";
@@ -15,21 +18,33 @@ import Button from "../ui/Button";
 import StatusChip from "../ui/StatusChip";
 import { fullDate, timeAgo } from "../profile/shared";
 import AccessTab from "./AccessTab";
+import AttendanceTab from "./AttendanceTab";
 import ActivityTab from "./ActivityTab";
 import OverviewTab from "./OverviewTab";
 import SecurityTab from "./SecurityTab";
 import SessionsTab from "./SessionsTab";
 import type { StaffCtx } from "./shared";
 import { placeLabel, riskOf, signInLabel } from "../../lib/staffText";
+import { protectionScore } from "../../lib/staffAttendance";
 import "../../staff.css";
+import "../../staffProfile.css";
 
-const TABS = ["overview", "access", "security", "sessions", "activity"] as const;
+const TABS = ["overview", "access", "attendance", "security", "sessions", "activity"] as const;
 const TAB_LABEL: Record<(typeof TABS)[number], string> = {
   overview: "Overview",
   access: "Access",
+  attendance: "Attendance",
   security: "Sign-in & security",
   sessions: "Sessions",
   activity: "Activity",
+};
+const TAB_ICON: Record<(typeof TABS)[number], React.ReactNode> = {
+  overview: <FaUser size={12} />,
+  access: <FaUserShield size={12} />,
+  attendance: <FaCalendarCheck size={12} />,
+  security: <FaKey size={12} />,
+  sessions: <FaDesktop size={12} />,
+  activity: <FaHistory size={12} />,
 };
 const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "neutral"> = { active: "success", disabled: "warning", locked: "danger", archived: "neutral" };
 const STATUS_LABEL: Record<string, string> = { active: "Active", disabled: "Disabled", locked: "Locked", archived: "Archived" };
@@ -110,36 +125,50 @@ export default function StaffProfile({ id }: { id: string }) {
   const place = placeLabel({ roles: liveRoles });
   const risk = riskOf(user);
 
+  const prot = protectionScore(user);
+  const ringTone = prot.score >= 100 ? "good" : prot.score >= 60 ? "mid" : "low";
+  const visibleTabs = TABS.filter((t) => t !== "attendance" || hasPerm("attendance.view"));
+
   return (
-    <div className="d-flex flex-column gap-3">
+    <div className="sp d-flex flex-column gap-3">
       <div>
         {back}
-        <div className="pos-surface p-4 d-flex flex-wrap align-items-center gap-3">
-          <Avatar name={user.name} size={56} />
-          <div className="flex-grow-1 min-w-0">
-            <div className="d-flex flex-wrap align-items-center gap-2">
-              <h1 className="h4 fw-bold mb-0">{user.name}</h1>
-              <StatusChip tone={STATUS_TONE[user.status] ?? "neutral"}>{STATUS_LABEL[user.status] ?? user.status}</StatusChip>
-              {isSelf && <StatusChip tone="info" dot={false}>You</StatusChip>}
+        <header className="sp-hero">
+          <div className="sp-cover" aria-hidden />
+          <div className="sp-hero-body">
+            <div className={`sp-avatar is-${user.status}`}>
+              <Avatar name={user.name} size={92} />
+              <i className="sp-dot" aria-hidden />
             </div>
-            <div className="d-flex flex-wrap gap-1 mt-2">
-              {roleNames.length === 0 ? (
-                <StatusChip tone="neutral" dot={false}>No role</StatusChip>
-              ) : (
-                roleNames.map((n) => <StatusChip key={n} tone="neutral" dot={false}>{n}</StatusChip>)
-              )}
+            <div className="sp-id">
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <h1 className="sp-name">{user.name}</h1>
+                <StatusChip tone={STATUS_TONE[user.status] ?? "neutral"}>{STATUS_LABEL[user.status] ?? user.status}</StatusChip>
+                {isSelf && <StatusChip tone="info" dot={false}>You</StatusChip>}
+              </div>
+              <div className="sp-roles">
+                {roleNames.length === 0 ? <span className="sp-role none">No role yet</span> : roleNames.map((n) => <span key={n} className="sp-role">{n}</span>)}
+              </div>
+              <ul className="sp-facts">
+                {user.email && <li><FaEnvelope size={11} aria-hidden /> {user.email}</li>}
+                {user.phone && <li><FaPhoneAlt size={11} aria-hidden /> {user.phone}</li>}
+                {!user.email && !user.phone && <li><FaKey size={11} aria-hidden /> Counter PIN only</li>}
+                <li><FaMapMarkerAlt size={11} aria-hidden /> Works at {place.full}</li>
+                <li><FaKey size={11} aria-hidden /> Signs in with {signInLabel(user).toLowerCase()}</li>
+                <li><FaClock size={11} aria-hidden /> Last sign-in {user.last_login_at ? timeAgo(user.last_login_at) : "never"}</li>
+                {user.created_at && <li><FaCalendarAlt size={11} aria-hidden /> Added {fullDate(user.created_at)}</li>}
+              </ul>
             </div>
-            <div className="mt-2" style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
-              {user.email || user.phone || "Counter PIN only"}
-              {" · "}Works at {place.full}
-              {" · "}Signs in with {signInLabel(user).toLowerCase()}
-            </div>
-            <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-              Last sign-in {user.last_login_at ? timeAgo(user.last_login_at) : "never"}
-              {user.created_at ? ` · Added ${fullDate(user.created_at)}` : ""}
-            </div>
+            <button type="button" className={`sp-protect is-${ringTone}`} onClick={() => setTab("security")} aria-label={`Account protection ${prot.score} percent. Open sign-in and security.`}>
+              <span className="sp-ring" style={{ "--p": String(prot.score) } as React.CSSProperties} aria-hidden><b>{prot.score}%</b></span>
+              <span className="sp-protect-text">
+                <strong>{prot.todo.length === 0 ? "Well protected" : "Needs protection"}</strong>
+                <span>{prot.todo.length === 0 ? "Everything is switched on." : prot.todo.slice(0, 2).join(", ") + " missing"}</span>
+              </span>
+              <FaShieldAlt size={13} aria-hidden className="sp-protect-ico" />
+            </button>
           </div>
-        </div>
+        </header>
       </div>
 
       {risk && (
@@ -169,17 +198,19 @@ export default function StaffProfile({ id }: { id: string }) {
         </div>
       )}
 
-      <div role="tablist" aria-label="Staff profile sections" className="fv-tabs">
-        {TABS.map((t) => (
-          <button key={t} type="button" role="tab" id={`staff-p-${t}`} aria-selected={tab === t} aria-controls={`staff-pp-${t}`} className="fv-tab" onClick={() => setTab(t)}>
+      <div role="tablist" aria-label="Staff profile sections" className="sp-tabs">
+        {visibleTabs.map((t) => (
+          <button key={t} type="button" role="tab" id={`staff-p-${t}`} aria-selected={tab === t} aria-controls={`staff-pp-${t}`} className="sp-tab" onClick={() => setTab(t)}>
+            {TAB_ICON[t]}
             {TAB_LABEL[t]}
           </button>
         ))}
       </div>
 
       <div role="tabpanel" id={`staff-pp-${tab}`} aria-labelledby={`staff-p-${tab}`}>
-        {tab === "overview" && <OverviewTab ctx={ctx} />}
+        {tab === "overview" && <OverviewTab ctx={ctx} onTab={(t) => setTab(t as (typeof TABS)[number])} />}
         {tab === "access" && <AccessTab ctx={ctx} version={version} />}
+        {tab === "attendance" && <AttendanceTab ctx={ctx} />}
         {tab === "security" && <SecurityTab ctx={ctx} />}
         {tab === "sessions" && <SessionsTab ctx={ctx} version={version} />}
         {tab === "activity" && <ActivityTab ctx={ctx} version={version} />}

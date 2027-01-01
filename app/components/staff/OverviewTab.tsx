@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FaLockOpen, FaUserCheck, FaUserSlash } from "react-icons/fa";
+import { FaCheckCircle, FaExclamationCircle, FaIdCard, FaLockOpen, FaUserCheck, FaUserCog, FaUserSlash } from "react-icons/fa";
 import { useRouter } from "next/navigation";
 import { useToast } from "../../context/ToastContext";
 import { OffboardingPreview } from "../../lib/api/types";
@@ -15,6 +15,8 @@ import SecretDialog from "../ui/SecretDialog";
 import OffboardingSummary from "../OffboardingSummary";
 import { fullDate, SectionCard, timeAgo } from "../profile/shared";
 import type { StaffCtx } from "./shared";
+import { protectionScore } from "../../lib/staffAttendance";
+import { placeLabel } from "../../lib/staffText";
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -25,7 +27,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-export default function OverviewTab({ ctx }: { ctx: StaffCtx }) {
+export default function OverviewTab({ ctx, onTab }: { ctx: StaffCtx; onTab?: (tab: string) => void }) {
   const { user, canEdit, reload } = ctx;
   const toast = useToast();
   const router = useRouter();
@@ -68,8 +70,12 @@ export default function OverviewTab({ ctx }: { ctx: StaffCtx }) {
     }
   };
 
+  const prot = protectionScore(user);
+  const lines = (user.roles?.length ? user.roles : (user.assignments ?? []).filter((a) => a.status !== "ended")) as Array<{ role_name?: string; scope_type?: string; scope_name?: string | null; ends_at?: string | null }>;
+
   return (
-    <div className="d-flex flex-column gap-0">
+    <div className="sp-two">
+      <div className="d-flex flex-column gap-0 sp-main">
       <SecretDialog open={Boolean(pin)} title={`Counter PIN for ${user.name}`} subtitle="Share this one-time PIN privately." secretLabel="One-time counter PIN" secretValue={pin || ""} onClose={() => setPin(null)} />
       {confirm && (
         <ConfirmDialog
@@ -90,7 +96,7 @@ export default function OverviewTab({ ctx }: { ctx: StaffCtx }) {
         />
       )}
 
-      <SectionCard title="Details" description="How to reach this person.">
+      <SectionCard title="Details" description="How to reach this person." icon={<FaIdCard size={15} />}>
         {canEdit ? (
           <form
             className="row g-3 align-items-end"
@@ -123,7 +129,7 @@ export default function OverviewTab({ ctx }: { ctx: StaffCtx }) {
       </SectionCard>
 
       {canEdit && (
-        <SectionCard title="Account status" description="Pause the account, or take the person off the team.">
+        <SectionCard title="Account status" description="Pause the account, or take the person off the team." icon={<FaUserCog size={15} />}>
           <div className="d-flex flex-wrap gap-2">
             {user.status === "disabled" && (
               <Button variant="success" size="sm" leftIcon={<FaUserCheck size={12} />} onClick={() => void run(() => usersApi.enableUser(user.id), { success: "Enabled.", onSuccess: reload })}>Enable</Button>
@@ -161,6 +167,34 @@ export default function OverviewTab({ ctx }: { ctx: StaffCtx }) {
           Need a change? Ask someone with more access, or <button type="button" className="btn btn-link p-0 align-baseline" style={{ fontSize: "inherit" }} onClick={() => router.push("/staff")}>go back to the list</button>.
         </div>
       )}
+      </div>
+
+      <aside className="sp-side" aria-label="At a glance">
+        <section className="sp-card">
+          <header className="sp-card-head"><h3>Roles and places</h3>{onTab && <button type="button" className="sp-linkbtn" onClick={() => onTab("access")}>Manage</button>}</header>
+          {lines.length === 0 ? (
+            <div className="sp-muted">No role yet. Give one on the Access tab.</div>
+          ) : (
+            <ul className="sp-rolelist">
+              {lines.map((l, i) => (
+                <li key={i}>
+                  <strong>{l.role_name}</strong>
+                  <span>{placeLabel({ roles: [{ role_name: l.role_name ?? "", scope_type: (l.scope_type ?? "outlet") as "tenant" | "property" | "outlet", scope_name: l.scope_name ?? null }] }).full}</span>
+                  {l.ends_at && <em>until {fullDate(l.ends_at)}</em>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="sp-card">
+          <header className="sp-card-head"><h3>Protection</h3>{onTab && <button type="button" className="sp-linkbtn" onClick={() => onTab("security")}>Open</button>}</header>
+          <div className="sp-meter" aria-hidden><i style={{ width: `${prot.score}%` }} /></div>
+          <ul className="sp-checks">
+            {prot.done.map((d) => <li key={d} className="ok"><FaCheckCircle size={13} aria-hidden /> {d}</li>)}
+            {prot.todo.map((d) => <li key={d} className="todo"><FaExclamationCircle size={13} aria-hidden /> {d} is missing</li>)}
+          </ul>
+        </section>
+      </aside>
     </div>
   );
 }

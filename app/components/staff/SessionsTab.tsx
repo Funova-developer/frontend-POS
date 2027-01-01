@@ -53,6 +53,7 @@ export default function SessionsTab({ ctx, version }: { ctx: StaffCtx; version: 
 
   return (
     <SectionCard
+      icon={<FaDesktop size={15} />}
       title="Where they are signed in"
       description="Phones, tablets, counters and browsers that are signed in right now."
       status={mayEnd && sessions.length > 0 ? <Button variant="danger-soft" size="sm" onClick={() => setConfirmAll(true)}>Sign out everywhere</Button> : undefined}
@@ -86,9 +87,9 @@ export default function SessionsTab({ ctx, version }: { ctx: StaffCtx; version: 
       {loaded && !error && sessions.length === 0 && <div className="text-center py-4" style={{ color: "var(--text-secondary)", fontSize: "0.86rem" }}>Not signed in anywhere right now.</div>}
       <div className="d-flex flex-column gap-2">
         {sessions.map((s) => (
-          <div key={s.id} className="pos-surface-muted pos-row-hover p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+          <div key={s.id} className="sp-session">
             <div className="d-flex align-items-center gap-3">
-              <span style={{ color: "var(--accent)" }} aria-hidden="true">{icon(s)}</span>
+              <span className="sp-session-ico" aria-hidden="true">{icon(s)}</span>
               <div>
                 <div className="fw-semibold" style={{ fontSize: "0.88rem" }}>
                   {s.device_name || s.user_agent || "Unknown device"}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FaKey, FaShieldAlt } from "react-icons/fa";
+import { FaEnvelope, FaKey, FaShieldAlt } from "react-icons/fa";
 import { useAuth } from "../../context/AuthContext";
 import { PendingEmailChange } from "../../lib/api/types";
 import { orgApi } from "../../lib/api/orgApi";
@@ -92,7 +92,7 @@ export default function SecurityTab({ ctx }: { ctx: StaffCtx }) {
     <div className="d-flex flex-column gap-0">
       <SecretDialog open={Boolean(secret)} title={secret?.title || ""} subtitle={secret?.subtitle} secretLabel={secret?.label || "Secret"} secretValue={secret?.value || ""} onClose={() => setSecret(null)} />
 
-      <SectionCard title="Password and counter PIN" description="How this person proves who they are.">
+      <SectionCard icon={<FaKey size={15} />} title="Password and counter PIN" description="How this person proves who they are.">
         <Row title="Password" text={user.email ? "Set a temporary password to share privately, or email a link so they choose their own." : "This person has no email, so they sign in with a counter PIN only."}>
           {canEdit && user.email && (
             <>
@@ -116,6 +116,7 @@ export default function SecurityTab({ ctx }: { ctx: StaffCtx }) {
       </SectionCard>
 
       <SectionCard
+        icon={<FaShieldAlt size={15} />}
         title="Two-step sign-in"
         description="A code from an authenticator app, asked after the password."
         status={<StatusChip tone={twoStepOn ? "success" : req?.required ? "warning" : "neutral"}>{twoStepOn ? "On" : req?.required ? "Required, not set up" : "Off"}</StatusChip>}
@@ -196,7 +197,7 @@ export default function SecurityTab({ ctx }: { ctx: StaffCtx }) {
         />
       )}
 
-      <SectionCard title="Email address" description="Where sign-in links and security notices go.">
+      <SectionCard icon={<FaEnvelope size={15} />} title="Email address" description="Where sign-in links and security notices go.">
         <Row title={user.email || "No email on this account"} text={pending?.new_email ? `Waiting for confirmation: ${pending.new_email}` : user.email ? "A change is only made after the new address confirms it." : "Add one if they will sign in on the website."}>
           {canEdit && !pending?.new_email && <Button variant="secondary" size="sm" onClick={() => setEmailOpen(true)}>{user.email ? "Change email" : "Add email"}</Button>}
           {canEdit && pending?.new_email && (

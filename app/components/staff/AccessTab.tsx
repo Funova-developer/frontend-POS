@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FaArrowRight, FaDownload, FaTrash } from "react-icons/fa";
+import { FaArrowRight, FaDownload, FaExchangeAlt, FaTrash, FaUserShield } from "react-icons/fa";
 import { Outlet, RoleAssignment, ScopeType } from "../../lib/api/types";
 import { usersApi } from "../../lib/api/usersApi";
 import { ApiError } from "../../lib/apiClient";
@@ -119,6 +119,7 @@ export default function AccessTab({ ctx, version }: { ctx: StaffCtx; version: nu
       )}
 
       <SectionCard
+        icon={<FaUserShield size={15} />}
         title="Roles and where they apply"
         description="What this person is allowed to do, and at which outlet, property or the whole business."
         status={<Button variant="secondary" size="sm" leftIcon={<FaDownload size={11} />} onClick={() => void run(() => usersApi.exportUserAssignments(user.id, { format: "csv" }), {})}>Export CSV</Button>}
@@ -150,7 +151,7 @@ export default function AccessTab({ ctx, version }: { ctx: StaffCtx; version: nu
       </SectionCard>
 
       {canEdit && (
-        <SectionCard title="Give another role" description="You can only give a role you hold yourself, at places where you hold it.">
+        <SectionCard icon={<FaUserShield size={15} />} title="Give another role" description="You can only give a role you hold yourself, at places where you hold it.">
           {giveable.length === 0 ? (
             <div style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}>There is no role you are allowed to give.</div>
           ) : (
@@ -200,7 +201,7 @@ export default function AccessTab({ ctx, version }: { ctx: StaffCtx; version: nu
       )}
 
       {canEdit && (
-        <SectionCard title="Move to another outlet" description="Their roles at the old outlet move to the new one. Roles for the whole business or a property are not touched.">
+        <SectionCard icon={<FaExchangeAlt size={15} />} title="Move to another outlet" description="Their roles at the old outlet move to the new one. Roles for the whole business or a property are not touched.">
           {movable.length === 0 ? (
             <div style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}>
               {user.status === "archived" ? "Archived people cannot be moved." : "This person has no role tied to a single outlet, so there is nothing to move."}

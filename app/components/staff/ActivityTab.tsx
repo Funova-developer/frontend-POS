@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FaDownload } from "react-icons/fa";
+import { FaDownload, FaHistory } from "react-icons/fa";
 import { AuditHistoryEntry } from "../../lib/api/types";
 import { usersApi } from "../../lib/api/usersApi";
 import { describeAudit } from "../../lib/auditText";
@@ -45,6 +45,7 @@ export default function ActivityTab({ ctx, version }: { ctx: StaffCtx; version: 
 
   return (
     <SectionCard
+      icon={<FaHistory size={15} />}
       title="Activity"
       description="Everything that was done to this person or by this person."
       status={
@@ -70,11 +71,12 @@ export default function ActivityTab({ ctx, version }: { ctx: StaffCtx; version: 
       {loaded && !error && items.length === 0 && (
         <div className="text-center py-4" style={{ color: "var(--text-secondary)", fontSize: "0.86rem" }}>Nothing recorded yet.</div>
       )}
-      <div className="d-flex flex-column gap-2">
+      <div className="sp-timeline">
         {items.map((h) => {
           const d = describeAudit(h);
           return (
-            <div key={h.id} className="pos-surface-muted p-2 px-3" style={{ fontSize: "0.84rem" }}>
+            <div key={h.id} className="sp-tl">
+              <span className="sp-tl-dot" aria-hidden />
               <div className="fw-semibold">{d.sentence}</div>
               {d.details.length > 0 && <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>{d.details.join(" · ")}</div>}
               <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)" }}>{d.when}{d.where ? ` · ${d.where}` : ""}</div>
