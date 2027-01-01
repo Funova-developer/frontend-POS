@@ -73,7 +73,7 @@ export default function ActivityTab({ ctx, version }: { ctx: StaffCtx; version: 
     else groups.push({ key: k, title: dayTitle(h.created_at), rows: [h] });
   }
   const FILTERS: Array<{ v: typeof relation; label: string }> = [
-    { v: "both", label: "Everything" },
+    { v: "both", label: "All" },
     { v: "about", label: "Done to them" },
     { v: "by", label: "Done by them" },
   ];

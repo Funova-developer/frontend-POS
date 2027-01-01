@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./AuthContext";
 import { orgApi } from "../lib/api/orgApi";
@@ -9,6 +10,10 @@ import { pickActive, reachableBranches } from "../lib/branchChoice";
 
 /** The key the setup pages (menu, tables, settings) read their outlet from, so they open on the branch chosen at the top. */
 const SETUP_KEY = "funova_setup_outlet_id";
+const ALL_KEY = "funova_scope_all";
+
+/** Pages about people can look at every branch together. Pages that need one branch (counter, cash, menu) never do. */
+export const pageSupportsAll = (pathname: string) => pathname === "/staff" || pathname.startsWith("/staff/invitations");
 
 interface BranchContextValue {
   branches: Outlet[];
@@ -18,6 +23,11 @@ interface BranchContextValue {
   /** True when there is more than one branch to choose from. */
   canSwitch: boolean;
   setActive: (id: string) => void;
+  /** True on pages that can show every branch at once (the staff list). */
+  supportsAll: boolean;
+  /** True when "All outlets" is chosen and the page supports it. */
+  allSelected: boolean;
+  chooseAll: () => void;
 }
 
 const BranchContext = createContext<BranchContextValue | undefined>(undefined);
@@ -27,6 +37,10 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
   const platform = user?.realm === "platform" || Boolean(user?.is_platform_admin);
   const [all, setAll] = useState<Outlet[] | null>(null);
   const [chosen, setChosen] = useState("");
+  const pathname = usePathname();
+  const [scopeAll, setScopeAll] = useState(() => {
+    try { return sessionStorage.getItem(ALL_KEY) !== "0"; } catch { return true; }
+  });
   const loading = isAuthenticated && !platform && all === null;
 
   useEffect(() => {
@@ -63,12 +77,21 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
   }, [activeId]);
 
   const setActive = useCallback((id: string) => {
-    if (branches.some((b) => b.id === id)) setChosen(id);
+    if (!branches.some((b) => b.id === id)) return;
+    setChosen(id);
+    setScopeAll(false);
+    try { sessionStorage.setItem(ALL_KEY, "0"); } catch { /* ignore */ }
   }, [branches]);
+  const chooseAll = useCallback(() => {
+    setScopeAll(true);
+    try { sessionStorage.setItem(ALL_KEY, "1"); } catch { /* ignore */ }
+  }, []);
+  const supportsAll = pageSupportsAll(pathname || "") && branches.length > 1;
+  const allSelected = supportsAll && scopeAll;
 
   const value = useMemo<BranchContextValue>(() => ({
-    branches, activeId, active: branches.find((b) => b.id === activeId) ?? null, loading, canSwitch: branches.length > 1, setActive,
-  }), [branches, activeId, loading, setActive]);
+    branches, activeId, active: branches.find((b) => b.id === activeId) ?? null, loading, canSwitch: branches.length > 1, setActive, supportsAll, allSelected, chooseAll,
+  }), [branches, activeId, loading, setActive, supportsAll, allSelected, chooseAll]);
 
   return <BranchContext.Provider value={value}>{children}</BranchContext.Provider>;
 }

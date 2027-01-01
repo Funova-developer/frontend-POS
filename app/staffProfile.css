@@ -217,7 +217,7 @@
 .sp-device-facts dd { margin: 0; font-size: 0.82rem; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
 
 /* filter pills (Activity) */
-.sp-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg-surface-muted); border: 1px solid var(--sp-line); }
+.sp-seg { margin-bottom: 16px; display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg-surface-muted); border: 1px solid var(--sp-line); }
 .sp-seg button { border: 0; padding: 7px 14px; border-radius: 9px; background: transparent; font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); }
 .sp-seg button[aria-pressed="true"] { background: var(--bg-surface); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .sp-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -257,3 +257,5 @@
 .fv-modal.fv-modal .fv-modal-head { padding-bottom: 1rem; border-bottom: 1px solid var(--border-color); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 6%, var(--bg-surface)), var(--bg-surface)); }
 .fv-modal.fv-modal .fv-modal-foot { background: var(--bg-surface-muted); border-top: 1px solid var(--border-color); }
 @media (max-width: 640px) { .fv-modal.fv-modal { border-radius: 22px 22px 0 0; } .sp-tl { flex-wrap: wrap; } .sp-tl-when { text-align: left; margin-left: 54px; } .sp-setrow-act { width: 100%; } }
+
+.sp-seg + .sp-empty, .sp-seg + .sp-loading, .sp-seg + .alert { margin-top: 0; }

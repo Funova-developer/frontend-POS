@@ -1,7 +1,7 @@
 "use client";
 
 import Modal from "./ui/Modal";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FaDownload,
   FaEnvelope,
@@ -22,6 +22,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
+import { useBranch } from "../context/BranchContext";
 import { useToast } from "../context/ToastContext";
 import SecretDialog from "./ui/SecretDialog";
 import ConfirmDialog from "./ui/ConfirmDialog";
@@ -117,6 +118,18 @@ export default function UsersView({ searchQuery, pendingInvites = null, addSigna
   const [attentionFilter, setAttentionFilter] = useState(() => urlParams.get("attention") === "1");
   const [pageSize, setPageSize] = useState<10 | 25 | 50>(() => (Number(urlParams.get("size")) === 10 ? 10 : Number(urlParams.get("size")) === 50 ? 50 : 25));
   const [page, setPage] = useState(() => Math.max(1, Number(urlParams.get("page")) || 1));
+  // The branch chosen at the top of the page filters this list; "All outlets" there shows everyone.
+  const { activeId: topOutlet, allSelected, supportsAll } = useBranch();
+  const topKey = supportsAll && !allSelected ? topOutlet : "";
+  const seenTop = useRef<string | null>(null);
+  useEffect(() => {
+    const first = seenTop.current === null;
+    if (!first && seenTop.current === topKey) return;
+    seenTop.current = topKey;
+    if (first && (urlParams.get("outlet") || !topKey)) return;
+    const t = setTimeout(() => { setOutletFilter(topKey); setPage(1); }, 0);
+    return () => clearTimeout(t);
+  }, [topKey, urlParams]);
   const [showMore, setShowMore] = useState(() => Boolean(urlParams.get("added") || urlParams.get("twostep") || urlParams.get("never")));
   const moreCount = [addedFilter, mfaFilter, neverFilter ? "1" : ""].filter(Boolean).length;
   const filterCount = moreCount + [roleFilter, outletFilter, statusFilter !== "all" ? "1" : "", attentionFilter ? "1" : "", localQuery].filter(Boolean).length;
