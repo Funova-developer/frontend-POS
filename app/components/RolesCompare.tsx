@@ -66,26 +66,54 @@ export default function RolesCompare({ roles }: { roles: Role[] }) {
     <div className="rl-compare">
       <section className="rl-card" aria-label="How much each role can do">
         <div className="rl-card-head">
-          <h2>How much each role can do</h2>
-          <span className="rl-muted">Out of {TOTAL} things. Each colour is one group.</span>
+          <h2>Who can do what</h2>
+          <span className="rl-muted">Out of {TOTAL} things. A darker square means the role can do more of that group.</span>
         </div>
-        <div className="rl-bars">
-          {bars.map((b) => (
-            <div key={b.role.id} className="rl-barrow">
-              <span className="rl-barname" title={b.role.name}>{b.role.name}</span>
-              <span className="rl-stack" role="img" aria-label={`${b.role.name}: ${b.total} of ${TOTAL}`}>
-                {b.parts.filter((p) => p.n > 0).map((p) => (
-                  <i key={p.id} style={{ width: `${(p.n / TOTAL) * 100}%`, background: lookOf(p.id).color }} title={`${p.title}: ${p.n}`} />
-                ))}
-              </span>
-              <span className="rl-barnum"><b>{b.total}</b> of {TOTAL}</span>
+        <div className="rl-map-scroll">
+          <div className="rl-map" style={{ "--cols": PERMISSION_GROUPS.length } as React.CSSProperties} role="table" aria-label="Coverage of each role by group">
+            <div className="rl-map-row rl-map-head" role="row">
+              <span role="columnheader" className="rl-map-first">Role</span>
+              {PERMISSION_GROUPS.map((g) => (
+                <span key={g.id} role="columnheader" className="rl-map-col" style={{ "--g": lookOf(g.id).color } as React.CSSProperties} title={g.title}>
+                  <GroupIcon id={g.id} />
+                  <em>{g.title}</em>
+                </span>
+              ))}
             </div>
-          ))}
+            {bars.map((b) => {
+              const pct = Math.round((b.total / TOTAL) * 100);
+              return (
+                <div key={b.role.id} className="rl-map-row" role="row">
+                  <span role="rowheader" className="rl-map-first">
+                    <span className="rl-donut" style={{ "--p": pct } as React.CSSProperties} aria-hidden><b>{pct}%</b></span>
+                    <span className="rl-map-name">
+                      <strong title={b.role.name}>{b.role.name}</strong>
+                      <em>{b.total} of {TOTAL} things</em>
+                    </span>
+                  </span>
+                  {b.parts.map((p, i) => {
+                    const total = PERMISSION_GROUPS[i].items.length;
+                    const share = total ? p.n / total : 0;
+                    return (
+                      <span
+                        key={p.id}
+                        role="cell"
+                        className={`rl-heat ${p.n === 0 ? "none" : share === 1 ? "full" : ""}`}
+                        style={{ "--g": lookOf(p.id).color, "--s": `${Math.round(10 + share * 62)}%` } as React.CSSProperties}
+                        title={`${b.role.name} · ${p.title}: ${p.n} of ${total}`}
+                      >
+                        {p.n === 0 ? "–" : share === 1 ? <FaCheck size={11} aria-label="All" /> : <>{p.n}<small>/{total}</small></>}
+                      </span>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
         </div>
-        <div className="rl-legend">
-          {PERMISSION_GROUPS.map((g) => (
-            <span key={g.id}><i style={{ background: lookOf(g.id).color }} />{g.title}</span>
-          ))}
+        <div className="rl-map-key" aria-hidden="true">
+          <span>Less</span><i style={{ opacity: 0.25 }} /><i style={{ opacity: 0.5 }} /><i style={{ opacity: 0.8 }} /><i /><span>More</span>
+          <span className="rl-map-key-tick"><FaCheck size={9} /> = the whole group</span>
         </div>
       </section>
 
