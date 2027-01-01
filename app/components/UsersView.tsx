@@ -642,8 +642,8 @@ export default function UsersView({ searchQuery, pendingInvites = null, addSigna
             )}
           </div>
         </div>
-        <div className="d-flex flex-wrap align-items-center gap-2">
-          <div className="df-seg-group overflow-auto align-self-start">
+        <div className="sf-filters">
+          <div className="df-seg-group overflow-auto">
             {(["all", "active", "disabled", "locked", "archived"] as const).map((st) => (
               <button
                 key={st}
@@ -660,12 +660,12 @@ export default function UsersView({ searchQuery, pendingInvites = null, addSigna
           </div>
           <button
             type="button"
-            className={`fv-chip-btn ${attentionFilter ? "is-on" : ""}`}
+            className={`fv-chip-btn sf-attn ${attentionFilter ? "is-on" : ""}`}
             aria-pressed={attentionFilter}
             onClick={() => { setAttentionFilter((v) => !v); setPage(1); }}
           >
-            <FaExclamationTriangle size={11} className="me-1" aria-hidden="true" />
-            Need a look
+            <FaExclamationTriangle size={11} aria-hidden="true" />
+            <span>Need a look</span>
           </button>
           <Button variant={showMore || moreCount ? "soft" : "secondary"} size="sm" aria-expanded={showMore} onClick={() => setShowMore((v) => !v)}>
             More filters{moreCount ? ` (${moreCount})` : ""}

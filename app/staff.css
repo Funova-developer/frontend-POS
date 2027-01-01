@@ -44,8 +44,14 @@
 .sf-link:hover { text-decoration: underline; }
 .sf-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
-/* ---- Quick filter chips ---- */
-.sf-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* ---- Status pills, "Need a look" and "More filters": one row, one height, nothing wraps inside a button ---- */
+.sf-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sf-filters > * { min-height: 40px; box-sizing: border-box; }
+.sf-filters .df-seg-group { align-self: center; }
+.sf-filters .btn, .sf-filters button { white-space: nowrap; }
+.sf-attn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 14px; font-size: .8rem; font-weight: 600; border-radius: var(--radius-btn); line-height: 1; }
+.sf-attn svg { flex: 0 0 auto; color: #d97706; }
+.sf-attn.is-on svg { color: inherit; }
 
 /* ---- Empty state ---- */
 .sf-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 36px 16px; text-align: center; color: var(--text-secondary); }
