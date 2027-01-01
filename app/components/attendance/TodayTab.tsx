@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FaCheckCircle, FaClock, FaExclamationTriangle, FaSearch, FaUserClock, FaUserTimes, FaUsers } from "react-icons/fa";
 import type { AttendanceApi, Board, BoardPerson } from "../../lib/api/attendanceApi";
@@ -164,6 +165,7 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, canManage
                     </span>
                   )}
                   {canEdit && !inactive && !mineRow && <span className="text-secondary" style={{ fontSize: "0.76rem" }} title="Someone above you marks this person">Above your level</span>}
+                  <Link className="btn btn-sm btn-outline-secondary" href={`/attendance/staff/${p.employee_id}?outlet=${outletId}`} title="Open his full page">Profile</Link>
                   <Button size="sm" variant="ghost" onClick={() => setOpen(p.employee_id)}>{canEdit && mineRow ? "Details" : "Open"}</Button>
                 </span>
               </div>

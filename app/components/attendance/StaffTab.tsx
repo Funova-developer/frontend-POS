@@ -7,7 +7,7 @@ import { staffLine, STAFF_STATUS_TEXT, weeklyOffText } from "../../lib/attendanc
 import Button from "../ui/Button";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
 import StatusChip from "../ui/StatusChip";
-import StaffDetailDialog from "./StaffDetailDialog";
+import { useRouter } from "next/navigation";
 import LoginPicker from "./LoginPicker";
 import StaffForm from "./StaffForm";
 import { errText, PersonCell } from "./shared";
@@ -16,7 +16,7 @@ type Show = "active" | "disabled" | "left" | "all";
 const SHOW_TEXT: Record<Show, string> = { active: "Working", disabled: "Switched off", left: "Left", all: "Everyone" };
 
 /** The people who work at the outlet: add, change, switch off, mark as left, move, delete. */
-export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWeeklyOff, canManage, canErase, payrollOn, ways, canPayManage, onChanged }: {
+export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWeeklyOff, canManage, payrollOn, ways, canPayManage, onChanged }: {
   api: AttendanceApi; refreshKey: number; outletId: string; shifts: Shift[]; defaultWeeklyOff: number[]; canManage: boolean; canErase: boolean; payrollOn: boolean; ways: { counter: boolean; device: boolean; app: boolean }; canPayManage: boolean; onChanged: () => void;
 }) {
   const [show, setShow] = useState<Show>("active");
@@ -25,7 +25,8 @@ export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWee
   const [data, setData] = useState<StaffPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<{ editing: Staff | null } | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const router = useRouter();
+  const go = (staffId: string) => router.push(`/attendance/staff/${staffId}?outlet=${outletId}`);
   const [picker, setPicker] = useState(false);
 
   useEffect(() => { const t = setTimeout(() => { setQNow(q.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
@@ -63,7 +64,7 @@ export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWee
             <thead><tr><th>Person</th><th>Shift</th><th>Day off</th>{ways.counter && <th>Counter PIN</th>}<th>Status</th></tr></thead>
             <tbody>
               {data.data.map((s) => (
-                <tr key={s.id} onClick={() => setOpen(s.id)} style={{ cursor: "pointer" }}>
+                <tr key={s.id} onClick={() => go(s.id)} style={{ cursor: "pointer" }}>
                   <td><PersonCell name={s.name} code={s.code} line={staffLine(s)} dim={s.status !== "active"} tone={s.status === "active" ? "success" : "neutral"} /></td>
                   <td className="text-nowrap">{s.shift_name ?? <span className="text-secondary">No fixed shift</span>}</td>
                   <td className="text-nowrap">{weeklyOffText(s.weekly_off)}</td>
@@ -79,8 +80,7 @@ export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWee
 
       {picker && <LoginPicker api={api} outletId={outletId} onClose={() => setPicker(false)} onChanged={changed} />}
       {form && <StaffForm api={api} outletId={outletId} editing={form.editing} shifts={shifts} defaultWeeklyOff={defaultWeeklyOff} payrollOn={payrollOn && canPayManage} onClose={() => setForm(null)}
-        onSaved={(s) => { setForm(null); changed(); setOpen(s.id); }} />}
-      {open && <StaffDetailDialog key={`${open}-${refreshKey}`} api={api} id={open} canManage={canManage} canErase={canErase} payrollOn={payrollOn} ways={ways} outletId={outletId} onClose={() => setOpen(null)} onEdit={(s) => setForm({ editing: s })} onChanged={changed} />}
+        onSaved={(s) => { setForm(null); changed(); go(s.id); }} />}
     </div>
   );
 }
