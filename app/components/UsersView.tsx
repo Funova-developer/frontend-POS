@@ -122,14 +122,15 @@ export default function UsersView({ searchQuery, pendingInvites = null, addSigna
   const { activeId: topOutlet, allSelected, supportsAll } = useBranch();
   const topKey = supportsAll && !allSelected ? topOutlet : "";
   const seenTop = useRef<string | null>(null);
+  const urlOutlet = useRef(urlParams.get("outlet") ?? "");
   useEffect(() => {
     const first = seenTop.current === null;
     if (!first && seenTop.current === topKey) return;
-    seenTop.current = topKey;
-    if (first && (urlParams.get("outlet") || !topKey)) return;
-    const t = setTimeout(() => { setOutletFilter(topKey); setPage(1); }, 0);
+    if (first && (urlOutlet.current || !topKey)) { seenTop.current = topKey; return; }
+    // "Seen" is only recorded when the change is really applied, so a re-render in between cannot lose it.
+    const t = setTimeout(() => { seenTop.current = topKey; setOutletFilter(topKey); setPage(1); }, 0);
     return () => clearTimeout(t);
-  }, [topKey, urlParams]);
+  }, [topKey]);
   const [showMore, setShowMore] = useState(() => Boolean(urlParams.get("added") || urlParams.get("twostep") || urlParams.get("never")));
   const moreCount = [addedFilter, mfaFilter, neverFilter ? "1" : ""].filter(Boolean).length;
   const filterCount = moreCount + [roleFilter, outletFilter, statusFilter !== "all" ? "1" : "", attentionFilter ? "1" : "", localQuery].filter(Boolean).length;
