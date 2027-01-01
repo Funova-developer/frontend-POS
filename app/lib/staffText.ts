@@ -27,6 +27,14 @@ export function signInLabel(u: Pick<IdentityUser, "email" | "has_pin">): string 
   return "Not set up";
 }
 
+/** The ways somebody can sign in, for the little icon pills: an email with a password, a counter PIN, or both. */
+export function signInMethods(u: Pick<IdentityUser, "email" | "has_pin">): ("email" | "pin")[] {
+  const out: ("email" | "pin")[] = [];
+  if (u.email) out.push("email");
+  if (u.has_pin) out.push("pin");
+  return out;
+}
+
 /** What to look at for somebody who can sign in today. Mirrors the server's "needs attention" rule, so the card and the row agree. */
 export function riskOf(u: Pick<IdentityUser, "status" | "email" | "has_pin" | "mfa_enabled">): { label: string; hint: string } | null {
   if (u.status !== "active" && u.status !== "locked") return null;

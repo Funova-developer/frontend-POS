@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lastSeenLabel, placeLabel, riskOf, roleLabel, signInLabel } from "./staffText.ts";
+import { lastSeenLabel, placeLabel, riskOf, roleLabel, signInLabel, signInMethods } from "./staffText.ts";
 
 const role = (role_name: string, scope_type: "tenant" | "property" | "outlet", scope_name: string | null = null) => ({ role_name, scope_type, scope_name });
 
@@ -46,4 +46,11 @@ test("last seen says now, how long ago, or never", () => {
   assert.equal(lastSeenLabel({ signed_in_now: true, last_login_at: null }, ago), "Signed in now");
   assert.equal(lastSeenLabel({ last_login_at: "2027-01-01" }, ago), "ago:2027-01-01");
   assert.equal(lastSeenLabel({ last_login_at: null }, ago), "Never signed in");
+});
+
+test("the sign-in pills follow what the person has", () => {
+  assert.deepEqual(signInMethods({ email: "a@b.in", has_pin: true }), ["email", "pin"]);
+  assert.deepEqual(signInMethods({ email: "a@b.in", has_pin: false }), ["email"]);
+  assert.deepEqual(signInMethods({ email: null, has_pin: true }), ["pin"]);
+  assert.deepEqual(signInMethods({ email: null, has_pin: false }), []);
 });

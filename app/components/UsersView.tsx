@@ -3,8 +3,8 @@
 import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
 import {
-  FaCheck,
   FaDownload,
+  FaEnvelope,
   FaExclamationTriangle,
   FaIdCard,
   FaInfoCircle,
@@ -12,6 +12,7 @@ import {
   FaLaptop,
   FaLockOpen,
   FaSearch,
+  FaShieldAlt,
   FaTrash,
   FaUserCheck,
   FaUserPlus,
@@ -37,7 +38,7 @@ import MenuButton, { MenuItem } from "./ui/MenuButton";
 import { timeAgo } from "../lib/format";
 import "../staff.css";
 import StaffSummary, { SummaryPick } from "./staff/StaffSummary";
-import { lastSeenLabel, placeLabel, riskOf, roleLabel, signInLabel } from "../lib/staffText";
+import { lastSeenLabel, placeLabel, riskOf, roleLabel, signInMethods } from "../lib/staffText";
 import { rolesForSignIn, rolesYouCanGive, scopeChoices } from "../lib/assignable";
 import { useAction } from "../lib/useAction";
 import { orgApi } from "../lib/api/orgApi";
@@ -843,7 +844,15 @@ export default function UsersView({ searchQuery, pendingInvites = null, addSigna
                         <div className="sf-sub sf-clip" title={place.full}>{place.short}</div>
                       </td>
                       <td>
-                        <div style={{ fontSize: "0.84rem" }}>{signInLabel(u)}</div>
+                        <div className="sf-methods">
+                          {signInMethods(u).map((m) => (
+                            <span key={m} className="sf-method">
+                              {m === "email" ? <FaEnvelope size={10} aria-hidden="true" /> : <FaKey size={10} aria-hidden="true" />}
+                              {m === "email" ? "Email" : "Counter PIN"}
+                            </span>
+                          ))}
+                          {signInMethods(u).length === 0 && <span className="sf-method">Not set up</span>}
+                        </div>
                         {risk ? (
                           <span className="sf-risk" title={risk.hint}>
                             <FaExclamationTriangle size={10} aria-hidden="true" />
@@ -851,7 +860,7 @@ export default function UsersView({ searchQuery, pendingInvites = null, addSigna
                           </span>
                         ) : u.status === "active" && u.email && u.mfa_enabled ? (
                           <span className="sf-safe" title="Two-step sign-in is on">
-                            <FaCheck size={10} aria-hidden="true" />
+                            <FaShieldAlt size={10} aria-hidden="true" />
                             Two-step on
                           </span>
                         ) : null}

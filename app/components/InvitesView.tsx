@@ -5,6 +5,7 @@ import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
 import { FaPaperPlane, FaRedo, FaTimes, FaUserPlus } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
+import "../staff.css";
 import { useToast } from "../context/ToastContext";
 import { orgApi } from "../lib/api/orgApi";
 import Button from "./ui/Button";
@@ -164,7 +165,7 @@ export default function InvitesView({ inviteSignal = 0 }: { inviteSignal?: numbe
 
       <div className="pos-surface p-3 p-md-4">
         <div className="table-responsive">
-          <table className="table pos-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
+          <table className="table pos-table sf-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
             <thead>
               <tr style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
                 <th>Person</th>
