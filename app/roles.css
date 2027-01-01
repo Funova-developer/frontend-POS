@@ -234,3 +234,6 @@
 .rl { min-width: 0; max-width: 100%; }
 .rl-card, .rl-compare-scroll, .rl-map { isolation: isolate; }
 .rl-card { overflow: hidden; }
+
+/* "min-w-0" is used across the app but Bootstrap does not define it, so define it once here */
+.min-w-0 { min-width: 0; }

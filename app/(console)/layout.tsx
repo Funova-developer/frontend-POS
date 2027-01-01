@@ -141,7 +141,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         isPlatformRealm={user?.realm === "platform" || Boolean(user?.is_platform_admin)}
       />
 
-      <div className="d-flex flex-column flex-grow-1 min-w-0">
+      <div className="d-flex flex-column flex-grow-1" style={{ minWidth: 0 }}>
         <Header
           title={active ? PAGE_TITLE[found as NavPageId] ?? PAGE_TITLE[active] : "Funova"}
           platform={user?.realm === "platform" || Boolean(user?.is_platform_admin)}
