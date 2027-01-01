@@ -1,0 +1,242 @@
+/*
+ * Roles and access page. Everything sits under .rl, so these rules win over the older .fv-* rules in globals.css
+ * without editing that file. Colours come from the theme variables, so light and dark look right.
+ */
+
+.rl { --rl-tint: color-mix(in srgb, var(--accent) 7%, var(--bg-surface)); --rl-line: var(--border-color); }
+
+/* ---------- header ---------- */
+.rl-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.rl-title { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 4px; color: var(--text-primary); }
+.rl-lead { margin: 0; max-width: 640px; font-size: 0.9rem; line-height: 1.5; color: var(--text-secondary); }
+.rl-muted { color: var(--text-secondary); font-size: 0.82rem; }
+
+/* ---------- switch between views ---------- */
+.rl .fv-modebar { align-self: flex-start; padding: 4px; gap: 2px; border-radius: 12px; background: var(--bg-surface-muted); border: 1px solid var(--rl-line); }
+.rl .fv-modebar button { padding: 7px 18px; border-radius: 9px; font-size: 0.86rem; }
+.rl .fv-modebar button:hover { color: var(--text-primary); }
+.rl .fv-modebar button[aria-pressed="true"] { background: var(--bg-surface); color: var(--text-primary); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.rl .fv-modebar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---------- layout ---------- */
+.rl .fv-roles { grid-template-columns: minmax(270px, 320px) 1fr; gap: 20px; }
+.rl .fv-people { grid-template-columns: minmax(280px, 360px) 1fr; }
+.rl .fv-roles-list, .rl .fv-people-list { position: static; max-height: none; overflow: visible; }
+.rl .fv-roles-list { gap: 6px; padding: 2px; }
+.rl .fv-people-rows { overflow: visible; }
+.rl-role-search { min-width: 0; width: 100%; margin-bottom: 4px; }
+.rl-list-label { margin: 10px 4px 2px; font-size: 0.74rem; font-weight: 600; color: var(--text-secondary); }
+
+/* ---------- role and person cards ---------- */
+.rl .fv-role-card { background: var(--bg-surface); border: 1px solid var(--rl-line); border-radius: 14px; padding: 12px 14px; transition: border-color 0.15s, background 0.15s, box-shadow 0.15s; }
+.rl .fv-role-card:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--rl-line)); transform: none; }
+.rl .fv-role-card.active { border-color: var(--accent); background: var(--rl-tint); box-shadow: 0 0 0 3px var(--accent-soft); }
+.rl .fv-role-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rl .fv-role-ico { background: var(--accent-soft); color: var(--accent); border-radius: 10px; }
+.rl .fv-role-meta { gap: 8px; }
+
+/* ---------- detail panel ---------- */
+.rl .fv-roles-detail { background: var(--bg-surface); border: 1px solid var(--rl-line); border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.rl .fv-role-head { gap: 12px; }
+.rl-role-title { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; margin: 0; color: var(--text-primary); }
+.rl-role-sub { margin: 4px 0 0; font-size: 0.88rem; line-height: 1.5; color: var(--text-secondary); max-width: 560px; }
+
+/* ---------- numbers above the tabs ---------- */
+.rl-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.rl-stat { --c: var(--accent); position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--c) 28%, var(--rl-line)); border-radius: 14px; background: color-mix(in srgb, var(--c) 8%, var(--bg-surface)); min-width: 0; }
+.rl-stat.s-green { --c: #16a34a; } .rl-stat.s-blue { --c: #2563eb; } .rl-stat.s-amber { --c: #d97706; } .rl-stat.s-violet { --c: #7c3aed; }
+.rl-stat .ico { grid-row: span 2; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 18%, var(--bg-surface)); color: var(--c); }
+.rl-stat .k { font-size: 0.74rem; color: var(--text-secondary); }
+.rl-stat .v { font-size: 1.3rem; font-weight: 700; line-height: 1.2; color: var(--text-primary); }
+.rl-stat .v small { font-size: 0.76rem; font-weight: 500; color: var(--text-secondary); }
+.rl-stat .v.t { font-size: 0.92rem; font-weight: 600; }
+.rl-stat .bar { grid-column: 1 / -1; margin-top: 10px; height: 6px; border-radius: 6px; background: color-mix(in srgb, var(--c) 16%, var(--bg-surface)); overflow: hidden; }
+.rl-stat .bar i { display: block; height: 100%; border-radius: 6px; background: var(--c); transition: width 0.25s ease; }
+
+/* ---------- notes ---------- */
+.rl .fv-note { border-radius: 12px; background: var(--bg-surface-muted); border: 1px solid var(--rl-line); }
+.rl .fv-note-warn { background: color-mix(in srgb, #f59e0b 14%, var(--bg-surface)); border-color: color-mix(in srgb, #f59e0b 35%, var(--rl-line)); color: var(--text-primary); }
+
+/* ---------- the "how much is allowed" bar (the old rule in globals.css turned it into a tiny dot) ---------- */
+.rl .fv-meter { display: block; grid-template-columns: none; gap: 0; margin-top: 8px; height: 6px; width: min(260px, 100%); border-radius: 6px; background: var(--bg-surface-muted); border: 1px solid var(--rl-line); overflow: hidden; }
+.rl .fv-meter span { display: block; height: 100%; border-radius: 6px; background: var(--accent); transition: width 0.25s ease; }
+.rl .fv-perm-top { align-items: center; }
+
+/* ---------- permission groups ---------- */
+.rl .fv-perm-group { border-radius: 14px; border: 1px solid var(--rl-line); background: var(--bg-surface); }
+.rl .fv-perm-group-head { padding: 13px 16px; }
+.rl .fv-perm-group-head:hover { background: var(--bg-surface-muted); }
+.rl .fv-perm-group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rl .fv-perm-body { background: var(--bg-surface); }
+.rl .fv-perm-row { padding: 12px 16px; }
+.rl .fv-perm-row.on { background: color-mix(in srgb, var(--accent) 4%, var(--bg-surface)); }
+.rl .fv-perm-row.chg-added { background: color-mix(in srgb, #16a34a 11%, var(--bg-surface)); }
+.rl .fv-perm-row.chg-removed { background: color-mix(in srgb, #dc2626 10%, var(--bg-surface)); }
+.rl .fv-perm-row.chg-limit { background: color-mix(in srgb, #f59e0b 12%, var(--bg-surface)); }
+.rl .fv-switch-track { background: color-mix(in srgb, var(--text-secondary) 35%, var(--bg-surface)); }
+.rl .fv-switch input:checked + .fv-switch-track { background: var(--accent); }
+.rl .fv-tag.add { background: color-mix(in srgb, #16a34a 18%, var(--bg-surface)); color: var(--text-primary); }
+.rl .fv-tag.rem { background: color-mix(in srgb, #dc2626 16%, var(--bg-surface)); color: var(--text-primary); }
+.rl .fv-tag.lim { background: color-mix(in srgb, #f59e0b 20%, var(--bg-surface)); color: var(--text-primary); }
+.rl .fv-diff.add { background: color-mix(in srgb, #16a34a 14%, var(--bg-surface)); color: var(--text-primary); border-color: color-mix(in srgb, #16a34a 35%, var(--rl-line)); }
+.rl .fv-diff.rem { background: color-mix(in srgb, #dc2626 12%, var(--bg-surface)); color: var(--text-primary); border-color: color-mix(in srgb, #dc2626 35%, var(--rl-line)); }
+.rl .fv-diff.lim { background: color-mix(in srgb, #f59e0b 16%, var(--bg-surface)); color: var(--text-primary); border-color: color-mix(in srgb, #f59e0b 40%, var(--rl-line)); }
+.rl .fv-diff.zero { background: var(--bg-surface-muted); color: var(--text-secondary); }
+
+/* ---------- people of a role ---------- */
+.rl .fv-holder { border-radius: 14px; background: var(--bg-surface); }
+.rl .fv-holder:hover { background: var(--rl-tint); }
+
+/* ---------- save bar ---------- */
+.rl .fv-savebar { background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--accent); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); }
+.rl .fv-savebar .fv-btn-ghost { color: var(--text-secondary); }
+.rl .fv-savebar .fv-btn-ghost:hover:not(:disabled) { background: var(--bg-surface-muted); color: var(--text-primary); }
+
+/* ---------- compare roles ---------- */
+.rl-compare { display: flex; flex-direction: column; gap: 12px; }
+.rl-compare-bar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.rl-check { display: inline-flex; align-items: center; gap: 8px; font-size: 0.86rem; color: var(--text-primary); cursor: pointer; }
+.rl-check input { width: 16px; height: 16px; accent-color: var(--accent); }
+.rl-compare-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rl-pill { border: 1px solid var(--rl-line); background: var(--bg-surface); color: var(--text-secondary); border-radius: 999px; padding: 4px 12px; font-size: 0.8rem; font-weight: 600; transition: background 0.15s, color 0.15s, border-color 0.15s; }
+.rl-pill:hover { border-color: var(--accent); color: var(--text-primary); }
+.rl-pill[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast, #fff); }
+.rl-pill:focus-visible, .rl-linkbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rl-linkbtn { border: 0; background: transparent; color: var(--accent); font-size: 0.8rem; font-weight: 600; padding: 2px 4px; }
+
+.rl-compare-scroll { overflow-x: auto; overflow-y: visible; border: 1px solid var(--rl-line); border-radius: 14px; background: var(--bg-surface); }
+.rl-compare-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.86rem; color: var(--text-primary); }
+.rl-compare-table th, .rl-compare-table td { min-width: 96px; padding: 9px 10px; border-bottom: 1px solid var(--rl-line); background: var(--bg-surface); text-align: center; white-space: nowrap; }
+.rl-compare-table thead th { background: var(--bg-surface-muted); vertical-align: bottom; }
+.rl-compare-table .rl-cmp-first { position: sticky; left: 0; z-index: 2; min-width: 230px; max-width: 280px; box-shadow: 6px 0 10px -8px rgba(0,0,0,.25); text-align: left; font-weight: 500; white-space: normal; border-right: 1px solid var(--rl-line); }
+.rl-compare-table thead .rl-cmp-first { font-weight: 700; }
+.rl-cmp-role { display: block; font-weight: 700; }
+.rl-cmp-sub { display: block; font-size: 0.72rem; font-weight: 500; color: var(--text-secondary); }
+.rl-cmp-group th, .rl-cmp-group td { background: color-mix(in srgb, var(--g) 9%, var(--bg-surface)); font-weight: 700; font-size: 0.82rem; }
+.rl-cmp-group .rl-cmp-first { display: table-cell; white-space: normal; line-height: 1.3; }
+.rl-cmp-group .rl-gico { margin-right: 8px; vertical-align: middle; }
+.rl-compare-table tbody tr:hover th, .rl-compare-table tbody tr:hover td { background: var(--rl-tint); }
+.rl-cmp-yes { display: inline-flex; align-items: center; gap: 6px; }
+.rl-tick { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, #16a34a 18%, var(--bg-surface)); color: #16a34a; }
+.rl-cmp-yes em { font-style: normal; font-size: 0.72rem; font-weight: 600; color: var(--text-secondary); }
+.rl-cmp-no { color: var(--text-secondary); opacity: 0.55; }
+.rl-cmp-empty { padding: 28px; color: var(--text-secondary); }
+
+@media (max-width: 991px) {
+  .rl .fv-roles, .rl .fv-people { grid-template-columns: 1fr; }
+  .rl-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 575px) {
+  .rl .fv-roles-detail { padding: 14px; }
+  .rl .fv-modebar { width: 100%; }
+  .rl .fv-modebar button { flex: 1; padding: 7px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rl .fv-meter span, .rl .fv-role-card, .rl-pill { transition: none; }
+}
+
+/* ---------- round group icons, access at a glance ---------- */
+.rl-gico { --g: var(--accent); flex: none; width: 30px; height: 30px; border-radius: 9px; display: inline-grid; place-items: center; background: color-mix(in srgb, var(--g) 16%, var(--bg-surface)); color: var(--g); }
+.rl-ghead { display: flex; align-items: center; gap: 12px; min-width: 0; text-align: left; }
+.rl .fv-perm-group { scroll-margin-top: 92px; }
+.rl-glance { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.rl-tile { --g: var(--accent); display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--g) 26%, var(--rl-line)); background: color-mix(in srgb, var(--g) 7%, var(--bg-surface)); color: var(--text-primary); transition: border-color 0.15s, box-shadow 0.15s; }
+.rl-tile:hover { border-color: var(--g); box-shadow: 0 0 0 3px color-mix(in srgb, var(--g) 16%, transparent); }
+.rl-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rl-tile.off { background: var(--bg-surface); border-color: var(--rl-line); }
+.rl-tile.off .rl-gico { background: var(--bg-surface-muted); color: var(--text-secondary); }
+.rl-tile-top { display: flex; justify-content: space-between; align-items: center; }
+.rl-tile-n { font-size: 0.8rem; color: var(--text-secondary); }
+.rl-tile-n b { font-size: 1rem; color: var(--text-primary); }
+.rl-tile-name { font-size: 0.8rem; font-weight: 600; line-height: 1.25; min-height: 2em; }
+.rl-tile-bar { height: 5px; border-radius: 5px; background: color-mix(in srgb, var(--g) 16%, var(--bg-surface)); overflow: hidden; }
+.rl-tile-bar i { display: block; height: 100%; border-radius: 5px; background: var(--g); }
+
+/* ---------- compare: cards, stacked bars ---------- */
+.rl-card { background: var(--bg-surface); border: 1px solid var(--rl-line); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.rl-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; }
+.rl-card-head h2 { margin: 0; font-size: 1rem; font-weight: 700; color: var(--text-primary); }
+.rl-bars { display: flex; flex-direction: column; gap: 10px; }
+.rl-barrow { display: grid; grid-template-columns: minmax(110px, 190px) 1fr auto; gap: 12px; align-items: center; font-size: 0.86rem; }
+.rl-barname { font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-stack { display: flex; height: 14px; border-radius: 8px; overflow: hidden; background: var(--bg-surface-muted); border: 1px solid var(--rl-line); }
+.rl-stack i { display: block; height: 100%; }
+.rl-stack i + i { border-left: 2px solid var(--bg-surface); }
+.rl-barnum { color: var(--text-secondary); font-size: 0.8rem; white-space: nowrap; }
+.rl-barnum b { color: var(--text-primary); font-size: 0.92rem; }
+.rl-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.76rem; color: var(--text-secondary); }
+.rl-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.rl-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.rl-mini { display: block; width: 64px; height: 5px; margin: 0 auto 3px; border-radius: 5px; background: color-mix(in srgb, var(--g) 18%, var(--bg-surface)); overflow: hidden; }
+.rl-mini i { display: block; height: 100%; background: var(--g); border-radius: 5px; }
+.rl-mini-n { font-size: 0.74rem; color: var(--text-secondary); font-weight: 600; }
+
+/* ---------- new role: two choices ---------- */
+.rl-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rl-choice button { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary); transition: border-color 0.15s, background 0.15s; }
+.rl-choice button span { font-size: 0.8rem; color: var(--text-secondary); }
+.rl-choice button:hover { border-color: var(--accent); }
+.rl-choice button.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft); }
+.rl-choice button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 575px) { .rl-barrow { grid-template-columns: 1fr auto; } .rl-stack { grid-column: 1 / -1; order: 3; } .rl-choice { grid-template-columns: 1fr; } }
+
+/* the first column is opaque in every row, so ticks never show through it while the table scrolls sideways */
+.rl-compare-table tbody .rl-cmp-first { background-color: var(--bg-surface); }
+.rl-compare-table .rl-cmp-group .rl-cmp-first { background-image: linear-gradient(color-mix(in srgb, var(--g) 9%, transparent), color-mix(in srgb, var(--g) 9%, transparent)); }
+.rl-compare-table thead .rl-cmp-first { background-color: var(--bg-surface-muted); }
+.rl-compare-table tbody tr:hover .rl-cmp-first { background-image: linear-gradient(var(--rl-tint), var(--rl-tint)); }
+
+/* ---------- coverage map: one row per role, one filled cell per group ---------- */
+.rl-compare, .rl-card { min-width: 0; max-width: 100%; }
+.rl-map-scroll { overflow: visible; }
+.rl-map { display: flex; flex-direction: column; gap: 4px; }
+.rl-map-row { display: grid; grid-template-columns: minmax(200px, 250px) repeat(var(--cols), minmax(0, 1fr)); gap: 8px; align-items: center; }
+.rl-map-head { align-items: end; padding: 0 8px 6px; border-bottom: 1px solid var(--rl-line); margin-bottom: 4px; }
+.rl-map-first { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: 0.74rem; font-weight: 700; color: var(--text-secondary); }
+.rl-map-col { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; min-width: 0; }
+.rl-map-col em { font-style: normal; font-size: 0.68rem; font-weight: 600; line-height: 1.2; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rl-map-col .rl-gico { width: 30px; height: 30px; }
+.rl-map-name { display: flex; flex-direction: column; min-width: 0; }
+.rl-map-name strong { font-size: 0.9rem; line-height: 1.25; color: var(--text-primary); overflow-wrap: anywhere; }
+.rl-map-name em { font-style: normal; font-size: 0.72rem; font-weight: 500; color: var(--text-secondary); }
+.rl-donut { --p: 0; flex: none; position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--accent) calc(var(--p) * 1%), color-mix(in srgb, var(--accent) 14%, var(--bg-surface)) 0); }
+.rl-donut::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--bg-surface); }
+.rl-donut b { position: relative; font-size: 0.68rem; color: var(--text-primary); }
+.rl-map-row:not(.rl-map-head) { padding: 8px; border-radius: 16px; transition: background .15s; }
+.rl-map-row:not(.rl-map-head):hover { background: var(--rl-tint); }
+
+/* a cell is a little progress bar: the fill is how much of the group the role has */
+.rl-heat { --g: #64748b; --w: 0%; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 42px; border-radius: 12px; background: color-mix(in srgb, var(--g) 9%, var(--bg-surface)); border: 1px solid color-mix(in srgb, var(--g) 22%, var(--rl-line)); }
+.rl-heat > i { position: absolute; inset: 0 auto 0 0; width: var(--w); background: linear-gradient(90deg, color-mix(in srgb, var(--g) 34%, var(--bg-surface)), color-mix(in srgb, var(--g) 52%, var(--bg-surface))); }
+.rl-heat-v { position: relative; font-size: 0.88rem; font-weight: 700; color: var(--text-primary); }
+.rl-heat-v small { font-size: 0.66rem; font-weight: 600; color: var(--text-secondary); margin-left: 1px; }
+.rl-heat-t { display: none; }
+.rl-heat.full { border-color: var(--g); }
+.rl-heat.full > i { background: linear-gradient(90deg, color-mix(in srgb, var(--g) 70%, var(--bg-surface)), var(--g)); }
+.rl-heat.full .rl-heat-v { color: #fff; }
+.rl-heat.none { background: var(--bg-surface-muted); border-color: transparent; }
+.rl-heat.none .rl-heat-v { color: var(--text-secondary); opacity: .6; font-weight: 500; }
+.rl-map-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 0.74rem; color: var(--text-secondary); }
+.rl-map-key-tick { display: inline-flex; align-items: center; gap: 5px; }
+
+/* narrow screens: each role becomes a card and every cell names its own group, so nothing scrolls sideways */
+@media (max-width: 1100px) {
+  .rl-map-head { display: none; }
+  .rl-map-row:not(.rl-map-head) { grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--rl-line); background: var(--bg-surface); margin-bottom: 8px; }
+  .rl-map-row:not(.rl-map-head) .rl-map-first { grid-column: 1 / -1; margin-bottom: 4px; }
+  .rl-heat { flex-direction: column; min-height: 58px; padding: 6px; gap: 2px; text-align: center; }
+  .rl-heat-t { display: block; position: relative; font-size: 0.64rem; font-weight: 600; line-height: 1.15; color: var(--text-secondary); }
+  .rl-heat.full .rl-heat-t { color: #fff; }
+}
+@media (max-width: 520px) { .rl-map-row:not(.rl-map-head) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* nothing inside the page may paint above the app header or past the page edge while scrolling */
+.rl { min-width: 0; max-width: 100%; }
+.rl-card, .rl-compare-scroll, .rl-map { isolation: isolate; }
+.rl-card { overflow: hidden; }
+
+/* "min-w-0" is used across the app but Bootstrap does not define it, so define it once here */
+.min-w-0 { min-width: 0; }
+
+/* A wide table scrolls inside its own box. "contain: paint" keeps the browser from counting the hidden part as page width. */
+.rl-compare-scroll { contain: paint; max-width: 100%; }

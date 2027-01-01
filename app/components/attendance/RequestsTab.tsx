@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FaCheck, FaPlus, FaTimes, FaUndo } from "react-icons/fa";
+import { FaCheck, FaInfoCircle, FaPlus, FaTimes, FaUndo } from "react-icons/fa";
 import type { AttendanceApi, CorrectionRequest, LeaveKind, LeaveRequest, RequestPage, RequestStatus } from "../../lib/api/attendanceApi";
 import { ApiError } from "../../lib/apiClient";
 import { attendanceErrorText, dateTimeText, LEAVE_KIND_TEXT, LEAVE_KINDS, rangeText, reasonOk, REQUEST_STATUS_TEXT, STATUS_TEXT, shortDay, timeOk } from "../../lib/attendanceText";
@@ -20,7 +20,7 @@ const PAGE = 20;
 type Part = "leave" | "corrections";
 
 /** Leave and correction requests: what staff asked for and what the manager answered. Waiting ones come first. */
-export default function RequestsTab({ api, refreshKey, canMark, today, waiting, onChanged }: { api: AttendanceApi; refreshKey: number; canMark: boolean; today: string; waiting: { leave: number; corrections: number }; onChanged: () => void }) {
+export default function RequestsTab({ api, refreshKey, canMark, today, waiting, hidden, onChanged }: { api: AttendanceApi; refreshKey: number; canMark: boolean; today: string; hidden: ReadonlySet<string>; waiting: { leave: number; corrections: number }; onChanged: () => void }) {
   const { busy, run } = useAction();
   const [part, setPart] = useState<Part>(waiting.corrections > 0 && waiting.leave === 0 ? "corrections" : "leave");
   const [status, setStatus] = useState<RequestStatus | "all">("pending");
@@ -53,27 +53,32 @@ export default function RequestsTab({ api, refreshKey, canMark, today, waiting, 
   };
 
   const data = part === "leave" ? leave : corr;
-  const items = (data?.data ?? []) as (LeaveRequest | CorrectionRequest)[];
+  const items = ((data?.data ?? []) as (LeaveRequest | CorrectionRequest)[]).filter((r) => !hidden.has(r.employee.id));
 
   return (
     <div className="d-flex flex-column gap-3">
+      <div className="at-how" role="note">
+        <FaInfoCircle aria-hidden="true" className="mt-1 flex-shrink-0" />
+        <span><b>Who asks, who answers.</b> A staff member asks from <b>My day</b>, after signing in with his own login: either for leave, or to say one of his days is wrong. The owner and managers answer here with Approve or Refuse. Nobody has to give permission for each request. This tab shows only while Requests is switched on in Setup.</span>
+      </div>
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div className="d-flex flex-wrap gap-2" role="tablist" aria-label="Kind of request">
           <button type="button" role="tab" aria-selected={part === "leave"} className={`pos-pill ${part === "leave" ? "active" : ""}`} onClick={() => { setPart("leave"); setPage(1); }}>Leave{waiting.leave > 0 && <strong className="ms-2">{waiting.leave}</strong>}</button>
-          <button type="button" role="tab" aria-selected={part === "corrections"} className={`pos-pill ${part === "corrections" ? "active" : ""}`} onClick={() => { setPart("corrections"); setPage(1); }}>Wrong days{waiting.corrections > 0 && <strong className="ms-2">{waiting.corrections}</strong>}</button>
+          <button type="button" role="tab" aria-selected={part === "corrections"} className={`pos-pill ${part === "corrections" ? "active" : ""}`} onClick={() => { setPart("corrections"); setPage(1); }}>Day fixes{waiting.corrections > 0 && <strong className="ms-2">{waiting.corrections}</strong>}</button>
         </div>
         {canMark && part === "leave" && <Button leftIcon={<FaPlus />} variant="secondary" onClick={() => void openFile()}>Write down a leave</Button>}
       </div>
+      {waiting.leave + waiting.corrections > 0 && status !== "pending" && <Note tone="warning">{waiting.leave + waiting.corrections} {waiting.leave + waiting.corrections === 1 ? "request is" : "requests are"} waiting for your answer. <button type="button" className="btn btn-link p-0 align-baseline" style={{ fontSize: "inherit" }} onClick={() => { setStatus("pending"); setPage(1); }}>Show them</button></Note>}
       <div className="d-flex flex-wrap gap-2" aria-label="Show">
         {FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={status === f.id} className={`pos-pill ${status === f.id ? "active" : ""}`} onClick={() => { setStatus(f.id); setPage(1); }}>{f.label}</button>)}
       </div>
 
       {error && !data ? <ErrorState message={error} onRetry={() => void load()} /> : !data ? <LoadingState label="Opening requests..." /> : items.length === 0 ? (
-        <EmptyState title={status === "pending" ? "Nothing is waiting" : "Nothing here"} description={part === "leave" ? "When a staff member asks for leave from his phone, it comes here for your answer." : "When a staff member says his day is wrong, it comes here for your answer."} />
+        <EmptyState title={status === "pending" ? "Nothing is waiting" : "Nothing here"} description={part === "leave" ? "When a staff member asks for leave from his own login, it comes here for your answer. You can also write a leave down yourself with the button above." : "When a staff member says his day is wrong, it comes here for your answer."} />
       ) : (
         <ul className="list-unstyled mb-0 d-flex flex-column gap-2">
           {part === "leave" ? (items as LeaveRequest[]).map((r) => (
-            <li key={r.id} className="pos-surface-muted rounded-3 p-3 d-flex flex-column gap-2">
+            <li key={r.id} className={`at-req ${r.status}`}>
               <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <PersonCell name={r.employee.name} code={r.employee.code} line={`Asked ${dateTimeText(r.requested_at)}${r.filed_by_manager ? ` · written down by ${r.requested_by_name ?? "a manager"}` : ""}`} />
                 <StatusChip tone={REQUEST_STATUS_TEXT[r.status].tone}>{REQUEST_STATUS_TEXT[r.status].title}</StatusChip>
@@ -89,7 +94,7 @@ export default function RequestsTab({ api, refreshKey, canMark, today, waiting, 
               )}
             </li>
           )) : (items as CorrectionRequest[]).map((r) => (
-            <li key={r.id} className="pos-surface-muted rounded-3 p-3 d-flex flex-column gap-2">
+            <li key={r.id} className={`at-req ${r.status}`}>
               <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <PersonCell name={r.employee.name} code={r.employee.code} line={`Asked ${dateTimeText(r.requested_at)}`} />
                 <StatusChip tone={REQUEST_STATUS_TEXT[r.status].tone}>{REQUEST_STATUS_TEXT[r.status].title}</StatusChip>

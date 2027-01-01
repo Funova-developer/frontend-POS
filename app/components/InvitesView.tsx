@@ -5,6 +5,7 @@ import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
 import { FaPaperPlane, FaRedo, FaTimes, FaUserPlus } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
+import "../staff.css";
 import { useToast } from "../context/ToastContext";
 import { orgApi } from "../lib/api/orgApi";
 import Button from "./ui/Button";
@@ -21,7 +22,7 @@ import { usersApi } from "../lib/api/usersApi";
 import { ApiError } from "../lib/apiClient";
 import { hasErrors, validateEmail, validateRequired, ValidationErrors } from "../lib/validation";
 
-export default function InvitesView() {
+export default function InvitesView({ inviteSignal = 0 }: { inviteSignal?: number }) {
   const { isAuthenticated } = useAuth();
   const toast = useToast();
   const [invites, setInvites] = useState<StaffInvite[]>([]);
@@ -35,6 +36,9 @@ export default function InvitesView() {
   const [loading, setLoading] = useState(false);
 
   const [showModal, setShowModal] = useState(false);
+  // The page header's "Invite by email" button counts up; each new number opens the form once.
+  const [seenInvite, setSeenInvite] = useState(inviteSignal);
+  if (inviteSignal !== seenInvite) { setSeenInvite(inviteSignal); setShowModal(true); }
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [roleId, setRoleId] = useState("");
@@ -157,14 +161,11 @@ export default function InvitesView() {
             </button>
           ))}
         </div>
-        <Button leftIcon={<FaPaperPlane size={12} />} onClick={() => setShowModal(true)}>
-          Invite by email
-        </Button>
       </div>
 
       <div className="pos-surface p-3 p-md-4">
         <div className="table-responsive">
-          <table className="table pos-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
+          <table className="table pos-table sf-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
             <thead>
               <tr style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
                 <th>Person</th>

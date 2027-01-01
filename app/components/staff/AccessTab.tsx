@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FaArrowRight, FaDownload, FaTrash } from "react-icons/fa";
+import { FaBuilding, FaClock, FaDownload, FaExchangeAlt, FaHotel, FaMapMarkerAlt, FaPlus, FaStore, FaTrash, FaUserShield } from "react-icons/fa";
 import { Outlet, RoleAssignment, ScopeType } from "../../lib/api/types";
 import { usersApi } from "../../lib/api/usersApi";
 import { ApiError } from "../../lib/apiClient";
@@ -15,7 +15,8 @@ import FormField from "../ui/FormField";
 import Select from "../ui/Select";
 import StatusChip from "../ui/StatusChip";
 import ScopePicker from "../ScopePicker";
-import { fullDate, SectionCard } from "../profile/shared";
+import { fullDate } from "../profile/shared";
+import { SpCard, SpEmpty, SpLoading, SpStat } from "./parts";
 import type { StaffCtx } from "./shared";
 
 const where = (a: RoleAssignment) => (a.scope_type === "tenant" ? "Whole business" : `${SCOPE_LABEL[a.scope_type] ?? a.scope_type}${a.scope_name ? `: ${a.scope_name}` : ""}`);
@@ -54,6 +55,9 @@ export default function AccessTab({ ctx, version }: { ctx: StaffCtx; version: nu
   }, [load, version]);
 
   const live = items.filter((a) => a.status !== "ended");
+  const wholeBusiness = live.some((a) => a.scope_type === "tenant");
+  const places = new Set(live.filter((a) => a.scope_type !== "tenant").map((a) => `${a.scope_type}:${a.scope_id}`));
+  const ending = live.filter((a) => a.ends_at).length;
   const giveable = rolesYouCanGive(roles);
   const role = roles.find((r) => r.id === roleId);
   const choices = scopeChoices(role, properties, outlets);
@@ -62,7 +66,7 @@ export default function AccessTab({ ctx, version }: { ctx: StaffCtx; version: nu
   const outletName = (id: string) => outlets.find((o) => o.id === id)?.name || movable.find((o) => o.id === id)?.name || "that outlet";
 
   return (
-    <div className="d-flex flex-column gap-0">
+    <div className="sp-stack">
       {removing && (
         <ConfirmDialog
           open
@@ -118,113 +122,118 @@ export default function AccessTab({ ctx, version }: { ctx: StaffCtx; version: nu
         />
       )}
 
-      <SectionCard
-        title="Roles and where they apply"
-        description="What this person is allowed to do, and at which outlet, property or the whole business."
-        status={<Button variant="secondary" size="sm" leftIcon={<FaDownload size={11} />} onClick={() => void run(() => usersApi.exportUserAssignments(user.id, { format: "csv" }), {})}>Export CSV</Button>}
-      >
-        {error && <div className="alert alert-danger py-2" role="alert" style={{ fontSize: "0.84rem" }}>{error}</div>}
-        {!loaded && <div style={{ color: "var(--text-secondary)", fontSize: "0.86rem" }}>Loading...</div>}
-        {loaded && !error && items.length === 0 && <div className="py-3" style={{ color: "var(--text-secondary)", fontSize: "0.86rem" }}>No role yet. This person cannot do anything until you give one.</div>}
-        <div className="d-flex flex-column gap-2">
-          {items.map((a) => (
-            <div key={a.id} className="pos-surface-muted pos-row-hover p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-              <div>
-                <div className="fw-semibold" style={{ fontSize: "0.9rem" }}>
-                  {a.role_name || a.role_key}
-                  {a.status === "upcoming" && <span className="ms-2"><StatusChip tone="info" dot={false}>Starts later</StatusChip></span>}
-                  {a.status === "ended" && <span className="ms-2"><StatusChip tone="neutral" dot={false}>Ended</StatusChip></span>}
-                </div>
-                <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                  {where(a)}{a.ends_at ? ` · until ${fullDate(a.ends_at)}` : ""}
-                </div>
-              </div>
-              {canEdit && a.status !== "ended" && (
-                <Button variant="danger-soft" size="sm" leftIcon={<FaTrash size={11} />} onClick={() => setRemoving(a)} aria-label={`Remove ${a.role_name || a.role_key || "role"}`}>
-                  Remove
-                </Button>
-              )}
-            </div>
-          ))}
-        </div>
-      </SectionCard>
+      <div className="sp-stats">
+        <SpStat icon={<FaUserShield size={15} />} label="Roles now" value={live.length} sub={live.length === 0 ? "Cannot do anything yet" : undefined} color="#16795A" />
+        <SpStat icon={<FaMapMarkerAlt size={15} />} label="Places covered" value={wholeBusiness ? "All" : places.size} sub={wholeBusiness ? "Whole business" : places.size === 1 ? "One place" : undefined} color="#2563eb" />
+        <SpStat icon={<FaClock size={15} />} label="Ending soon" value={ending} sub={ending ? "Has an end date" : "No end dates"} color="#d97706" />
+      </div>
 
-      {canEdit && (
-        <SectionCard title="Give another role" description="You can only give a role you hold yourself, at places where you hold it.">
-          {giveable.length === 0 ? (
-            <div style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}>There is no role you are allowed to give.</div>
-          ) : (
-            <div className="d-flex flex-column gap-3" style={{ maxWidth: 560 }}>
-              <FormField label="Role">
-                {(p) => (
-                  <Select
-                    {...p}
-                    value={roleId}
-                    onValueChange={(v) => { setRoleId(v); setScopeId(""); }}
-                    placeholder="Choose a role"
-                    options={giveable.map((r) => ({ value: r.id, label: r.name, description: roleDescription(r) }))}
-                  />
-                )}
-              </FormField>
-              {roleId && (
-                <ScopePicker
-                  label="Where does it apply?"
-                  scopeType={scopeType}
-                  scopeId={scopeId}
-                  onChange={(t, id) => { setScopeType(t); setScopeId(id); }}
-                  properties={choices.properties}
-                  outlets={choices.outlets}
-                  allowedTypes={choices.types}
-                />
-              )}
-              <div>
-                <Button
-                  size="sm"
-                  disabled={!roleId || choices.types.length === 0 || (scopeType !== "tenant" && !scopeId)}
-                  onClick={() =>
-                    void run(async () => {
-                      await usersApi.assignRole(user.id, { role_id: roleId, scope_type: scopeType, scope_id: scopeType === "tenant" ? null : scopeId });
-                      setRoleId("");
-                      setScopeId("");
-                      await load();
-                      await reload();
-                    }, { success: "Role added." })
-                  }
-                >
-                  Add role
-                </Button>
-              </div>
-            </div>
-          )}
-        </SectionCard>
-      )}
+      <div className="sp-two">
+        <SpCard
+          icon={<FaUserShield size={15} />}
+          title="Roles and where they apply"
+          description="What this person can do, and at which outlet, property or the whole business."
+          action={<Button variant="secondary" size="sm" leftIcon={<FaDownload size={11} />} onClick={() => void run(() => usersApi.exportUserAssignments(user.id, { format: "csv" }), {})}>Export CSV</Button>}
+        >
+          {error && <div className="alert alert-danger py-2" role="alert" style={{ fontSize: "0.84rem" }}>{error}</div>}
+          {!loaded && <SpLoading />}
+          {loaded && !error && items.length === 0 && <SpEmpty icon={<FaUserShield size={18} />} title="No role yet" text="This person cannot do anything until you give one." />}
+          <div className="sp-assign-list">
+            {items.map((a) => {
+              const kind = a.scope_type === "tenant" ? "business" : a.scope_type === "property" ? "property" : "outlet";
+              return (
+                <div key={a.id} className={`sp-assign is-${kind} ${a.status === "ended" ? "is-ended" : ""}`}>
+                  <span className="sp-assign-ico" aria-hidden="true">{kind === "business" ? <FaBuilding size={16} /> : kind === "property" ? <FaHotel size={16} /> : <FaStore size={16} />}</span>
+                  <div className="sp-assign-text">
+                    <div className="sp-assign-name">
+                      {a.role_name || a.role_key}
+                      {a.status === "upcoming" && <StatusChip tone="info" dot={false}>Starts later</StatusChip>}
+                      {a.status === "ended" && <StatusChip tone="neutral" dot={false}>Ended</StatusChip>}
+                    </div>
+                    <div className="sp-assign-where">
+                      <span className="sp-pill">{where(a)}</span>
+                      {a.ends_at && <span className="sp-pill is-warn"><FaClock size={9} aria-hidden="true" /> until {fullDate(a.ends_at)}</span>}
+                    </div>
+                  </div>
+                  {canEdit && a.status !== "ended" && (
+                    <Button variant="danger-soft" size="sm" leftIcon={<FaTrash size={11} />} onClick={() => setRemoving(a)} aria-label={`Remove ${a.role_name || a.role_key || "role"}`}>
+                      Remove
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </SpCard>
 
-      {canEdit && (
-        <SectionCard title="Move to another outlet" description="Their roles at the old outlet move to the new one. Roles for the whole business or a property are not touched.">
-          {movable.length === 0 ? (
-            <div style={{ fontSize: "0.86rem", color: "var(--text-secondary)" }}>
-              {user.status === "archived" ? "Archived people cannot be moved." : "This person has no role tied to a single outlet, so there is nothing to move."}
-            </div>
-          ) : (
-            <div className="row g-2 align-items-end">
-              <div className="col-md-4">
-                <FormField label="From outlet">
-                  {(p) => <Select {...p} value={from} onValueChange={(v) => { setFrom(v); if (v === to) setTo(""); }} placeholder="Choose outlet" options={movable.map((o) => ({ value: o.id, label: o.name }))} />}
-                </FormField>
-              </div>
-              <div className="col-md-1 d-none d-md-flex justify-content-center pb-2" aria-hidden="true"><FaArrowRight size={14} style={{ color: "var(--text-secondary)" }} /></div>
-              <div className="col-md-4">
-                <FormField label="To outlet">
-                  {(p) => <Select {...p} value={to} onValueChange={setTo} placeholder={from ? "Choose a different outlet" : "Choose outlet"} options={targets.map((o) => ({ value: o.id, label: o.name }))} />}
-                </FormField>
-              </div>
-              <div className="col-md-3">
-                <Button variant="secondary" className="w-100" disabled={!from || !to || from === to} onClick={() => setMovingAsk(true)}>Review move</Button>
-              </div>
-            </div>
-          )}
-        </SectionCard>
-      )}
+        {canEdit && (
+          <div className="sp-side">
+            <SpCard icon={<FaPlus size={14} />} title="Give another role" description="Only a role you hold yourself, at places where you hold it.">
+              {giveable.length === 0 ? (
+                <div className="sp-muted">There is no role you are allowed to give.</div>
+              ) : (
+                <div className="d-flex flex-column gap-3">
+                  <FormField label="Role">
+                    {(p) => (
+                      <Select
+                        {...p}
+                        value={roleId}
+                        onValueChange={(v) => { setRoleId(v); setScopeId(""); }}
+                        placeholder="Choose a role"
+                        options={giveable.map((r) => ({ value: r.id, label: r.name, description: roleDescription(r) }))}
+                      />
+                    )}
+                  </FormField>
+                  {roleId && (
+                    <ScopePicker
+                      label="Where does it apply?"
+                      scopeType={scopeType}
+                      scopeId={scopeId}
+                      onChange={(t, id) => { setScopeType(t); setScopeId(id); }}
+                      properties={choices.properties}
+                      outlets={choices.outlets}
+                      allowedTypes={choices.types}
+                    />
+                  )}
+                  <Button
+                    className="w-100"
+                    disabled={!roleId || choices.types.length === 0 || (scopeType !== "tenant" && !scopeId)}
+                    onClick={() =>
+                      void run(async () => {
+                        await usersApi.assignRole(user.id, { role_id: roleId, scope_type: scopeType, scope_id: scopeType === "tenant" ? null : scopeId });
+                        setRoleId("");
+                        setScopeId("");
+                        await load();
+                        await reload();
+                      }, { success: "Role added." })
+                    }
+                  >
+                    Add role
+                  </Button>
+                </div>
+              )}
+            </SpCard>
+
+            <SpCard icon={<FaExchangeAlt size={14} />} title="Move to another outlet" description="Roles at the old outlet move to the new one. Business-wide and property roles stay.">
+              {movable.length === 0 ? (
+                <div className="sp-muted">
+                  {user.status === "archived" ? "Archived people cannot be moved." : "No role is tied to a single outlet, so there is nothing to move."}
+                </div>
+              ) : (
+                <div className="d-flex flex-column gap-3">
+                  <FormField label="From outlet">
+                    {(p) => <Select {...p} value={from} onValueChange={(v) => { setFrom(v); if (v === to) setTo(""); }} placeholder="Choose outlet" options={movable.map((o) => ({ value: o.id, label: o.name }))} />}
+                  </FormField>
+                  <FormField label="To outlet">
+                    {(p) => <Select {...p} value={to} onValueChange={setTo} placeholder={from ? "Choose a different outlet" : "Choose outlet"} options={targets.map((o) => ({ value: o.id, label: o.name }))} />}
+                  </FormField>
+                  <Button variant="secondary" className="w-100" disabled={!from || !to || from === to} onClick={() => setMovingAsk(true)}>Review move</Button>
+                </div>
+              )}
+            </SpCard>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

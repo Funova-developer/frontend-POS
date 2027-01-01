@@ -8,6 +8,8 @@ import { orgApi } from "../lib/api/orgApi";
 import { usersApi } from "../lib/api/usersApi";
 import { distinctRoleNames } from "../lib/api/types";
 import type { IdentityUser, Outlet, PersonAccess, Role } from "../lib/api/types";
+import PermGlance, { GroupIcon } from "./PermGlance";
+import "../roles.css";
 import { KNOWN_PERMISSION_KEYS, PERMISSION_GROUPS, permissionLabel } from "../lib/permissionText";
 import { useAction } from "../lib/useAction";
 import Avatar from "./ui/Avatar";
@@ -344,17 +346,31 @@ export default function RolesByPerson({
               <span className="fv-diff-hint">compared with what their roles give</span>
             </div>
 
+            {!findPerm && (
+              <PermGlance
+                groups={PERMISSION_GROUPS}
+                isOn={(k) => Boolean(working[k]?.on)}
+                onPick={(id) => {
+                  setOpen((o) => ({ ...o, [id]: true }));
+                  setTimeout(() => document.getElementById(`rl-g-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+                }}
+              />
+            )}
+
             {groups.length === 0 && <EmptyState title="Nothing matches" description="Try a different word." />}
             {groups.map((g) => {
               const keys = g.items.map((i) => i.key);
               const on = keys.filter((k) => working[k]?.on).length;
               const isOpen = findPerm ? true : (open[g.id] ?? on > 0);
               return (
-                <div key={g.id} className="fv-perm-group">
+                <div key={g.id} id={`rl-g-${g.id}`} className="fv-perm-group">
                   <button type="button" className="fv-perm-group-head" aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [g.id]: !isOpen }))}>
-                    <span>
-                      <span className="fv-perm-group-title">{g.title}</span>
-                      {g.blurb && <span className="fv-perm-group-blurb">{g.blurb}</span>}
+                    <span className="rl-ghead">
+                      <GroupIcon id={g.id} />
+                      <span>
+                        <span className="fv-perm-group-title">{g.title}</span>
+                        {g.blurb && <span className="fv-perm-group-blurb">{g.blurb}</span>}
+                      </span>
                     </span>
                     <span className="fv-perm-group-right">
                       <span className={`fv-pill-count ${on === 0 ? "none" : on === keys.length ? "all" : ""}`}>{on === 0 ? "None" : on === keys.length ? "All" : `${on} of ${keys.length}`}</span>

@@ -254,7 +254,18 @@ const ERROR_TEXT: Record<string, string> = {
   REQUEST_NOT_YOURS: "You can take back only your own request that nobody answered yet.",
   TOO_MANY_REQUESTS: "Too many tries. Wait a minute and try again.",
   RATE_LIMITED: "Too many tries. Wait a minute and try again.",
+  PAYROLL_OFF: "Payroll is switched off. The owner can switch it on in Setup.",
+  OWNER_ONLY: "Only the owner can switch payroll on or off.",
+  PAY_MISSING: "Some people have no pay set. Set their pay, work the payroll out again, then check it.",
+  RUN_NOT_FOUND: "This payroll is not there any more. Reload.",
+  RUN_NOT_CHECKED: "Check the payroll before paying it.",
+  RUN_CHANGED: "Something changed after you checked (attendance, pay, an advance or a bonus). Work it out again, look at it, check it, then pay.",
+  RUN_PAID: "This month is already paid, so it cannot change. Use the next month.",
+  ADVANCE_NOT_FOUND: "This advance is not there any more. Reload.",
+  ADVANCE_CLOSED: "This advance is already closed.",
+  ADJUSTMENT_NOT_FOUND: "This bonus or deduction is not there any more. Reload.",
 };
+
 export function attendanceErrorText(code: string | undefined, fallback: string, details?: unknown): string {
   if ((code === "CODE_OR_PIN_WRONG" || code === "LEAVE_BALANCE" || code === "LEAVE_OVERLAP") && fallback) return fallback; // the server says how many tries or days, and which dates
   if (code === "EMPLOYEE_HAS_HISTORY") {
@@ -359,19 +370,72 @@ export function isBusinessWide(u: LoginUser): boolean {
   const names = (u.roles ?? []).map((r) => (typeof r === "string" ? r : r.role_name ?? r.role_key ?? "")).join(" ");
   return WIDE.test(`${u.role_name ?? ""} ${u.role ?? ""} ${names}`);
 }
+/** Why a person with a login is (not) in attendance here. */
+export type LoginWhy = "in" | "auto" | "wide" | "peer" | "left" | "off" | "platform";
+export const LOGIN_WHY_TEXT: Record<LoginWhy, string> = {
+  in: "Already in attendance", auto: "Will be added", wide: "Owner or general manager: choose if they punch in", peer: "Same level as you: choose if they punch in",
+  left: "Left earlier: take them back from the Staff tab", off: "Login is switched off", platform: "Platform account",
+};
+/** Every person with a login at this outlet, and where they stand. Nobody is left out without a reason on the screen. */
+export function loginReport(users: LoginUser[], linkedIds: string[], leftIds: string[]): Array<{ user: LoginUser; why: LoginWhy }> {
+  const have = new Set(linkedIds); const left = new Set(leftIds);
+  return users.map((u) => {
+    let why: LoginWhy;
+    if (have.has(u.id)) why = "in";
+    else if (left.has(u.id)) why = "left";
+    else if (u.realm === "platform" || u.is_platform_admin) why = "platform";
+    else if (u.status && u.status !== "active") why = "off";
+    else if (isBusinessWide(u)) why = "wide";
+    else if (u.can_manage === false) why = "peer";
+    else why = "auto";
+    return { user: u, why };
+  });
+}
 /**
  * Who of the people with a login should be in attendance but is not. `auto` are added without asking (people the signed-in manager outranks,
- * who work at this outlet); `manual` are shown to choose from (the owner and general managers, who usually do not punch).
+ * who work at this outlet); `manual` are shown to choose from (the owner, general managers and people at the manager's own level).
  */
 export function loginsToAdd(users: LoginUser[], linkedIds: string[], leftIds: string[]): { auto: LoginUser[]; manual: LoginUser[] } {
-  const have = new Set(linkedIds); const left = new Set(leftIds);
-  const auto: LoginUser[] = []; const manual: LoginUser[] = [];
-  for (const u of users) {
-    if (have.has(u.id) || left.has(u.id)) continue;
-    if (u.status && u.status !== "active") continue;
-    if (u.realm === "platform" || u.is_platform_admin) continue;
-    if (u.can_manage === false) continue;
-    (isBusinessWide(u) ? manual : auto).push(u);
-  }
-  return { auto, manual };
+  const rep = loginReport(users, linkedIds, leftIds);
+  return { auto: rep.filter((r) => r.why === "auto").map((r) => r.user), manual: rep.filter((r) => r.why === "wide" || r.why === "peer").map((r) => r.user) };
 }
+
+const ACTION_TEXT: Record<string, string> = {
+  manual: "Set by hand", auto: "Worked out from the punches", back_to_auto: "Taken back to the punches", punch: "A punch came in", punch_ignored: "A punch was dismissed",
+  leave: "Leave approved", leave_removed: "Leave taken away", correction: "Correction approved", bulk: "Marked together with others",
+};
+/** One line of the history of a day, in words: what it was, what it became, and the times that moved. */
+export function historyLine(h: { action: string; before: Record<string, unknown> | null; after: Record<string, unknown> | null }): { title: string; changes: string[] } {
+  const title = ACTION_TEXT[h.action] ?? h.action.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const b = h.before ?? {}; const a = h.after ?? {}; const changes: string[] = [];
+  const st = (v: unknown) => (typeof v === "string" && v in STATUS_TEXT ? STATUS_TEXT[v as keyof typeof STATUS_TEXT].title : null);
+  const fromS = st(b.status); const toS = st(a.status);
+  if (toS && fromS !== toS) changes.push(fromS ? `${fromS} → ${toS}` : `Written as ${toS}`);
+  const tm = (v: unknown) => (typeof v === "string" ? timeText(v) : "-");
+  for (const [k, label] of [["in_at", "Came"], ["out_at", "Left"]] as const) if (b[k] !== a[k] && (b[k] || a[k])) changes.push(`${label}: ${tm(b[k])} → ${tm(a[k])}`);
+  if (Number(b.worked_minutes ?? 0) !== Number(a.worked_minutes ?? 0) && a.worked_minutes !== undefined) changes.push(`Worked: ${minutesText(Number(b.worked_minutes ?? 0))} → ${minutesText(Number(a.worked_minutes ?? 0))}`);
+  if (Number(b.late_minutes ?? 0) !== Number(a.late_minutes ?? 0) && a.late_minutes !== undefined) changes.push(`Late: ${minutesText(Number(b.late_minutes ?? 0))} → ${minutesText(Number(a.late_minutes ?? 0))}`);
+  if ((b.note ?? null) !== (a.note ?? null) && a.note !== undefined) changes.push(a.note ? `Note: ${String(a.note)}` : "Note removed");
+  return { title, changes };
+}
+
+// ---- payroll
+export const PAY_TYPE_TEXT: Record<"monthly" | "daily" | "hourly", { title: string; unit: string; help: string }> = {
+  monthly: { title: "Monthly salary", unit: "a month", help: "A fixed salary. Cut for days he did not come." },
+  daily: { title: "Daily wage", unit: "a day", help: "A wage for every day that counts." },
+  hourly: { title: "Per hour", unit: "an hour", help: "A rate for every hour he worked." },
+};
+export const PAY_WARNING_TEXT: Record<string, string> = {
+  NO_PAY_SET: "Pay is not set",
+  ONE_PUNCH_DAYS: "A day has only one punch, so it is not counted",
+  UNMARKED_ABSENT: "Some days are not marked and count as absent",
+  DEDUCTION_MORE_THAN_PAY: "Deductions are more than the pay",
+};
+/** "1,250.50" or "1250" typed by a person, in paise. `null` if it is not a sensible amount. */
+export function rupeesToPaise(v: string): number | null {
+  const t = v.replace(/[,\s₹]/g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  const p = Math.round(Number(t) * 100);
+  return p > 0 && p <= 10_000_000_000 ? p : null;
+}
+export const paiseToInput = (p: number | null | undefined): string => (p === null || p === undefined ? "" : String(Math.round(p) / 100));

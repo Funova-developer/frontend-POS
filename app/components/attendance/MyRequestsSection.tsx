@@ -13,7 +13,7 @@ import LeaveDialog from "./LeaveDialog";
 import { errText } from "./shared";
 
 /** For a staff member: his leave left this year, a way to ask for leave or say a day is wrong, and what he asked before. */
-export default function MyRequestsSection({ api, today, refreshKey, onChanged }: { api: AttendanceApi; today: string; refreshKey: number; onChanged: () => void }) {
+export default function MyRequestsSection({ api, today, refreshKey, requestsOn = true, onChanged }: { api: AttendanceApi; today: string; refreshKey: number; requestsOn?: boolean; onChanged: () => void }) {
   const { busy, run } = useAction();
   const [data, setData] = useState<MyRequests | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false); const [corrOpen, setCorrOpen] = useState(false);
@@ -39,25 +39,33 @@ export default function MyRequestsSection({ api, today, refreshKey, onChanged }:
   return (
     <section aria-label="Leave and corrections" className="d-flex flex-column gap-3">
       {data.balance && (
-        <div>
-          <div className="fw-semibold mb-2">Your leave in {data.balance.year}</div>
-          <div className="row g-2">
-            {LEAVE_KINDS.map((k) => { const b = data.balance!.kinds.find((x) => x.kind === k); return b ? (
-              <div key={k} className="col-6 col-md-3"><div className="pos-surface-muted rounded-3 p-2 h-100"><div className="text-secondary" style={{ fontSize: "0.75rem" }}>{LEAVE_KIND_TEXT[k].title}</div><div className="fw-bold" style={{ fontSize: "0.95rem" }}>{balanceLine(b)}</div></div></div>
-            ) : null; })}
+        <section className="at-pcard" aria-label="Leave this year">
+          <h3>Your leave in {data.balance.year}</h3>
+          <div className="at-meters">
+            {LEAVE_KINDS.map((k) => { const b = data.balance!.kinds.find((x) => x.kind === k); if (!b) return null;
+              const total = b.allowance ?? 0; const pct = total > 0 ? Math.min(100, (b.used / total) * 100) : 0; const wait = total > 0 ? Math.min(100 - pct, (b.pending / total) * 100) : 0;
+              return (
+                <div key={k} className="at-meter">
+                  <span className="t">{LEAVE_KIND_TEXT[k].title}</span>
+                  <b>{balanceLine(b)}</b>
+                  {total > 0 && <span className="bar" aria-hidden="true"><i className="used" style={{ width: `${pct}%` }} /><i className="wait" style={{ width: `${wait}%` }} /></span>}
+                </div>
+              ); })}
           </div>
+        </section>
+      )}
+      {requestsOn && (
+        <div className="at-bigbtns">
+          <button type="button" onClick={() => setLeaveOpen(true)}><FaCalendarPlus aria-hidden="true" /><span><b>Ask for leave</b><small>Tell your manager which days you will not come</small></span></button>
+          <button type="button" onClick={() => setCorrOpen(true)}><FaEdit aria-hidden="true" /><span><b>My day is wrong</b><small>A day was marked wrong or a punch is missing</small></span></button>
         </div>
       )}
-      <div className="d-flex flex-wrap gap-2">
-        <Button variant="secondary" leftIcon={<FaCalendarPlus />} onClick={() => setLeaveOpen(true)}>Ask for leave</Button>
-        <Button variant="secondary" leftIcon={<FaEdit />} onClick={() => setCorrOpen(true)}>My day is wrong</Button>
-      </div>
       {rows.length > 0 && (
         <div>
-          <div className="fw-semibold mb-2">What you asked</div>
+          <h3 className="at-h3 mb-2">What you asked</h3>
           <ul className="list-unstyled mb-0 d-flex flex-column gap-2">
             {rows.map((r) => (
-              <li key={`${r.kind}-${r.id}`} className="pos-surface-muted rounded-3 px-3 py-2 d-flex flex-column gap-1">
+              <li key={`${r.kind}-${r.id}`} className="at-soft d-flex flex-column gap-1">
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-2"><strong style={{ fontSize: "0.9rem" }}>{r.title}</strong><StatusChip tone={REQUEST_STATUS_TEXT[r.status].tone}>{REQUEST_STATUS_TEXT[r.status].title}</StatusChip></div>
                 <div className="text-secondary" style={{ fontSize: "0.82rem" }}>{r.reason}</div>
                 {r.status !== "pending" && r.status !== "cancelled" && <div style={{ fontSize: "0.82rem" }}>{r.by ?? "Your manager"}: {r.answer || (r.status === "approved" ? "Approved." : "Refused.")}</div>}

@@ -18,7 +18,7 @@ export type StaffStatus = "active" | "disabled" | "left";
 export type SelfieMode = "off" | "optional" | "required";
 
 export interface Settings {
-  outlet_id: string; allow_kiosk: boolean; allow_qr: boolean; allow_self: boolean; self_needs_qr: boolean; allow_device: boolean; selfie_mode: SelfieMode;
+  outlet_id: string; allow_kiosk: boolean; allow_qr: boolean; allow_self: boolean; self_needs_qr: boolean; allow_device: boolean; feat_overview: boolean; feat_reports: boolean; feat_requests: boolean; feat_punches: boolean; feat_payroll: boolean; selfie_mode: SelfieMode;
   geo_required: boolean; geo_lat: number | null; geo_lng: number | null; geo_radius_m: number; qr_rotate_seconds: number; full_day_minutes: number; half_day_minutes: number;
   overtime_after_minutes: number; overtime_on: boolean; grace_late_minutes: number; grace_early_minutes: number; double_punch_minutes: number; edit_window_days: number;
   weekly_off: number[]; leave_paid_days: number; leave_sick_days: number; leave_casual_days: number; revision: number; updated_at: string | null; updated_by_name: string | null;
@@ -73,7 +73,7 @@ export interface DayDetail {
   day: DayRow | null; punches: Punch[]; locked: boolean; can_edit: boolean; history: DayHistoryRow[];
 }
 export interface BoardPerson {
-  employee_id: string; code: string; name: string; designation: string | null; employee_status: string; shift_name: string | null; shift_time: string | null; status: DayStatus | null; status_text: string; state: DayState;
+  employee_id: string; user_id: string | null; code: string; name: string; designation: string | null; employee_status: string; shift_name: string | null; shift_time: string | null; status: DayStatus | null; status_text: string; state: DayState;
   unmarked: boolean; in_at: string | null; out_at: string | null; worked_minutes: number; late_minutes: number; flags: string[]; is_manual: boolean; note: string | null; punch_count: number; inside_now: boolean;
 }
 export interface Board {
@@ -90,11 +90,20 @@ export interface Totals {
 }
 export interface Cell { status: DayStatus | null; state: DayState; unmarked: boolean; flags: string[]; worked: number; in_at: string | null; out_at: string | null; manual: boolean }
 export interface PersonTotals {
-  employee_id: string; code: string; name: string; designation: string | null; employee_status: string; joining_date: string; leaving_date: string | null; at_this_outlet: boolean; totals: Totals;
+  employee_id: string; user_id: string | null; code: string; name: string; designation: string | null; employee_status: string; joining_date: string; leaving_date: string | null; at_this_outlet: boolean; totals: Totals;
 }
 export interface Register {
   month: string; from: string; to: string; days: string[]; today: string; holidays: Array<{ date: string; name: string }>; people: Array<PersonTotals & { cells: Cell[] }>;
   locked: boolean; locked_at: string | null; locked_by_name: string | null;
+}
+export interface Overview {
+  from: string; to: string; days: number;
+  kpi: { rate: number | null; previous_rate: number | null; average_worked_minutes: number; late_count: number; late_minutes: number; overtime_minutes: number; absent_days: number; people_count: number };
+  split: { came: number; half_day: number; absent: number; leave: number; off: number };
+  daily: Array<{ date: string; came: number; half_day: number; absent: number; leave: number; off: number; late: number; rate: number | null }>;
+  weekdays: Array<{ weekday: number; absent: number }>;
+  people: Array<{ employee_id: string; code: string; name: string; designation: string | null; came_days: number; absent_days: number; late_count: number; overtime_minutes: number; payable_days: number; rate: number | null }>;
+  late_leaders: Array<{ employee_id: string; name: string; late_count: number }>;
 }
 export interface Summary { from: string; to: string; people: PersonTotals[] }
 export interface Months {
@@ -113,6 +122,22 @@ export interface ImportRow { employee_code?: string; device_user_id?: string; at
 // ---- ATT-3: leave, corrections, staff from logins
 export type LeaveKind = "leave_paid" | "leave_sick" | "leave_casual" | "leave_unpaid";
 export type RequestStatus = "pending" | "approved" | "rejected" | "cancelled";
+
+export type PayType = "monthly" | "daily" | "hourly";
+export type PayWarning = "NO_PAY_SET" | "ONE_PUNCH_DAYS" | "UNMARKED_ABSENT" | "DEDUCTION_MORE_THAN_PAY";
+export interface PayProfile { employee_id: string; code: string; name: string; designation: string | null; employee_status: string; pay_type: PayType | null; rate_paise: number | null; overtime_rate_paise: number | null; updated_at: string | null; updated_by_name: string | null }
+export interface Advance { id: string; employee: PersonRef; amount_paise: number; monthly_recovery_paise: number; recovered_paise: number; balance_paise: number; given_on: string; note: string | null; status: "open" | "closed"; closed_reason: string | null; created_by_name: string | null; created_at: string }
+export interface Adjustment { id: string; employee: PersonRef; month: string; kind: "bonus" | "deduction"; amount_paise: number; note: string; created_by_name: string | null; created_at: string }
+export interface PayLine {
+  employee_id: string; code: string; name: string; designation: string | null; pay_type: PayType | null; rate_paise: number; overtime_rate_paise: number; days_in_month: number; payable_days: number; present_days: number; absent_days: number;
+  worked_minutes: number; overtime_minutes: number; base_paise: number; overtime_paise: number; bonus_paise: number; deduction_paise: number; advance_recovery_paise: number; gross_paise: number; net_paise: number;
+  recoveries: Array<{ advance_id: string; paise: number }>; warnings: PayWarning[];
+}
+export type RunStatus = "draft" | "checked" | "paid";
+export interface PayRun { id: string; month: string; status: RunStatus; people_count: number; total_net_paise: number; created_at: string; created_by_name: string | null; calculated_at: string; checked_at: string | null; checked_by_name: string | null; paid_at: string | null; paid_by_name: string | null }
+export interface PayRunDetail extends PayRun { lines: PayLine[] }
+export interface PayPreview { month: string; run_id: string | null; run_status: RunStatus | null; people_count: number; total_net_paise: number; lines: PayLine[] }
+export interface Payslip { run: PayRun; line: PayLine; notes: string[] }
 export interface PersonRef { id: string; code: string; name: string }
 export interface LeaveRequest {
   id: string; employee: PersonRef; kind: LeaveKind; from_date: string; to_date: string; days: number; reason: string; status: RequestStatus; requested_by_name: string | null; filed_by_manager: boolean;
@@ -172,12 +197,30 @@ export const makeAttendanceApi = (outletId: string | null) => {
     bulk: (b: { date: string; employee_ids: string[]; status: SettableStatus; note?: string; reason: string; skip_marked: boolean }) => coreRequest<BulkResult>("/attendance/days/bulk", { ...o, method: "POST", body: b }),
     register: (month: string, status: "active" | "all" = "all") => coreRequest<Register>("/attendance/register", { ...o, query: { month, status } }),
     summary: (from: string, to: string) => coreRequest<Summary>("/attendance/summary", { ...o, query: { from, to } }),
+    overview: (from: string, to: string) => coreRequest<Overview>("/attendance/overview", { ...o, query: { from, to } }),
+    reportFile: (q: { from: string; to: string; kind: "summary" | "daywise"; format: "xlsx" | "csv" }) => coreBlob("/attendance/report", { ...o, query: q }),
     exportCsv: (month: string) => coreBlob("/attendance/export", { ...o, query: { month } }),
     months: () => coreRequest<Months>("/attendance/months", o),
     lockMonth: (month: string, reason?: string) => coreRequest<{ month: string; locked: boolean; unmarked_days_written: number }>(`/attendance/months/${month}/lock`, { ...o, method: "POST", body: reason ? { reason } : {} }),
     reopenMonth: (month: string, reason: string) => coreRequest<{ month: string; locked: boolean }>(`/attendance/months/${month}/reopen`, { ...o, method: "POST", body: { reason } }),
 
     kioskPunch: (b: { code: string; pin: string; direction?: Direction }) => coreRequest<WhoPunched>("/attendance/kiosk/punch", { ...o, method: "POST", body: b }),
+    payProfiles: () => coreRequest<{ data: PayProfile[] }>("/attendance/payroll/pay", o).then((r) => r.data),
+    setPay: (employeeId: string, b: { pay_type: PayType; rate_paise: number; overtime_rate_paise: number | null }) => coreRequest<PayProfile>(`/attendance/payroll/pay/${employeeId}`, { ...o, method: "PUT", body: b }),
+    advances: (q: { employee_id?: string; status?: "open" | "closed" } = {}) => coreRequest<{ data: Advance[] }>("/attendance/payroll/advances", { ...o, query: q }).then((r) => r.data),
+    giveAdvance: (b: { employee_id: string; amount_paise: number; monthly_recovery_paise: number; given_on?: string; note?: string }) => coreRequest<Advance>("/attendance/payroll/advances", { ...o, method: "POST", body: b }),
+    closeAdvance: (id: string, reason: string) => coreRequest<Advance>(`/attendance/payroll/advances/${id}/close`, { ...o, method: "POST", body: { reason } }),
+    adjustments: (month: string) => coreRequest<{ data: Adjustment[] }>("/attendance/payroll/adjustments", { ...o, query: { month } }).then((r) => r.data),
+    addAdjustment: (b: { employee_id: string; month: string; kind: "bonus" | "deduction"; amount_paise: number; note: string }) => coreRequest<Adjustment>("/attendance/payroll/adjustments", { ...o, method: "POST", body: b }),
+    removeAdjustment: (id: string) => coreRequest<{ id: string; removed: true }>(`/attendance/payroll/adjustments/${id}`, { ...o, method: "DELETE" }),
+    payPreview: (month: string) => coreRequest<PayPreview>("/attendance/payroll/preview", { ...o, query: { month } }),
+    payRuns: () => coreRequest<{ data: PayRun[] }>("/attendance/payroll/runs", o).then((r) => r.data),
+    makeRun: (month: string) => coreRequest<PayRunDetail>("/attendance/payroll/runs", { ...o, method: "POST", body: { month } }),
+    payRun: (id: string) => coreRequest<PayRunDetail>(`/attendance/payroll/runs/${id}`, o),
+    checkRun: (id: string) => coreRequest<PayRunDetail>(`/attendance/payroll/runs/${id}/check`, { ...o, method: "POST", body: {} }),
+    payRunPaid: (id: string) => coreRequest<PayRunDetail>(`/attendance/payroll/runs/${id}/pay`, { ...o, method: "POST", body: {} }),
+    payslip: (id: string, employeeId: string) => coreRequest<Payslip>(`/attendance/payroll/runs/${id}/payslip/${employeeId}`, o),
+    runFile: (id: string, format: "xlsx" | "csv") => coreBlob(`/attendance/payroll/runs/${id}/export`, { ...o, query: { format } }),
     me: () => coreRequest<Me>("/attendance/me", o),
     loginsLinked: () => coreRequest<LoginsLinked>("/attendance/employees/logins", o),
     fromLogins: (people: { user_id: string; name: string; phone?: string | null; designation?: string | null }[]) => coreRequest<FromLoginsResult>("/attendance/employees/from-logins", { ...o, method: "POST", body: { people } }),

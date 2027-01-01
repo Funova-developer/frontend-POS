@@ -15,6 +15,7 @@ import {
   UpdateUserPayload,
   UserSession,
   UsersListQuery,
+  UserSummary,
 } from "./types";
 
 export const usersApi = {
@@ -22,6 +23,11 @@ export const usersApi = {
     return apiRequest<PaginatedResponse<IdentityUser> | IdentityUser[]>("/users", {
       query,
     });
+  },
+
+  /** Counts for the cards above the list: the same people the list shows you. */
+  userSummary(outletId?: string) {
+    return apiRequest<UserSummary>(`/users/summary${outletId ? `?outlet_id=${encodeURIComponent(outletId)}` : ""}`);
   },
 
   exportUsers(query?: UsersListQuery & { format?: ExportFormat }) {

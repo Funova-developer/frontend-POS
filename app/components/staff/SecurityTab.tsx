@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FaKey, FaShieldAlt } from "react-icons/fa";
+import { FaCheckCircle, FaEnvelope, FaExclamationCircle, FaKey, FaLock, FaMobileAlt, FaShieldAlt, FaThLarge } from "react-icons/fa";
 import { useAuth } from "../../context/AuthContext";
 import { PendingEmailChange } from "../../lib/api/types";
 import { orgApi } from "../../lib/api/orgApi";
@@ -16,20 +16,9 @@ import RequireTwoStepModal from "../ui/RequireTwoStepModal";
 import SecretDialog from "../ui/SecretDialog";
 import StatusChip from "../ui/StatusChip";
 import PasswordInput from "../PasswordInput";
-import { SectionCard } from "../profile/shared";
+import { SpCard, SpRow, SpStat } from "./parts";
+import { protectionScore } from "../../lib/staffAttendance";
 import type { StaffCtx } from "./shared";
-
-function Row({ title, text, children }: { title: string; text: string; children?: React.ReactNode }) {
-  return (
-    <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 py-3 border-bottom" style={{ borderColor: "var(--border-color)" }}>
-      <div style={{ maxWidth: 560 }}>
-        <div className="fw-semibold" style={{ fontSize: "0.9rem" }}>{title}</div>
-        <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>{text}</div>
-      </div>
-      <div className="d-flex flex-wrap gap-2">{children}</div>
-    </div>
-  );
-}
 
 function requirementText(r: NonNullable<StaffCtx["user"]["two_step"]>): string {
   const parts: string[] = [];
@@ -88,73 +77,112 @@ export default function SecurityTab({ ctx }: { ctx: StaffCtx }) {
     return () => clearTimeout(t);
   }, [loadPending]);
 
+  const prot = protectionScore(user);
+  const Row = SpRow;
+  const twoTone = twoStepOn ? "good" : req?.required ? "warn" : "off";
+  const twoStateChip = <StatusChip tone={twoStepOn ? "success" : req?.required ? "warning" : "neutral"}>{twoStepOn ? "On" : req?.required ? "Required, not set up" : "Off"}</StatusChip>;
+
   return (
-    <div className="d-flex flex-column gap-0">
+    <div className="sp-stack">
       <SecretDialog open={Boolean(secret)} title={secret?.title || ""} subtitle={secret?.subtitle} secretLabel={secret?.label || "Secret"} secretValue={secret?.value || ""} onClose={() => setSecret(null)} />
 
-      <SectionCard title="Password and counter PIN" description="How this person proves who they are.">
-        <Row title="Password" text={user.email ? "Set a temporary password to share privately, or email a link so they choose their own." : "This person has no email, so they sign in with a counter PIN only."}>
-          {canEdit && user.email && (
-            <>
-              <Button variant="secondary" size="sm" leftIcon={<FaKey size={11} />} onClick={() => void run(async () => {
-                const res = await usersApi.setTemporaryPassword(user.id);
-                if (res.temporary_password) setSecret({ title: `Temporary password for ${user.name}`, subtitle: "Share it privately. They must choose a new password when they sign in.", label: "Temporary password", value: res.temporary_password });
-              }, {})}>Set temporary password</Button>
-              <Button variant="secondary" size="sm" onClick={() => void run(() => usersApi.sendPasswordResetLink(user.id), { success: "Reset link sent by email." })}>Email reset link</Button>
-            </>
-          )}
-        </Row>
-        <Row title="Counter PIN" text={user.has_pin ? "This person has a counter PIN." : "No counter PIN yet. Resetting creates a one-time PIN to share privately; they choose their own at first sign-in."}>
-          {canEdit && hasPerm("user.pin.manage") && (
-            <Button variant="secondary" size="sm" onClick={() => void run(async () => {
-              const res = await usersApi.resetUserPin(user.id);
-              if (res.pin) setSecret({ title: `New counter PIN for ${user.name}`, subtitle: "Share this one-time PIN privately. They set their own PIN at first sign-in.", label: "One-time counter PIN", value: res.pin });
-              await reload();
-            }, {})}>{user.has_pin ? "Reset counter PIN" : "Create counter PIN"}</Button>
-          )}
-        </Row>
-      </SectionCard>
+      <div className="sp-stats">
+        <SpStat icon={<FaShieldAlt size={15} />} label="Protection" value={`${prot.score}%`} sub={prot.todo.length ? `${prot.todo.length} to do` : "All set"} color={prot.score >= 100 ? "#16a34a" : prot.score >= 60 ? "#d97706" : "#dc2626"} />
+        <SpStat icon={user.email ? <FaEnvelope size={15} /> : <FaThLarge size={15} />} label="Signs in with" value={user.email && user.has_pin ? "Email + PIN" : user.email ? "Email" : "Counter PIN"} color="#2563eb" />
+        <SpStat icon={<FaMobileAlt size={15} />} label="Two-step" value={twoStepOn ? "On" : req?.required ? "Due" : "Off"} sub={twoStepOn ? "Authenticator app" : req?.required ? "Required, not set up" : "Not required"} color={twoStepOn ? "#16a34a" : req?.required ? "#d97706" : "#94a3b8"} />
+        <SpStat icon={<FaLock size={15} />} label="Password" value={user.email ? "Set" : "None"} sub={user.email ? undefined : "PIN only"} color="#7c3aed" />
+      </div>
 
-      <SectionCard
-        title="Two-step sign-in"
-        description="A code from an authenticator app, asked after the password."
-        status={<StatusChip tone={twoStepOn ? "success" : req?.required ? "warning" : "neutral"}>{twoStepOn ? "On" : req?.required ? "Required, not set up" : "Off"}</StatusChip>}
-      >
-        <Row
-          title={twoStepOn ? "Two-step is on" : "Two-step is off"}
-          text={twoStepOn ? "If they lose their phone, reset it: they sign in with their password and set it up again. All their devices are signed out." : "They sign in with a password only. They can turn two-step on themselves in My profile."}
-        >
-          {canEdit && twoStepOn && hasPerm("user.mfa.reset") && (
-            <Button variant="danger-soft" size="sm" leftIcon={<FaShieldAlt size={11} />} onClick={() => setResetMfa(true)}>Reset two-step</Button>
-          )}
-        </Row>
-        {canEdit && twoStepOn && !hasPerm("user.mfa.reset") && (
-          <div className="pt-2" style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>Only an owner can reset two-step sign-in.</div>
-        )}
+      <div className="sp-two">
+        <div className="sp-stack">
+          <SpCard icon={<FaKey size={15} />} title="Password and counter PIN" description="How this person proves who they are.">
+            <Row icon={<FaLock size={14} />} tone={user.email ? "good" : "off"} title="Password" text={user.email ? "Set a temporary password to share privately, or email a link so they choose their own." : "This person has no email, so they sign in with a counter PIN only."}>
+              {canEdit && user.email && (
+                <>
+                  <Button variant="secondary" size="sm" leftIcon={<FaKey size={11} />} onClick={() => void run(async () => {
+                    const res = await usersApi.setTemporaryPassword(user.id);
+                    if (res.temporary_password) setSecret({ title: `Temporary password for ${user.name}`, subtitle: "Share it privately. They must choose a new password when they sign in.", label: "Temporary password", value: res.temporary_password });
+                  }, {})}>Set temporary password</Button>
+                  <Button variant="secondary" size="sm" leftIcon={<FaEnvelope size={11} />} onClick={() => void run(() => usersApi.sendPasswordResetLink(user.id), { success: "Reset link sent by email." })}>Email reset link</Button>
+                </>
+              )}
+            </Row>
+            <Row icon={<FaThLarge size={14} />} tone={user.has_pin ? "good" : "warn"} title="Counter PIN" state={user.has_pin ? <StatusChip tone="success" dot={false}>Set</StatusChip> : <StatusChip tone="warning" dot={false}>Not set</StatusChip>} text={user.has_pin ? "This person has a counter PIN." : "No counter PIN yet. Resetting creates a one-time PIN to share privately; they choose their own at first sign-in."}>
+              {canEdit && hasPerm("user.pin.manage") && (
+                <Button variant="secondary" size="sm" onClick={() => void run(async () => {
+                  const res = await usersApi.resetUserPin(user.id);
+                  if (res.pin) setSecret({ title: `New counter PIN for ${user.name}`, subtitle: "Share this one-time PIN privately. They set their own PIN at first sign-in.", label: "One-time counter PIN", value: res.pin });
+                  await reload();
+                }, {})}>{user.has_pin ? "Reset counter PIN" : "Create counter PIN"}</Button>
+              )}
+            </Row>
+          </SpCard>
 
-        {req && (req.required || canRequire) && (
-          <Row
-            title={req.required ? "Two-step is required for them" : "Two-step is not required"}
-            text={requirementText(req)}
+          <SpCard
+            icon={<FaShieldAlt size={15} />}
+            title="Two-step sign-in"
+            description="A code from an authenticator app, asked after the password."
+            action={twoStateChip}
+            tone={twoStepOn ? "good" : req?.required ? "warn" : undefined}
           >
-            {canRequire && !req.by_group && (
-              <Button variant={req.by_person ? "secondary" : "primary"} size="sm" onClick={() => { setReqError(null); setReqOpen(true); }}>
-                {req.by_person ? "Change" : "Require two-step"}
-              </Button>
+            <Row
+              icon={<FaMobileAlt size={14} />}
+              tone={twoTone}
+              title={twoStepOn ? "Two-step is on" : "Two-step is off"}
+              text={twoStepOn ? "If they lose their phone, reset it: they sign in with their password and set it up again. All their devices are signed out." : "They sign in with a password only. They can turn two-step on themselves in My profile."}
+            >
+              {canEdit && twoStepOn && hasPerm("user.mfa.reset") && (
+                <Button variant="danger-soft" size="sm" leftIcon={<FaShieldAlt size={11} />} onClick={() => setResetMfa(true)}>Reset two-step</Button>
+              )}
+            </Row>
+            {canEdit && twoStepOn && !hasPerm("user.mfa.reset") && (
+              <div className="sp-muted mt-2">Only an owner can reset two-step sign-in.</div>
             )}
-          </Row>
-        )}
-        {req?.required && !twoStepOn && req.setup_deadline && (
-          <div className={`fv-notice ${req.overdue ? "fv-notice-warn" : ""} mt-3`}>
-            {req.overdue
-              ? "Their time is over. At the next sign-in they can only set up two-step, nothing else."
-              : `They must set it up by ${new Date(req.setup_deadline).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.`}
-          </div>
-        )}
-        {canEdit && !hasPerm("mfa.policy.manage") && (
-          <div className="pt-2" style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>Only an owner can require two-step sign-in.</div>
-        )}
-      </SectionCard>
+            {req && (req.required || canRequire) && (
+              <Row
+                icon={req.required ? <FaExclamationCircle size={14} /> : <FaCheckCircle size={14} />}
+                tone={req.required ? "warn" : "off"}
+                title={req.required ? "Two-step is required for them" : "Two-step is not required"}
+                text={requirementText(req)}
+              >
+                {canRequire && !req.by_group && (
+                  <Button variant={req.by_person ? "secondary" : "primary"} size="sm" onClick={() => { setReqError(null); setReqOpen(true); }}>
+                    {req.by_person ? "Change" : "Require two-step"}
+                  </Button>
+                )}
+              </Row>
+            )}
+            {req?.required && !twoStepOn && req.setup_deadline && (
+              <div className={`fv-notice ${req.overdue ? "fv-notice-warn" : ""} mt-3`}>
+                {req.overdue
+                  ? "Their time is over. At the next sign-in they can only set up two-step, nothing else."
+                  : `They must set it up by ${new Date(req.setup_deadline).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.`}
+              </div>
+            )}
+            {canEdit && !hasPerm("mfa.policy.manage") && (
+              <div className="sp-muted mt-2">Only an owner can require two-step sign-in.</div>
+            )}
+          </SpCard>
+        </div>
+
+        <div className="sp-side">
+          <SpCard icon={<FaEnvelope size={15} />} title="Email address" description="Where sign-in links and security notices go.">
+            <Row title={user.email || "No email on this account"} tone={user.email ? "good" : "off"} text={pending?.new_email ? `Waiting for confirmation: ${pending.new_email}` : user.email ? "A change is only made after the new address confirms it." : "Add one if they will sign in on the website."}>
+              {canEdit && !pending?.new_email && <Button variant="secondary" size="sm" onClick={() => setEmailOpen(true)}>{user.email ? "Change email" : "Add email"}</Button>}
+              {canEdit && pending?.new_email && (
+                <Button variant="danger-soft" size="sm" onClick={() => void run(async () => { await usersApi.cancelUserEmailChange(user.id); setPending(null); }, { success: "Email change cancelled." })}>Cancel request</Button>
+              )}
+            </Row>
+          </SpCard>
+          <SpCard icon={<FaCheckCircle size={15} />} title="Checklist" description="What keeps this account safe.">
+            <ul className="sp-checks">
+              {prot.done.map((d) => <li key={d} className="ok"><FaCheckCircle size={13} aria-hidden /> {d}</li>)}
+              {prot.todo.map((d) => <li key={d} className="todo"><FaExclamationCircle size={13} aria-hidden /> {d} is missing</li>)}
+            </ul>
+          </SpCard>
+        </div>
+      </div>
+
       {reqOpen && (
         <RequireTwoStepModal
           open
@@ -196,18 +224,11 @@ export default function SecurityTab({ ctx }: { ctx: StaffCtx }) {
         />
       )}
 
-      <SectionCard title="Email address" description="Where sign-in links and security notices go.">
-        <Row title={user.email || "No email on this account"} text={pending?.new_email ? `Waiting for confirmation: ${pending.new_email}` : user.email ? "A change is only made after the new address confirms it." : "Add one if they will sign in on the website."}>
-          {canEdit && !pending?.new_email && <Button variant="secondary" size="sm" onClick={() => setEmailOpen(true)}>{user.email ? "Change email" : "Add email"}</Button>}
-          {canEdit && pending?.new_email && (
-            <Button variant="danger-soft" size="sm" onClick={() => void run(async () => { await usersApi.cancelUserEmailChange(user.id); setPending(null); }, { success: "Email change cancelled." })}>Cancel request</Button>
-          )}
-        </Row>
-      </SectionCard>
       <Modal
         open={emailOpen}
         onClose={() => setEmailOpen(false)}
         title={user.email ? "Change email" : "Add email"}
+        icon={<FaEnvelope size={15} />}
         description="We send a confirmation to the new address. Nothing changes until they confirm."
         size="sm"
         footer={

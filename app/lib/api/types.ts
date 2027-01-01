@@ -214,6 +214,18 @@ export interface LoginResponse {
   mfa_token?: string;
 }
 
+/** The numbers above the staff list (GET /users/summary). */
+export interface UserSummary {
+  total: number;
+  active: number;
+  disabled: number;
+  locked: number;
+  archived: number;
+  attention: number;
+  without_two_step: number;
+  without_pin: number;
+}
+
 export interface UsersListQuery {
   page?: number;
   limit?: number;
@@ -226,6 +238,8 @@ export interface UsersListQuery {
   has_email?: boolean;
   mfa?: boolean;
   never_signed_in?: boolean;
+  /** Only people who need a look: locked, or active and not protected yet (no two-step, or no PIN). */
+  attention?: boolean;
   inactive_days?: number;
   created_from?: string;
   created_to?: string;
@@ -340,6 +354,10 @@ export interface Role {
   can_assign?: boolean;
   /** true = back-office role (email sign-in); false = till role (counter PIN is enough). */
   needs_email?: boolean;
+  /** How many people of this business have the role right now. Missing on an older server. */
+  people_count?: number;
+  /** When the business last changed the role; null for built-in roles nobody changed. */
+  updated_at?: string | null;
 }
 
 export interface Permission {

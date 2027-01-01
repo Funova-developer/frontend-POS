@@ -16,7 +16,7 @@ import StatusChip from "../ui/StatusChip";
 import { errText, Note } from "./shared";
 
 /** Every punch the outlet received, however it came. A manager can add a missed one (with a reason) or dismiss a wrong one. */
-export default function PunchesTab({ api, refreshKey, canMark, canManage, onChanged }: { api: AttendanceApi; refreshKey: number; canMark: boolean; canManage: boolean; onChanged: () => void }) {
+export default function PunchesTab({ api, refreshKey, canMark, canManage, hidden, onChanged }: { api: AttendanceApi; refreshKey: number; canMark: boolean; canManage: boolean; hidden: ReadonlySet<string>; onChanged: () => void }) {
   const { busy, run } = useAction();
   const [date, setDate] = useState(""); const [person, setPerson] = useState(""); const [lost, setLost] = useState(false);
   const [page, setPage] = useState(1);
@@ -31,7 +31,7 @@ export default function PunchesTab({ api, refreshKey, canMark, canManage, onChan
     try { setData(await api.punches({ date: date || undefined, employee_id: person || undefined, unmatched: lost, page })); setError(null); } catch (e) { setError(errText(e)); }
   }, [api, date, person, lost, page]);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load, refreshKey]);
-  useEffect(() => { void api.staff({ status: "all", limit: 200 }).then((r) => setStaff(r.data)).catch(() => setStaff([])); }, [api, refreshKey]);
+  useEffect(() => { void api.staff({ status: "all", limit: 200 }).then((r) => setStaff(r.data.filter((s) => !hidden.has(s.id)))).catch(() => setStaff([])); }, [api, refreshKey, hidden]);
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo); }, [photo]);
 
   const changed = () => { onChanged(); void load(); };
@@ -44,8 +44,8 @@ export default function PunchesTab({ api, refreshKey, canMark, canManage, onChan
 
   return (
     <div className="d-flex flex-column gap-3">
-      <div className="d-flex flex-wrap align-items-end gap-2">
-        <label className="d-flex flex-column text-secondary" style={{ fontSize: "0.75rem" }}>Day<input type="date" className="fv-input" value={date} max={todayYmd()} onChange={(e) => { setDate(e.target.value); setPage(1); }} /></label>
+      <div className="at-tools">
+        <label className="at-field at-lbl">Day<input type="date" className="fv-input" value={date} max={todayYmd()} onChange={(e) => { setDate(e.target.value); setPage(1); }} /></label>
         <div style={{ width: 230 }}><Select value={person} onValueChange={(v) => { setPerson(v); setPage(1); }} aria-label="Person" options={[{ value: "", label: "Everyone" }, ...staff.map((s) => ({ value: s.id, label: s.name, description: s.code }))]} /></div>
         <button type="button" aria-pressed={lost} className={`pos-pill ${lost ? "active" : ""}`} onClick={() => { setLost(!lost); setPage(1); }}>Only punches nobody owns</button>
         {(date || person || lost) && <Button variant="ghost" size="sm" onClick={() => { setDate(""); setPerson(""); setLost(false); setPage(1); }}>Clear</Button>}
@@ -59,11 +59,11 @@ export default function PunchesTab({ api, refreshKey, canMark, canManage, onChan
       {error && !data ? <ErrorState message={error} onRetry={() => void load()} /> : !data ? <LoadingState label="Loading punches..." /> : data.data.length === 0 ? (
         <EmptyState title="No punches" description={date || person || lost ? "Nothing matches these filters." : "Punches appear here as staff punch in and out."} />
       ) : (
-        <div className="table-responsive">
+        <div className="at-tbl table-responsive">
           <table className="pos-table w-100">
             <thead><tr><th>When</th><th>Person</th><th>In / out</th><th>How</th><th /></tr></thead>
             <tbody>
-              {data.data.map((p) => (
+              {data.data.filter((p) => !p.employee_id || !hidden.has(p.employee_id)).map((p) => (
                 <tr key={p.id} style={{ opacity: p.ignored ? 0.6 : 1 }}>
                   <td className="text-nowrap" style={{ fontVariantNumeric: "tabular-nums", textDecoration: p.ignored ? "line-through" : undefined }}>{dateTimeText(p.at)}</td>
                   <td>{p.employee_name ? <>{p.employee_name} <span className="text-secondary" style={{ fontSize: "0.78rem" }}>{p.employee_code}</span></> : <StatusChip tone="warning" dot={false}>Machine number {p.device_user_id ?? "?"}</StatusChip>}</td>
@@ -89,10 +89,10 @@ export default function PunchesTab({ api, refreshKey, canMark, canManage, onChan
       {adding && <AddPunch api={api} staff={staff.filter((s) => s.status === "active")} onClose={() => setAdding(false)} onDone={() => { setAdding(false); changed(); }} />}
       {importing && <ImportPunches api={api} onClose={() => setImporting(false)} onDone={changed} />}
       <ConfirmDialog open={!!dismiss} title="Dismiss this punch?" description={dismiss ? `The punch at ${timeText(dismiss.at)} stops counting for the day. It stays in the list, crossed out, with your reason.` : ""} confirmLabel="Dismiss" danger requireReason
-        reasonSuggestions={["Punched by mistake", "Someone punched for him", "Wrong person"]} submitting={busy} error={dismissError} onCancel={() => setDismiss(null)} onConfirm={(x) => void ignore(x.reason)} />
+        reasonSuggestions={["Punched by mistake", "Someone punched for them", "Wrong person"]} submitting={busy} error={dismissError} onCancel={() => setDismiss(null)} onConfirm={(x) => void ignore(x.reason)} />
       <Modal open={!!photo} onClose={() => setPhoto(null)} title="Photo taken with the punch" size="md">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {photo && <img src={photo} alt="Photo taken when he punched" className="w-100 rounded-3" />}
+        {photo && <img src={photo} alt="Photo taken when they punched" className="w-100 rounded-3" />}
       </Modal>
     </div>
   );
@@ -144,7 +144,7 @@ function ImportPunches({ api, onClose, onDone }: { api: AttendanceApi; onClose: 
       {res ? (
         <div className="d-flex flex-column gap-3">
           <div className="row g-2 text-center">
-            {[["Added", res.accepted], ["Already there", res.duplicate], ["Nobody owns", res.unmatched], ["Refused", res.rejected]].map(([k, v]) => <div key={String(k)} className="col-6 col-md-3"><div className="pos-surface-muted rounded-3 p-3"><div className="fw-bold" style={{ fontSize: "1.5rem" }}>{v}</div><div className="text-secondary" style={{ fontSize: "0.8rem" }}>{k}</div></div></div>)}
+            {[["Added", res.accepted], ["Already there", res.duplicate], ["Nobody owns", res.unmatched], ["Refused", res.rejected]].map(([k, v]) => <div key={String(k)} className="col-6 col-md-3"><div className="at-soft"><div className="fw-bold" style={{ fontSize: "1.5rem" }}>{v}</div><div className="text-secondary" style={{ fontSize: "0.8rem" }}>{k}</div></div></div>)}
           </div>
           {bad.length > 0 && <Note tone="warning"><div className="fw-semibold mb-1">Lines that were not added:</div><ul className="mb-0 ps-3">{bad.slice(0, 15).map((b) => <li key={b.index}>Line {b.index + 1}: {b.result === "unmatched" ? "no staff member has this code or machine number" : b.reason ?? "refused"}</li>)}</ul>{bad.length > 15 && <div>and {bad.length - 15} more</div>}</Note>}
           <div className="text-secondary" style={{ fontSize: "0.85rem" }}>Sending the same file again is safe. Punches that are already there are not added twice.</div>
