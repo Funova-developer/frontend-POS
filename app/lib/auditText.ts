@@ -88,7 +88,7 @@ const RULES: Record<string, Rule> = {
   "mfa_policy.chosen_changed": { label: "Two-step rules changed", say: (a) => `${a} changed who must use two-step verification`, tone: "info" },
 
   // Sessions and devices
-  "session.revoked": { label: "Signed out", say: (a, t) => `${a} signed out a session of ${t}`, tone: "warning" },
+  "session.revoked": { label: "Signed out", say: (a, t) => (t === "a session" ? `${a} was signed out of a device` : `${a} signed out a session of ${t}`), tone: "warning" },
   "session.limit_blocked": { label: "Sign-in blocked", say: (a) => `Sign-in for ${a} was blocked: too many devices at once`, tone: "warning" },
   "session.policy.updated": { label: "Session rules changed", say: (a) => `${a} changed the session rules`, tone: "info" },
   "session.policy.cleared": { label: "Session rules reset", say: (a) => `${a} reset the session rules`, tone: "info" },

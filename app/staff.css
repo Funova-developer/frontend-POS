@@ -79,3 +79,16 @@
   background: var(--bg-surface-muted); border: 1px solid var(--border-color); color: var(--text-secondary); }
 .sf-callout.is-warn { background: color-mix(in srgb, #d97706 13%, var(--bg-surface)); border-color: color-mix(in srgb, #d97706 40%, var(--border-color)); color: var(--text-primary); }
 .sf-callout i, .sf-callout svg { flex: 0 0 auto; margin-top: 3px; }
+
+/* ---- Staff list polish: each summary card has its own colour ---- */
+.sf-stat { --k: var(--accent); border-radius: 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--k) 10%, var(--bg-surface)), var(--bg-surface) 70%); border-color: color-mix(in srgb, var(--k) 24%, var(--border-color)); padding: 14px 16px; }
+.sf-stat.is-all { --k: #2563eb; } .sf-stat.is-active { --k: #16a34a; } .sf-stat.is-attention { --k: #d97706; } .sf-stat.is-mail { --k: #7c3aed; }
+.sf-stat .sf-stat-icon, .sf-stat.is-warn .sf-stat-icon { background: color-mix(in srgb, var(--k) 18%, var(--bg-surface)); color: var(--k); width: 42px; height: 42px; flex-basis: 42px; border-radius: 13px; }
+.sf-stat:hover { border-color: var(--k); }
+.sf-stat.is-on { border-color: var(--k); box-shadow: 0 0 0 3px color-mix(in srgb, var(--k) 18%, transparent); }
+.sf-table thead th { font-size: 0.72rem; font-weight: 700; letter-spacing: .02em; color: var(--text-secondary); border-bottom: 1px solid var(--border-color); padding-top: .7rem; padding-bottom: .7rem; }
+.sf-table tbody td { border-bottom: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent); }
+.sf-table tbody tr:last-child td { border-bottom: 0; }
+.sf-table tbody tr { transition: background-color .12s; }
+.sf-name { font-size: 0.92rem; }
+.sf-person .fv-avatar, .sf-person > :first-child { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); border-radius: 50%; }

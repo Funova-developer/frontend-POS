@@ -35,7 +35,7 @@ export default function StaffSummary({
     <button
       key={key}
       type="button"
-      className={`sf-stat ${opts.warn ? "is-warn" : ""} ${opts.warn && value ? "has-items" : ""} ${picked === key ? "is-on" : ""}`}
+      className={`sf-stat is-${key} ${opts.warn ? "is-warn" : ""} ${opts.warn && value ? "has-items" : ""} ${picked === key ? "is-on" : ""}`}
       aria-pressed={picked === key}
       title={opts.title}
       onClick={() => onPick(key)}
@@ -57,7 +57,7 @@ export default function StaffSummary({
         title: "Locked people, and active people with no two-step sign-in or no PIN",
       })}
       {canInvite ? (
-        <Link href="/staff/invitations" className="sf-stat" title="Open the Invitations tab">
+        <Link href="/staff/invitations" className="sf-stat is-mail" title="Open the Invitations tab">
           <span className="sf-stat-icon" aria-hidden="true"><FaEnvelopeOpenText /></span>
           <span>
             <span className="sf-stat-num d-block">{num(pendingInvites)}</span>

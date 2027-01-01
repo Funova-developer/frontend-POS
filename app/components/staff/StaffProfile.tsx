@@ -85,7 +85,7 @@ export default function StaffProfile({ id }: { id: string }) {
   }, []);
 
   const back = (
-    <Link href="/staff" className="d-inline-flex align-items-center gap-2 text-decoration-none mb-2" style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+    <Link href="/staff" className="sp-back">
       <FaArrowLeft size={11} /> All staff
     </Link>
   );
