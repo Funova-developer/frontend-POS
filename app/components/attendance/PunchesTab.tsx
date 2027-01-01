@@ -44,8 +44,8 @@ export default function PunchesTab({ api, refreshKey, canMark, canManage, hidden
 
   return (
     <div className="d-flex flex-column gap-3">
-      <div className="d-flex flex-wrap align-items-end gap-2">
-        <label className="d-flex flex-column text-secondary" style={{ fontSize: "0.75rem" }}>Day<input type="date" className="fv-input" value={date} max={todayYmd()} onChange={(e) => { setDate(e.target.value); setPage(1); }} /></label>
+      <div className="at-tools">
+        <label className="at-field at-lbl">Day<input type="date" className="fv-input" value={date} max={todayYmd()} onChange={(e) => { setDate(e.target.value); setPage(1); }} /></label>
         <div style={{ width: 230 }}><Select value={person} onValueChange={(v) => { setPerson(v); setPage(1); }} aria-label="Person" options={[{ value: "", label: "Everyone" }, ...staff.map((s) => ({ value: s.id, label: s.name, description: s.code }))]} /></div>
         <button type="button" aria-pressed={lost} className={`pos-pill ${lost ? "active" : ""}`} onClick={() => { setLost(!lost); setPage(1); }}>Only punches nobody owns</button>
         {(date || person || lost) && <Button variant="ghost" size="sm" onClick={() => { setDate(""); setPerson(""); setLost(false); setPage(1); }}>Clear</Button>}
@@ -59,7 +59,7 @@ export default function PunchesTab({ api, refreshKey, canMark, canManage, hidden
       {error && !data ? <ErrorState message={error} onRetry={() => void load()} /> : !data ? <LoadingState label="Loading punches..." /> : data.data.length === 0 ? (
         <EmptyState title="No punches" description={date || person || lost ? "Nothing matches these filters." : "Punches appear here as staff punch in and out."} />
       ) : (
-        <div className="table-responsive">
+        <div className="at-tbl table-responsive">
           <table className="pos-table w-100">
             <thead><tr><th>When</th><th>Person</th><th>In / out</th><th>How</th><th /></tr></thead>
             <tbody>
@@ -89,10 +89,10 @@ export default function PunchesTab({ api, refreshKey, canMark, canManage, hidden
       {adding && <AddPunch api={api} staff={staff.filter((s) => s.status === "active")} onClose={() => setAdding(false)} onDone={() => { setAdding(false); changed(); }} />}
       {importing && <ImportPunches api={api} onClose={() => setImporting(false)} onDone={changed} />}
       <ConfirmDialog open={!!dismiss} title="Dismiss this punch?" description={dismiss ? `The punch at ${timeText(dismiss.at)} stops counting for the day. It stays in the list, crossed out, with your reason.` : ""} confirmLabel="Dismiss" danger requireReason
-        reasonSuggestions={["Punched by mistake", "Someone punched for him", "Wrong person"]} submitting={busy} error={dismissError} onCancel={() => setDismiss(null)} onConfirm={(x) => void ignore(x.reason)} />
+        reasonSuggestions={["Punched by mistake", "Someone punched for them", "Wrong person"]} submitting={busy} error={dismissError} onCancel={() => setDismiss(null)} onConfirm={(x) => void ignore(x.reason)} />
       <Modal open={!!photo} onClose={() => setPhoto(null)} title="Photo taken with the punch" size="md">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {photo && <img src={photo} alt="Photo taken when he punched" className="w-100 rounded-3" />}
+        {photo && <img src={photo} alt="Photo taken when they punched" className="w-100 rounded-3" />}
       </Modal>
     </div>
   );

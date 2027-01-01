@@ -213,3 +213,62 @@ describe("people above the viewer", () => {
     assert.deepEqual(c, { total: 4, present: 1, half_day: 0, absent: 1, not_in_yet: 1, week_off: 0, on_leave: 1, incomplete: 0, late: 1, inside_now: 0 });
   });
 });
+
+import { csvCell, filterRegister, registerCsv, registerPrintHtml, registerRoles, usedStatuses } from "./attendanceRegister.ts";
+describe("the monthly register", () => {
+  const totals = { present: 1, half_day: 0, absent: 1, late_count: 0, overtime_minutes: 90, payable_days: 1.5 };
+  const person = (name: string, code: string, designation: string | null, statuses: Array<string | null>) => ({
+    employee_id: code, name, code, designation, totals, cells: statuses.map((status) => ({ status, state: "recorded", unmarked: false, flags: [], worked: 0, in_at: null, out_at: null, manual: false })),
+  }) as never;
+  const people = [person("Aarti", "EMP-1", "Cashier", ["present", "absent"]), person("Ashok Mishra", "EMP-2", "Technician", ["week_off", null])];
+  it("lists roles once, and filters by words and role", () => {
+    assert.deepEqual(registerRoles([{ designation: "Cashier" }, { designation: " Cashier " }, { designation: null }, { designation: "Manager" }]), ["Cashier", "Manager"]);
+    assert.equal(filterRegister(people, "ash", "").length, 1);
+    assert.equal(filterRegister(people, "emp-1", "").length, 1);
+    assert.equal((filterRegister(people, "", "Technician")[0] as unknown as { name: string }).name, "Ashok Mishra");
+    assert.equal(filterRegister(people, "aarti", "Technician").length, 0);
+  });
+  it("explains only the letters that appear, and always the three main ones", () => {
+    assert.deepEqual(usedStatuses(people), ["present", "half_day", "absent", "week_off"]);
+  });
+  it("writes a spreadsheet that holds the people given, and never a live formula", () => {
+    const csv = registerCsv({ days: ["2027-01-01", "2027-01-02"] }, people).split("\r\n");
+    assert.equal(csv[0], "Code,Name,Role,1 Fri,2 Sat,Present,Half days,Absent,Late,Overtime,Days to pay for");
+    assert.equal(csv[1], "EMP-1,Aarti,Cashier,P,A,1,0,1,0,1h 30m,1.5");
+    assert.equal(csv[2], "EMP-2,Ashok Mishra,Technician,W,,1,0,1,0,1h 30m,1.5");
+    assert.equal(csvCell("=HYPERLINK(1)"), "'=HYPERLINK(1)");
+    assert.equal(csvCell('a, "b"'), '"a, ""b"""');
+    assert.equal(csvCell(-2), "-2");
+  });
+  it("keeps a name from breaking the printed page", () => {
+    const html = registerPrintHtml({ outlet: "Main <b>", month: "2027-01", days: ["2027-01-01"], holidays: [], people: [person("<img src=x>", "E1", null, ["present"])] });
+    assert.ok(!html.includes("<img src=x>") && html.includes("&lt;img src=x&gt;") && html.includes("Main &lt;b&gt;"));
+  });
+});
+
+import { insightLines } from "./attendanceInsights.ts";
+describe("what stands out in the insights", () => {
+  const person = (id: string, name: string, rate: number | null, absent: number) => ({ employee_id: id, code: id, name, designation: null, came_days: 0, absent_days: absent, late_count: 0, overtime_minutes: 0, payable_days: 0, rate });
+  const data = {
+    from: "2027-01-01", to: "2027-01-31", days: 31,
+    kpi: { rate: 88, previous_rate: 91.5, average_worked_minutes: 0, late_count: 0, late_minutes: 0, overtime_minutes: 0, absent_days: 6, people_count: 3 },
+    split: { came: 0, half_day: 0, absent: 0, leave: 0, off: 0 }, daily: [],
+    weekdays: [{ weekday: 1, absent: 4 }, { weekday: 3, absent: 2 }],
+    people: [person("a", "Aarti", 100, 0), person("b", "Boss", 100, 0), person("c", "Chetan", 70, 4)],
+    late_leaders: [{ employee_id: "b", name: "Boss", late_count: 3 }, { employee_id: "c", name: "Chetan", late_count: 2 }],
+  } as never;
+  it("writes the rate, the worst weekday, the regulars and who missed most", () => {
+    const t = insightLines(data, new Set(), false).map((l) => l.text);
+    assert.equal(t.length, 4);
+    assert.match(t[0], /88% .* down 3.5 points/);
+    assert.match(t[1], /Monday .* 4 absent days/);
+    assert.match(t[2], /2 people came on every working day/);
+    assert.match(t[3], /Chetan was absent the most: 4 days/);
+  });
+  it("names the latest-coming person only with punching on, and never a hidden person", () => {
+    const t = insightLines(data, new Set(["b", "c"]), true).map((l) => l.text);
+    assert.ok(!t.some((x) => /Boss|Chetan/.test(x)));
+    assert.equal(insightLines(data, new Set(["b"]), true).some((l) => /Chetan was late most often: 2 times/.test(l.text)), true);
+    assert.equal(insightLines(data, new Set(), false).some((l) => /late/.test(l.text)), false);
+  });
+});
