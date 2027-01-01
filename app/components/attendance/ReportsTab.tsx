@@ -42,7 +42,7 @@ export default function ReportsTab({ api, refreshKey, today, outletName, hidden 
 
   return (
     <div className="d-flex flex-column gap-3">
-      <div className="at-tools"><div className="at-field"><span className="at-lbl">Period</span><RangePicker today={today} value={range} onChange={(r) => { setData(null); setRange(r); }} /></div></div>
+      <div className="at-tools slim"><RangePicker today={today} value={range} onChange={(r) => { setData(null); setRange(r); }} /></div>
       <div className="at-kinds" role="radiogroup" aria-label="Kind of report">
         {(Object.keys(KIND_TEXT) as Kind[]).map((k) => (
           <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}>

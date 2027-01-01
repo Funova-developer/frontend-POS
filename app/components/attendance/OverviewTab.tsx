@@ -23,7 +23,7 @@ export default function OverviewTab({ api, refreshKey, today, punching = true, h
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load, refreshKey]);
 
   const weekdays = useMemo(() => (data ? [1, 2, 3, 4, 5, 6, 0].map((d) => data.weekdays.find((w) => w.weekday === d)?.absent ?? 0) : []), [data]);
-  const picker = <div className="at-tools"><div className="at-field"><span className="at-lbl">Period</span><RangePicker today={today} value={range} onChange={(r) => { setData(null); setRange(r); }} /></div></div>;
+  const picker = <div className="at-tools slim"><RangePicker today={today} value={range} onChange={(r) => { setData(null); setRange(r); }} /></div>;
   if (error && !data) return <div className="d-flex flex-column gap-3">{picker}<ErrorState message={error} onRetry={() => void load()} /></div>;
   if (!data) return <div className="d-flex flex-column gap-3">{picker}<LoadingState label="Counting..." /></div>;
   const k = data.kpi;
@@ -33,7 +33,7 @@ export default function OverviewTab({ api, refreshKey, today, punching = true, h
   const best = [...data.people].filter((p) => p.rate !== null && !hidden.has(p.employee_id)).sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0) || a.name.localeCompare(b.name)).slice(0, 6);
   const span = `${short(range.from)} to ${short(range.to)}`;
   const shownPeople = data.people.filter((p) => !hidden.has(p.employee_id));
-  const needs = shownPeople.filter((p) => p.rate !== null && p.absent_days > 0).sort((a, b) => (a.rate ?? 0) - (b.rate ?? 0) || b.absent_days - a.absent_days || a.name.localeCompare(b.name)).slice(0, 5);
+  const needs = shownPeople.filter((p) => p.rate !== null && p.absent_days > 0).sort((a, b) => b.absent_days - a.absent_days || (a.rate ?? 0) - (b.rate ?? 0) || a.name.localeCompare(b.name)).slice(0, 5);
   const lines = insightLines(data, hidden, punching);
   const LINE_ICON = { good: <FaStar />, warn: <FaCalendarDay />, bad: <FaUserTimes />, info: <FaChartLine /> } as const;
   const lateShown = data.late_leaders.filter((p) => !hidden.has(p.employee_id));

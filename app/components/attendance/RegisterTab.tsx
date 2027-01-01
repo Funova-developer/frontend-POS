@@ -51,6 +51,7 @@ export default function RegisterTab({ api, outletId, outletName, refreshKey, can
   const holidayOn = useMemo(() => new Map((reg?.holidays ?? []).map((h) => [h.date, h.name])), [reg]);
   const thisMonth = monthOf(today);
   const filtered = q.trim() !== "" || roleNow !== "";
+  const showRow = month !== thisMonth || filtered || (canLock && !!reg && (reg.locked || month < thisMonth));
 
   const downloadCsv = () => {
     if (!reg) return;
@@ -74,11 +75,11 @@ export default function RegisterTab({ api, outletId, outletName, refreshKey, can
   const box = (p: RegPerson, c: Cell, date: string) => {
     const clickable = c.state !== "upcoming" && c.state !== "not_applicable";
     const t = c.status ? TONE[STATUS_TEXT[c.status].tone] : null;
-    const text = c.status ? STATUS_TEXT[c.status].short : c.state === "upcoming" ? "" : "·";
+    const text = c.status ? STATUS_TEXT[c.status].short : "·";
     const label = `${p.name}, ${date}: ${c.status ? STATUS_TEXT[c.status].title : "nothing written"}${c.worked ? `, worked ${minutesText(c.worked)}` : ""}`;
     return (
       <button type="button" disabled={!clickable} aria-label={label} title={label} onClick={() => setOpen({ id: p.employee_id, date })}
-        className={`at-rc${c.unmarked ? " dash" : ""}${c.manual ? " hand" : ""}${text.length > 1 ? " two" : ""}`}
+        className={`at-rc${c.state === "upcoming" ? " up" : ""}${c.unmarked ? " dash" : ""}${c.manual ? " hand" : ""}${text.length > 1 ? " two" : ""}`}
         style={t ? { background: t.bg, color: t.fg, ...(c.unmarked ? { borderColor: t.fg } : {}) } : undefined}>{text}</button>
     );
   };
@@ -113,6 +114,10 @@ export default function RegisterTab({ api, outletId, outletName, refreshKey, can
           </div>
         </div>
         <div className="at-field">
+          <span className="at-lbl">Show</span>
+          <button type="button" aria-pressed={scope === "active"} className={`at-toggle${scope === "active" ? " on" : ""}`} onClick={() => setScope(scope === "active" ? "all" : "active")}>Only people working now</button>
+        </div>
+        <div className="at-field">
           <span className="at-lbl">Take away</span>
           <div className="d-flex gap-2">
             <Button variant="secondary" leftIcon={<FaFileCsv />} onClick={downloadCsv} disabled={!reg || shown.length === 0}>CSV</Button>
@@ -121,15 +126,14 @@ export default function RegisterTab({ api, outletId, outletName, refreshKey, can
         </div>
       </div>
 
-      <div className="d-flex flex-wrap align-items-center gap-2">
+      {showRow && <div className="d-flex flex-wrap align-items-center gap-2">
         {month !== thisMonth && <button type="button" className="pos-pill" onClick={() => setMonth(thisMonth)}>Go to this month</button>}
-        <button type="button" aria-pressed={scope === "active"} className={`pos-pill ${scope === "active" ? "active" : ""}`} onClick={() => setScope(scope === "active" ? "all" : "active")}>Only people working now</button>
         {filtered && <button type="button" className="pos-pill" onClick={() => { setQ(""); setRole(""); }}>Clear search</button>}
         <div className="ms-auto d-flex flex-wrap gap-2">
           {canLock && reg && !reg.locked && month < thisMonth && <Button size="sm" variant="soft" leftIcon={<FaLock />} onClick={() => { setLockError(null); setLock("lock"); }}>Lock the month</Button>}
           {canLock && reg?.locked && <Button size="sm" variant="warning-soft" leftIcon={<FaLockOpen />} onClick={() => { setLockError(null); setLock("reopen"); }}>Open the month again</Button>}
         </div>
-      </div>
+      </div>}
 
       {reg?.locked && <Note tone="warning"><FaLock className="me-2" aria-hidden="true" />{monthLabel(month)} is locked{reg.locked_by_name ? ` by ${reg.locked_by_name}` : ""}. The salary for it is fixed: days can be seen but not changed unless the owner opens the month.</Note>}
       {printError && <Note tone="warning">{printError}</Note>}

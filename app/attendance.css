@@ -311,3 +311,25 @@ button.at-kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .at-mdhist { border: 1px solid var(--border-color); border-radius: 14px; padding: 10px 16px; }
 .at-mdhist > summary { cursor: pointer; font-weight: 600; font-size: .9rem; display: flex; align-items: center; gap: 8px; }
 .at-mdhist .at-time { font-size: .84rem; margin-left: 6px; }
+
+/* Polish after looking at the real screens (light and dark) */
+.at-monthnav, .at-search .fv-input, .at-tools .at-seg { height: 42px; }
+.at-tools .at-seg { box-sizing: border-box; }
+.at-tools.slim { padding: 10px 14px; border-radius: 16px; }
+.at-toggle { height: 42px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-secondary); font-weight: 600; font-size: .88rem; }
+.at-toggle.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.empty-hide:empty { display: none; }
+.at-rc.up { opacity: .28; cursor: default; font-weight: 400; }
+.at-rc.up:hover { box-shadow: none; }
+.at-rc:disabled:not(.up) { opacity: .4; }
+.at-reg.dates tbody .c-date.hol { background: color-mix(in srgb, var(--fv-blue) 14%, var(--bg-surface)); }
+.at-reg.dates tbody .c-date.sun { background: color-mix(in srgb, var(--fv-red) 12%, var(--bg-surface)); }
+.at-reg .c-day.sun { background: color-mix(in srgb, var(--fv-red) 9%, var(--bg-table-head, var(--bg-surface-muted))); }
+.at-rsum .g b { color: var(--fv-green-500); }
+.at-opts { flex-direction: row; flex-wrap: wrap; gap: 14px 28px; }
+.at-rc { width: 32px; height: 32px; border-radius: 9px; }
+.at-reg .c-cell { padding: 4px 3px; }
+.at-tools .fv-btn { height: 42px; }
+.at-all > summary { display: flex; align-items: center; gap: 8px; }
+.at-all > summary::after { content: "Show"; margin-left: auto; font-size: .8rem; font-weight: 600; color: var(--text-secondary); }
+.at-all[open] > summary::after { content: "Hide"; }

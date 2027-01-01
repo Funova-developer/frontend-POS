@@ -82,7 +82,7 @@ export default function MarkDialog({ api, employeeId, date, canMark, onClose, on
 
   return (
     <>
-      <Modal open onClose={onClose} size="lg" title={d ? d.employee.name : "Attendance"} description={longDay(date)} dismissible={!busy} dirty={!!d && editable && (reason.trim().length > 0 || note.trim() !== (d.day?.note ?? ""))}
+      <Modal open onClose={onClose} size="lg" title="Attendance" description={longDay(date)} dismissible={!busy} dirty={!!d && editable && (reason.trim().length > 0 || note.trim() !== (d.day?.note ?? ""))}
         footer={editable ? (
           <>
             {d?.day?.is_manual && <Button variant="ghost" leftIcon={<FaUndo />} onClick={() => setAuto(true)} disabled={busy}>Follow the punches again</Button>}

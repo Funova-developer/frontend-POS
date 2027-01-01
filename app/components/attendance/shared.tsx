@@ -12,11 +12,13 @@ export { newKey } from "../../lib/cashText";
 export const errText = (e: unknown): string => (e instanceof ApiError ? attendanceErrorText(e.code, e.message, e.details) : "Could not do that. Check the internet and try again.");
 
 /** The colours of a tone, as a soft background and a readable text colour (both work in dark mode through the variables). */
+const soft = (c: string) => `color-mix(in srgb, ${c} 17%, var(--bg-surface))`;
+const ink = (c: string) => `color-mix(in srgb, ${c} 62%, var(--text-primary))`;
 export const TONE: Record<Tone, { bg: string; fg: string; edge: string }> = {
-  success: { bg: "var(--fv-green-100)", fg: "var(--fv-green-800)", edge: "var(--fv-green-500)" },
-  warning: { bg: "var(--fv-amber-soft)", fg: "var(--fv-amber)", edge: "var(--fv-amber)" },
-  danger: { bg: "var(--fv-red-soft)", fg: "var(--fv-red)", edge: "var(--fv-red)" },
-  info: { bg: "var(--fv-blue-soft)", fg: "var(--fv-blue)", edge: "var(--fv-blue)" },
+  success: { bg: soft("var(--fv-green-500)"), fg: ink("var(--fv-green-500)"), edge: "var(--fv-green-500)" },
+  warning: { bg: soft("var(--fv-amber)"), fg: ink("var(--fv-amber)"), edge: "var(--fv-amber)" },
+  danger: { bg: soft("var(--fv-red)"), fg: ink("var(--fv-red)"), edge: "var(--fv-red)" },
+  info: { bg: soft("var(--fv-blue)"), fg: ink("var(--fv-blue)"), edge: "var(--fv-blue)" },
   neutral: { bg: "var(--bg-surface-muted)", fg: "var(--text-secondary)", edge: "var(--border-color)" },
 };
 
@@ -69,7 +71,7 @@ export function DayNav({ date, today, onChange }: { date: string; today: string;
 export function Swatch({ status, size = 22 }: { status: DayStatus; size?: number }) {
   const t = TONE[STATUS_TEXT[status].tone];
   return (
-    <span className="d-inline-flex align-items-center justify-content-center rounded-2 fw-bold flex-shrink-0" style={{ width: size, height: size, background: t.bg, color: t.fg, fontSize: size * 0.42, border: `1px solid ${t.edge}33` }}>
+    <span className="d-inline-flex align-items-center justify-content-center rounded-2 fw-bold flex-shrink-0" style={{ width: size, height: size, background: t.bg, color: t.fg, fontSize: size * 0.42, border: `1px solid color-mix(in srgb, ${t.edge} 35%, transparent)` }}>
       {STATUS_TEXT[status].short}
     </span>
   );

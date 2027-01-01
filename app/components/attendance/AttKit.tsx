@@ -80,7 +80,7 @@ export function BarRows({ rows, tone = "plain", max }: { rows: Array<{ label: st
 export function WeekdayBars({ values }: { values: number[] }) {
   const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]; const top = Math.max(1, ...values); const H = 120;
   return (
-    <svg className="at-chart" viewBox="0 0 320 160" role="img" aria-label={names.map((n, i) => `${n} ${values[i]}`).join(", ")}>
+    <svg className="at-chart" style={{ maxWidth: 420, margin: "0 auto" }} viewBox="0 0 320 160" role="img" aria-label={names.map((n, i) => `${n} ${values[i]}`).join(", ")}>
       {values.map((v, i) => { const h = (v / top) * H; const x = 14 + i * 43; return (
         <g key={names[i]}><rect x={x} y={8 + H - h} width="30" height={Math.max(h, v > 0 ? 3 : 0)} rx="6" fill={v === top && v > 0 ? "var(--fv-red)" : "var(--fv-amber)"} opacity={v === top && v > 0 ? 1 : 0.55}><title>{`${names[i]}: ${v} absent`}</title></rect>
           <text x={x + 15} y={H + 26} textAnchor="middle">{names[i]}</text><text x={x + 15} y={Math.max(12, 5 + H - h)} textAnchor="middle" style={{ fontWeight: 700, fill: "var(--text-primary)" }}>{v || ""}</text></g>
