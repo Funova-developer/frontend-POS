@@ -237,3 +237,6 @@
 
 /* "min-w-0" is used across the app but Bootstrap does not define it, so define it once here */
 .min-w-0 { min-width: 0; }
+
+/* A wide table scrolls inside its own box. "contain: paint" keeps the browser from counting the hidden part as page width. */
+.rl-compare-scroll { contain: paint; max-width: 100%; }
