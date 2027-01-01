@@ -73,11 +73,11 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, today, on
   const canEdit = canMark && !!board?.can_edit && !board?.locked;
   const mine = useMemo(() => markableIds(board?.people ?? [], visible ?? new Set(), user?.id ?? null), [board, visible, user]);
   const selectable = people.filter((p) => p.employee_status === "active" && mine.has(p.employee_id));
-  // The first mark of a day is one tap for Present. Anything else (half day, absent, or changing a day that already says something) asks why.
+  // The first mark of a day is one tap, whatever it is, and needs no reason. Changing a day that already says something asks why.
   const tap = (p: BoardPerson, status: "present" | "half_day" | "absent") => {
     if (p.status === status && !p.unmarked) return;
     const first = !p.status || p.unmarked;
-    if (status === "present" && first) { void run(() => api.mark(p.employee_id, date, { status, reason: "Marked by hand" }), { success: `${p.name}: Present` }).then((r) => { if (r) { onChanged(); void load(); } }); return; }
+    if (first) { void run(() => api.mark(p.employee_id, date, { status, reason: "Marked by hand" }), { success: `${p.name}: ${STATUS_TEXT[status].title}` }).then((r) => { if (r) { onChanged(); void load(); } }); return; }
     setAsk({ p, status });
   };
   const allPicked = selectable.length > 0 && selectable.every((p) => picked.has(p.employee_id));

@@ -55,21 +55,22 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
     view: can("attendance.view", outletId), mark: can("attendance.mark", outletId), manage: can("attendance.manage", outletId), kiosk: can("attendance.kiosk", outletId),
     erase: can("attendance.employee.erase", outletId), lock: can("attendance.month.lock", outletId), business: can("attendance.manage"),
   };
-  // Each tab shows only to people whose role allows it: the owner sees all, everyone else only what the owner has given them.
-  const allowed: Record<Tab, boolean> = {
-    today: caps.view, register: caps.view, staff: caps.view, requests: caps.mark, punches: caps.mark,
-    overview: caps.manage, reports: caps.manage, setup: caps.manage, counter: caps.kiosk, me: true,
-  };
-  const visible = TABS.filter((t) => allowed[t]);
-  const raw = params.get("tab"); const tab: Tab = (visible as readonly string[]).includes(raw ?? "") ? (raw as Tab) : visible[0] ?? "me";
-  const today = todayYmd();
-
   const [refresh, setRefresh] = useState(0);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState({ leave: 0, corrections: 0 });
   const changed = useCallback(() => setRefresh((n) => n + 1), []);
+  const on = (k: "feat_requests" | "feat_punches" | "feat_overview" | "feat_reports" | "allow_kiosk") => (settings ? settings[k] : false);
+  // Each tab shows only to people whose role allows it: the owner sees all, everyone else only what the owner has given them.
+  const allowed: Record<Tab, boolean> = {
+    today: caps.view, register: caps.view, staff: caps.view, requests: caps.mark && on("feat_requests"), punches: caps.mark && on("feat_punches"),
+    overview: caps.manage && on("feat_overview"), reports: caps.manage && on("feat_reports"), setup: caps.manage, counter: caps.kiosk && on("allow_kiosk"), me: true,
+  };
+  const visible = TABS.filter((t) => allowed[t]);
+  const raw = params.get("tab"); const tab: Tab = (visible as readonly string[]).includes(raw ?? "") ? (raw as Tab) : visible[0] ?? "me";
+  const today = todayYmd();
+
 
   useEffect(() => {
     if (!caps.view) return;

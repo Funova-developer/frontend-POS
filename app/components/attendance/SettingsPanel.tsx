@@ -51,6 +51,15 @@ export default function SettingsPanel({ api, settings, canManage, onSaved }: { a
 
   return (
     <div className="d-flex flex-column gap-4">
+      <section className="pos-surface-muted rounded-3 p-3" aria-labelledby="att-feat">
+        <h3 id="att-feat" className="h6 fw-bold mb-1">What this outlet uses</h3>
+        <p className="text-secondary mb-2" style={{ fontSize: "0.85rem" }}>Switch off what you do not need. Its tab and its settings disappear for everyone, and come back when you switch it on. Nothing is deleted.</p>
+        <Toggle checked={s.feat_requests} disabled={!canManage} onChange={(v) => set("feat_requests", v)} title="Leave and correction requests" help="Staff ask for leave or a fix to a day, a manager answers." />
+        <Toggle checked={s.feat_punches} disabled={!canManage} onChange={(v) => set("feat_punches", v)} title="List of every punch" help="See each punch, dismiss a wrong one, add one by hand." />
+        <Toggle checked={s.feat_overview} disabled={!canManage} onChange={(v) => set("feat_overview", v)} title="Overview with charts" help="Attendance rate, late arrivals and the days people miss." />
+        <Toggle checked={s.feat_reports} disabled={!canManage} onChange={(v) => set("feat_reports", v)} title="Reports and downloads" help="Summary and day-wise reports as Excel, CSV or print." />
+      </section>
+
       <section className="pos-surface-muted rounded-3 p-3" aria-labelledby="att-ways">
         <h3 id="att-ways" className="h6 fw-bold mb-1">How staff punch</h3>
         <p className="text-secondary mb-2" style={{ fontSize: "0.85rem" }}>Switch on every way you want to use. Managers can always mark a day by hand. Staff who cannot punch are marked by a manager.</p>
@@ -62,7 +71,7 @@ export default function SettingsPanel({ api, settings, canManage, onSaved }: { a
         <Toggle checked={s.allow_device} disabled={!canManage} onChange={(v) => set("allow_device", v)} title={METHOD_TEXT.device.title} help={METHOD_TEXT.device.help} />
       </section>
 
-      <section className="pos-surface-muted rounded-3 p-3" aria-labelledby="att-leave">
+      {s.feat_requests && <section className="pos-surface-muted rounded-3 p-3" aria-labelledby="att-leave">
         <h3 id="att-leave" className="h6 fw-bold mb-1">Leave in a year</h3>
         <p className="text-secondary mb-3" style={{ fontSize: "0.85rem" }}>How many days of each kind a person can take from 1 January to 31 December. Unpaid leave has no limit. A manager can still approve more, on purpose.</p>
         <div className="row g-3">
@@ -70,7 +79,7 @@ export default function SettingsPanel({ api, settings, canManage, onSaved }: { a
             <div key={k} className="col-md-4"><FormField label={label} hint="Days a year.">{(p) => <input type="number" min={0} max={366} step={1} className="fv-input w-100" disabled={!canManage} value={s[k]} onChange={(e) => set(k, e.target.value === "" ? 0 : Math.trunc(Number(e.target.value)))} {...p} />}</FormField></div>
           ))}
         </div>
-      </section>
+      </section>}
 
       {(s.allow_qr || s.allow_self) && (
         <section className="pos-surface-muted rounded-3 p-3" aria-labelledby="att-phone">

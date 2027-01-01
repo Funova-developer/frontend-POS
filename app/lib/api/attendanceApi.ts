@@ -18,7 +18,7 @@ export type StaffStatus = "active" | "disabled" | "left";
 export type SelfieMode = "off" | "optional" | "required";
 
 export interface Settings {
-  outlet_id: string; allow_kiosk: boolean; allow_qr: boolean; allow_self: boolean; self_needs_qr: boolean; allow_device: boolean; selfie_mode: SelfieMode;
+  outlet_id: string; allow_kiosk: boolean; allow_qr: boolean; allow_self: boolean; self_needs_qr: boolean; allow_device: boolean; feat_overview: boolean; feat_reports: boolean; feat_requests: boolean; feat_punches: boolean; selfie_mode: SelfieMode;
   geo_required: boolean; geo_lat: number | null; geo_lng: number | null; geo_radius_m: number; qr_rotate_seconds: number; full_day_minutes: number; half_day_minutes: number;
   overtime_after_minutes: number; overtime_on: boolean; grace_late_minutes: number; grace_early_minutes: number; double_punch_minutes: number; edit_window_days: number;
   weekly_off: number[]; leave_paid_days: number; leave_sick_days: number; leave_casual_days: number; revision: number; updated_at: string | null; updated_by_name: string | null;
