@@ -4,7 +4,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FaChevronDown,
+  FaClock,
   FaCopy,
+  FaKey,
+  FaUsers,
+  FaCheckCircle,
   FaLock,
   FaPencilAlt,
   FaPlus,
@@ -22,6 +26,7 @@ import { KNOWN_PERMISSION_KEYS, PERMISSION_GROUPS, ROLE_PURPOSE, permissionLabel
 import { useAction } from "../lib/useAction";
 import RolesByPerson from "./RolesByPerson";
 import RolesCompare from "./RolesCompare";
+import PermGlance, { GroupIcon } from "./PermGlance";
 import MenuButton, { type MenuItem } from "./ui/MenuButton";
 import "../roles.css";
 import Avatar from "./ui/Avatar";
@@ -408,10 +413,15 @@ export default function RolesView() {
                 </div>
 
                 <div className="rl-stats">
-                  <div className="rl-stat"><span className="k">Allowed</span><span className="v">{onCount}<small> of {totalCount}</small></span></div>
-                  <div className="rl-stat"><span className="k">People</span><span className="v">{countOf(role)}</span></div>
-                  <div className="rl-stat"><span className="k">Signs in with</span><span className="v t">{role.needs_email === false ? "Counter PIN" : "Email"}</span></div>
-                  <div className="rl-stat"><span className="k">Last changed</span><span className="v t">{changedOn ?? "Standard"}</span></div>
+                  <div className="rl-stat s-green">
+                    <span className="ico"><FaCheckCircle size={14} /></span>
+                    <span className="k">Allowed</span>
+                    <span className="v">{onCount}<small> of {totalCount}</small></span>
+                    <span className="bar" aria-hidden><i style={{ width: `${Math.min(100, (onCount / totalCount) * 100)}%` }} /></span>
+                  </div>
+                  <div className="rl-stat s-blue"><span className="ico"><FaUsers size={14} /></span><span className="k">People</span><span className="v">{countOf(role)}<small> {countOf(role) === 1 ? "person" : "people"}</small></span></div>
+                  <div className="rl-stat s-amber"><span className="ico"><FaKey size={13} /></span><span className="k">Signs in with</span><span className="v t">{role.needs_email === false ? "Counter PIN" : "Email and password"}</span></div>
+                  <div className="rl-stat s-violet"><span className="ico"><FaClock size={13} /></span><span className="k">Last changed</span><span className="v t">{changedOn ?? "Standard role"}</span></div>
                 </div>
 
                 {role.is_system && (
@@ -457,6 +467,17 @@ export default function RolesView() {
                       </label>
                     </div>
 
+                    {!q && (
+                      <PermGlance
+                        groups={PERMISSION_GROUPS}
+                        isOn={(k) => Boolean(working[k]?.on)}
+                        onPick={(id) => {
+                          setOpenGroups((o) => ({ ...o, [id]: true }));
+                          setTimeout(() => document.getElementById(`rl-g-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+                        }}
+                      />
+                    )}
+
                     {groups.length === 0 && <EmptyState title="Nothing matches" description="Try a different word." />}
 
                     {groups.map((g) => {
@@ -464,11 +485,14 @@ export default function RolesView() {
                       const on = keys.filter((k) => working[k]?.on).length;
                       const open = q ? true : (openGroups[g.id] ?? on > 0);
                       return (
-                        <div key={g.id} className="fv-perm-group">
+                        <div key={g.id} id={`rl-g-${g.id}`} className="fv-perm-group">
                           <button type="button" className="fv-perm-group-head" aria-expanded={open} onClick={() => setOpenGroups((o) => ({ ...o, [g.id]: !open }))}>
-                            <span>
-                              <span className="fv-perm-group-title">{g.title}</span>
-                              {g.blurb && <span className="fv-perm-group-blurb">{g.blurb}</span>}
+                            <span className="rl-ghead">
+                              <GroupIcon id={g.id} />
+                              <span>
+                                <span className="fv-perm-group-title">{g.title}</span>
+                                {g.blurb && <span className="fv-perm-group-blurb">{g.blurb}</span>}
+                              </span>
                             </span>
                             <span className="fv-perm-group-right">
                               <span className={`fv-pill-count ${on === 0 ? "none" : on === keys.length ? "all" : ""}`}>{on === 0 ? "None" : on === keys.length ? "All" : `${on} of ${keys.length}`}</span>
@@ -576,6 +600,7 @@ export default function RolesView() {
         open={newOpen}
         onClose={() => setNewOpen(false)}
         title="New role"
+        icon={<FaUserShield size={15} />}
         description="Name it, then choose what it can do on the next screen."
         size="md"
         footer={
@@ -592,9 +617,21 @@ export default function RolesView() {
           <FormField label="What is it for?" hint="Optional. One sentence, shown under the name.">
             {(p) => <input {...p} className="pos-input w-100 px-3 py-2" value={newNote} onChange={(e) => setNewNote(e.target.value)} maxLength={300} placeholder="For example: Captain who may also give small discounts" />}
           </FormField>
-          <FormField label="Start from" hint="Copy a role you already have so you only change what is different.">
-            {(p) => <Select {...p} value={newFrom} onValueChange={setNewFrom} options={copyOptions} />}
-          </FormField>
+          <div className="rl-choice" role="radiogroup" aria-label="Start from">
+            <button type="button" role="radio" aria-checked={newFrom === ""} className={newFrom === "" ? "on" : ""} onClick={() => setNewFrom("")}>
+              <strong>Start empty</strong>
+              <span>Choose everything yourself</span>
+            </button>
+            <button type="button" role="radio" aria-checked={newFrom !== ""} className={newFrom !== "" ? "on" : ""} onClick={() => setNewFrom(newFrom || roles[0]?.id || "")}>
+              <strong>Copy a role</strong>
+              <span>Change only what is different</span>
+            </button>
+          </div>
+          {newFrom !== "" && (
+            <FormField label="Copy of">
+              {(p) => <Select {...p} value={newFrom} onValueChange={setNewFrom} options={copyOptions.filter((o) => o.value !== "")} />}
+            </FormField>
+          )}
         </div>
       </Modal>
 
@@ -655,6 +692,7 @@ export default function RolesView() {
         open={renameOpen}
         onClose={() => setRenameOpen(false)}
         title="Name and description"
+        icon={<FaPencilAlt size={14} />}
         size="sm"
         footer={
           <>
