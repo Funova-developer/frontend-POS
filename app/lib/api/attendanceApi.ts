@@ -96,6 +96,15 @@ export interface Register {
   month: string; from: string; to: string; days: string[]; today: string; holidays: Array<{ date: string; name: string }>; people: Array<PersonTotals & { cells: Cell[] }>;
   locked: boolean; locked_at: string | null; locked_by_name: string | null;
 }
+export interface Overview {
+  from: string; to: string; days: number;
+  kpi: { rate: number | null; previous_rate: number | null; average_worked_minutes: number; late_count: number; late_minutes: number; overtime_minutes: number; absent_days: number; people_count: number };
+  split: { came: number; half_day: number; absent: number; leave: number; off: number };
+  daily: Array<{ date: string; came: number; half_day: number; absent: number; leave: number; off: number; late: number; rate: number | null }>;
+  weekdays: Array<{ weekday: number; absent: number }>;
+  people: Array<{ employee_id: string; code: string; name: string; designation: string | null; came_days: number; absent_days: number; late_count: number; overtime_minutes: number; payable_days: number; rate: number | null }>;
+  late_leaders: Array<{ employee_id: string; name: string; late_count: number }>;
+}
 export interface Summary { from: string; to: string; people: PersonTotals[] }
 export interface Months {
   locked: Array<{ month: string; locked_at: string | null; locked_by_name: string | null }>;
@@ -172,6 +181,8 @@ export const makeAttendanceApi = (outletId: string | null) => {
     bulk: (b: { date: string; employee_ids: string[]; status: SettableStatus; note?: string; reason: string; skip_marked: boolean }) => coreRequest<BulkResult>("/attendance/days/bulk", { ...o, method: "POST", body: b }),
     register: (month: string, status: "active" | "all" = "all") => coreRequest<Register>("/attendance/register", { ...o, query: { month, status } }),
     summary: (from: string, to: string) => coreRequest<Summary>("/attendance/summary", { ...o, query: { from, to } }),
+    overview: (from: string, to: string) => coreRequest<Overview>("/attendance/overview", { ...o, query: { from, to } }),
+    reportFile: (q: { from: string; to: string; kind: "summary" | "daywise"; format: "xlsx" | "csv" }) => coreBlob("/attendance/report", { ...o, query: q }),
     exportCsv: (month: string) => coreBlob("/attendance/export", { ...o, query: { month } }),
     months: () => coreRequest<Months>("/attendance/months", o),
     lockMonth: (month: string, reason?: string) => coreRequest<{ month: string; locked: boolean; unmarked_days_written: number }>(`/attendance/months/${month}/lock`, { ...o, method: "POST", body: reason ? { reason } : {} }),

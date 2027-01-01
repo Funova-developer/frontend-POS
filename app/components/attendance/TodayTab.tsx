@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FaCheck, FaCheckCircle, FaClock, FaExclamationTriangle, FaSearch, FaUserClock, FaUserTimes, FaUsers } from "react-icons/fa";
+import { FaCheckCircle, FaClock, FaExclamationTriangle, FaSearch, FaUserClock, FaUserTimes, FaUsers } from "react-icons/fa";
 import type { AttendanceApi, Board, BoardPerson } from "../../lib/api/attendanceApi";
 import { useAuth } from "../../context/AuthContext";
 import { useAction } from "../../lib/useAction";
@@ -11,7 +11,7 @@ import { flagText, minutesText, STATUS_TEXT, timeText } from "../../lib/attendan
 import Button from "../ui/Button";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import StatusChip from "../ui/StatusChip";
-import { Stat } from "../cash/shared";
+import { Kpi } from "./AttKit";
 import AbsentDialog from "./AbsentDialog";
 import BulkDialog from "./BulkDialog";
 import MarkDialog from "./MarkDialog";
@@ -94,11 +94,11 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, today, on
         </Note>
       )}
 
-      <div className="row g-3">
-        <div className="col-6 col-lg-3"><Stat icon={<FaCheckCircle />} label={board.is_today ? "Came today" : "Came"} value={c.present + c.half_day} hint={`of ${c.total} staff${c.inside_now ? ` · ${c.inside_now} inside now` : ""}`} tone="good" onClick={() => setFilter("present")} /></div>
-        <div className="col-6 col-lg-3"><Stat icon={<FaClock />} label="Came late" value={c.late} hint={c.late ? "Past the grace time" : "Everyone on time"} tone={c.late ? "warning" : undefined} onClick={() => setFilter("late")} /></div>
-        <div className="col-6 col-lg-3"><Stat icon={<FaUserClock />} label={board.is_today ? "Not in yet" : "Not marked"} value={c.not_in_yet} hint={board.is_today ? "Their shift may not have started" : "Nobody wrote these days"} tone={c.not_in_yet ? "warning" : undefined} onClick={() => setFilter("not_in")} /></div>
-        <div className="col-6 col-lg-3"><Stat icon={<FaUserTimes />} label="Absent" value={c.absent} hint={`${c.week_off} week off · ${c.on_leave} on leave`} tone={c.absent ? "danger" : undefined} onClick={() => setFilter("absent")} /></div>
+      <div className="at-kpis">
+        <Kpi icon={<FaCheckCircle />} tone="good" label={board.is_today ? "Came today" : "Came"} value={c.present + c.half_day} hint={`of ${c.total} staff${c.inside_now ? ` · ${c.inside_now} inside now` : ""}`} bar={c.total ? ((c.present + c.half_day) / c.total) * 100 : 0} on={filter === "present"} onClick={() => setFilter(filter === "present" ? "all" : "present")} />
+        <Kpi icon={<FaClock />} tone={c.late ? "warn" : "good"} label="Came late" value={c.late} hint={c.late ? "Past the grace time" : "Everyone on time"} on={filter === "late"} onClick={() => setFilter(filter === "late" ? "all" : "late")} />
+        <Kpi icon={<FaUserClock />} tone={c.not_in_yet ? "info" : "plain"} label={board.is_today ? "Not in yet" : "Not marked"} value={c.not_in_yet} hint={board.is_today ? "Their shift may not have started" : "Nobody wrote these days"} on={filter === "not_in"} onClick={() => setFilter(filter === "not_in" ? "all" : "not_in")} />
+        <Kpi icon={<FaUserTimes />} tone={c.absent ? "bad" : "plain"} label="Absent" value={c.absent} hint={`${c.week_off} week off · ${c.on_leave} on leave`} on={filter === "absent"} onClick={() => setFilter(filter === "absent" ? "all" : "absent")} />
       </div>
 
       <div className="d-flex flex-wrap align-items-center gap-2">
@@ -126,45 +126,41 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, today, on
       ) : people.length === 0 ? (
         <EmptyState title="Nobody here" description={q ? "No one matches your search." : "No one fits this filter."} action={<Button variant="secondary" onClick={() => { setFilter("all"); setQ(""); }}>Show everyone</Button>} />
       ) : (
-        <div className="table-responsive">
-          <table className="pos-table w-100">
-            <thead><tr>
-              {canEdit && <th style={{ width: 36 }}><input type="checkbox" className="form-check-input" aria-label="Choose everyone shown" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(selectable.map((p) => p.employee_id)))} /></th>}
-              <th>Person</th><th>Status</th><th className="text-nowrap">Came</th><th className="text-nowrap">Left</th><th className="text-nowrap">Worked</th><th />
-            </tr></thead>
-            <tbody>
-              {people.map((p) => {
-                const inactive = p.employee_status !== "active";
-                return (
-                  <tr key={p.employee_id} onClick={() => setOpen(p.employee_id)} style={{ cursor: "pointer" }}>
-                    {canEdit && <td onClick={(e) => e.stopPropagation()}>{!inactive && mine.has(p.employee_id) && <input type="checkbox" className="form-check-input" aria-label={`Choose ${p.name}`} checked={picked.has(p.employee_id)} onChange={() => toggle(p.employee_id)} />}</td>}
-                    <td><PersonCell name={p.name} code={p.code} dim={inactive} tone={p.status ? STATUS_TEXT[p.status].tone : "neutral"} line={[p.designation, p.shift_name && p.shift_time ? `${p.shift_name} ${p.shift_time}` : p.shift_name, inactive ? "Switched off" : null].filter(Boolean).join(" · ") || undefined} /></td>
-                    <td>
-                      <div className="d-flex flex-wrap align-items-center gap-1"><StatusPill status={p.status} unmarked={p.unmarked} state={p.state} text={p.state === "working" ? "Working now" : undefined} />
-                        {p.late_minutes > 0 && <StatusChip tone="warning" dot={false}>Late {minutesText(p.late_minutes)}</StatusChip>}
-                        {p.is_manual && <StatusChip tone="info" dot={false}>By a manager</StatusChip>}
-                      </div>
-                      {p.flags.length > 0 && <div className="text-secondary" style={{ fontSize: "0.76rem" }}>{p.flags.map(flagText).join(" · ")}</div>}
-                    </td>
-                    <td className="text-nowrap" style={{ fontVariantNumeric: "tabular-nums" }}>{timeText(p.in_at)}</td>
-                    <td className="text-nowrap" style={{ fontVariantNumeric: "tabular-nums" }}>{p.inside_now ? <StatusChip tone="success">Inside</StatusChip> : timeText(p.out_at)}</td>
-                    <td className="text-nowrap" style={{ fontVariantNumeric: "tabular-nums" }}>{p.worked_minutes ? minutesText(p.worked_minutes) : "-"}</td>
-                    <td className="text-end text-nowrap" onClick={(e) => e.stopPropagation()}>
-                      {canEdit && !inactive && mine.has(p.employee_id) && (
-                        <span className="d-inline-flex gap-1 me-2">
-                          <Button size="sm" variant={p.status === "present" ? "primary" : "soft"} leftIcon={<FaCheck />} onClick={() => quick(p, "present")} aria-label={`Mark ${p.name} present`}>Present</Button>
-                          <Button size="sm" variant={p.status === "half_day" ? "primary" : "soft"} onClick={() => quick(p, "half_day")} aria-label={`Mark ${p.name} half day`}>Half day</Button>
-                          <Button size="sm" variant={p.status === "absent" ? "danger" : "soft"} onClick={() => setAbsentFor(p)} aria-label={`Mark ${p.name} absent`}>Absent</Button>
-                        </span>
-                      )}
-                      {canEdit && !inactive && !mine.has(p.employee_id) && <span className="text-secondary me-2" style={{ fontSize: "0.76rem" }} title="Someone above you marks this person">Above your level</span>}
-                      <Button size="sm" variant="ghost" onClick={() => setOpen(p.employee_id)}>{canEdit && mine.has(p.employee_id) ? "Details" : "Open"}</Button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="at-list" role="table" aria-label="Staff today">
+          <div className={`at-row head${canEdit ? "" : " nobox"}`} role="row">
+            {canEdit && <span role="columnheader"><input type="checkbox" className="form-check-input" aria-label="Choose everyone shown" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(selectable.map((p) => p.employee_id)))} /></span>}
+            <span role="columnheader">Person</span><span role="columnheader">Status</span><span className="at-hide" role="columnheader">Came</span><span className="at-hide" role="columnheader">Left</span><span className="at-hide" role="columnheader">Worked</span><span role="columnheader" />
+          </div>
+          {people.map((p) => {
+            const inactive = p.employee_status !== "active"; const mineRow = mine.has(p.employee_id);
+            return (
+              <div key={p.employee_id} className={`at-row${canEdit ? "" : " nobox"}`} role="row" onClick={() => setOpen(p.employee_id)}>
+                {canEdit && <span onClick={(e) => e.stopPropagation()}>{!inactive && mineRow && <input type="checkbox" className="form-check-input" aria-label={`Choose ${p.name}`} checked={picked.has(p.employee_id)} onChange={() => toggle(p.employee_id)} />}</span>}
+                <PersonCell name={p.name} code={p.code} dim={inactive} tone={p.status ? STATUS_TEXT[p.status].tone : "neutral"} line={[p.designation, p.shift_name && p.shift_time ? `${p.shift_name} ${p.shift_time}` : p.shift_name, inactive ? "Switched off" : null].filter(Boolean).join(" · ") || undefined} />
+                <div>
+                  <div className="d-flex flex-wrap align-items-center gap-1"><StatusPill status={p.status} unmarked={p.unmarked} state={p.state} text={p.state === "working" ? "Working now" : undefined} />
+                    {p.late_minutes > 0 && <StatusChip tone="warning" dot={false}>Late {minutesText(p.late_minutes)}</StatusChip>}
+                    {p.is_manual && <StatusChip tone="info" dot={false}>By a manager</StatusChip>}
+                  </div>
+                  {p.flags.length > 0 && <div className="text-secondary" style={{ fontSize: "0.76rem" }}>{p.flags.map(flagText).join(" · ")}</div>}
+                </div>
+                <span className="at-num at-hide">{timeText(p.in_at)}</span>
+                <span className="at-num at-hide">{p.inside_now ? <StatusChip tone="success">Inside</StatusChip> : timeText(p.out_at)}</span>
+                <span className="at-num at-hide">{p.worked_minutes ? minutesText(p.worked_minutes) : "-"}</span>
+                <span className="text-end text-nowrap d-inline-flex align-items-center justify-content-end gap-2" onClick={(e) => e.stopPropagation()}>
+                  {canEdit && !inactive && mineRow && (
+                    <span className="at-quick" role="group" aria-label={`Mark ${p.name}`}>
+                      <button type="button" className={`at-qbtn p${p.status === "present" ? " on" : ""}`} onClick={() => quick(p, "present")}>Present</button>
+                      <button type="button" className={`at-qbtn h${p.status === "half_day" ? " on" : ""}`} onClick={() => quick(p, "half_day")}>Half day</button>
+                      <button type="button" className={`at-qbtn a${p.status === "absent" ? " on" : ""}`} onClick={() => setAbsentFor(p)}>Absent</button>
+                    </span>
+                  )}
+                  {canEdit && !inactive && !mineRow && <span className="text-secondary" style={{ fontSize: "0.76rem" }} title="Someone above you marks this person">Above your level</span>}
+                  <Button size="sm" variant="ghost" onClick={() => setOpen(p.employee_id)}>{canEdit && mineRow ? "Details" : "Open"}</Button>
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
       <div className="text-secondary d-flex align-items-center gap-2" style={{ fontSize: "0.78rem" }}><FaUsers aria-hidden="true" />{board.is_today ? "Today's board refreshes by itself every minute." : "This is how that day was written."} Times are shown in your device&apos;s clock.</div>

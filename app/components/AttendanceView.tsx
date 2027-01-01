@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FaUserClock } from "react-icons/fa";
+import { FaChartLine, FaCalendarCheck, FaCalendarAlt, FaClipboardList, FaCog, FaFingerprint, FaFileAlt, FaIdBadge, FaUserClock, FaUsers } from "react-icons/fa";
+import "../attendance.css";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
 import { makeAttendanceApi, type Settings, type Shift } from "../lib/api/attendanceApi";
@@ -10,6 +11,8 @@ import { useOutletChoice } from "../lib/useOutletChoice";
 import LoginSync from "./attendance/LoginSync";
 import KioskPanel from "./attendance/KioskPanel";
 import MyPanel from "./attendance/MyPanel";
+import OverviewTab from "./attendance/OverviewTab";
+import ReportsTab from "./attendance/ReportsTab";
 import PunchesTab from "./attendance/PunchesTab";
 import RegisterTab from "./attendance/RegisterTab";
 import RequestsTab from "./attendance/RequestsTab";
@@ -21,9 +24,11 @@ import PageHeader from "./PageHeader";
 import Select from "./ui/Select";
 import { EmptyState, ErrorState, LoadingState } from "./ui/StateBoxes";
 
-const TABS = ["today", "register", "requests", "staff", "punches", "setup", "counter", "me"] as const;
+const TABS = ["today", "overview", "register", "reports", "requests", "staff", "punches", "setup", "counter", "me"] as const;
 type Tab = (typeof TABS)[number];
-const LABEL: Record<Tab, string> = { today: "Today", register: "Register", requests: "Requests", staff: "Staff", punches: "Punches", setup: "Setup", counter: "Counter punch", me: "My day" };
+const LABEL: Record<Tab, string> = { today: "Today", overview: "Overview", register: "Register", reports: "Reports", requests: "Requests", staff: "Staff", punches: "Punches", setup: "Setup", counter: "Counter punch", me: "My day" };
+
+const ICON: Record<Tab, React.ReactNode> = { today: <FaCalendarCheck />, overview: <FaChartLine />, register: <FaCalendarAlt />, reports: <FaFileAlt />, requests: <FaClipboardList />, staff: <FaUsers />, punches: <FaFingerprint />, setup: <FaCog />, counter: <FaUserClock />, me: <FaIdBadge /> };
 
 /** Who came to work: the board of the day, the monthly register, staff, every punch, and how the outlet takes attendance. */
 export default function AttendanceView() {
@@ -50,7 +55,7 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
     view: can("attendance.view", outletId), mark: can("attendance.mark", outletId), manage: can("attendance.manage", outletId), kiosk: can("attendance.kiosk", outletId),
     erase: can("attendance.employee.erase", outletId), lock: can("attendance.month.lock", outletId), business: can("attendance.manage"),
   };
-  const visible = TABS.filter((t) => (t === "setup" || t === "requests" || t === "register" || t === "today" || t === "staff" || t === "punches" ? caps.view : t === "counter" ? caps.kiosk : true));
+  const visible = TABS.filter((t) => (t === "setup" || t === "requests" || t === "register" || t === "overview" || t === "reports" || t === "today" || t === "staff" || t === "punches" ? caps.view : t === "counter" ? caps.kiosk : true));
   const raw = params.get("tab"); const tab: Tab = (visible as readonly string[]).includes(raw ?? "") ? (raw as Tab) : visible[0] ?? "me";
   const today = todayYmd();
 
@@ -85,8 +90,8 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
 
   return (
     <div className="pos-surface p-3 p-md-4">
-      <div className="d-flex flex-wrap gap-2 mb-3" role="tablist">
-        {visible.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={`pos-pill ${tab === t ? "active" : ""}`} onClick={() => go(t)}>{LABEL[t]}{t === "requests" && waiting.leave + waiting.corrections > 0 && <strong className="ms-2">{waiting.leave + waiting.corrections}</strong>}</button>)}
+      <div className="at-tabs" role="tablist">
+        {visible.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={`at-tab ${tab === t ? "on" : ""}`} onClick={() => go(t)}><span aria-hidden="true">{ICON[t]}</span>{LABEL[t]}{t === "requests" && waiting.leave + waiting.corrections > 0 && <span className="at-tab-count">{waiting.leave + waiting.corrections}</span>}</button>)}
       </div>
       {problem && <div className="alert alert-danger py-2 px-3" role="alert" style={{ fontSize: "0.85rem" }}>{problem}</div>}
       {noWay && caps.manage && tab !== "setup" && (
@@ -95,6 +100,8 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
 
       {caps.manage && <LoginSync api={api} outletId={outletId} onChanged={changed} />}
       {tab === "today" && <TodayTab api={api} outletId={outletId} refreshKey={refresh} canMark={caps.mark} today={today} onChanged={changed} onGo={go} />}
+      {tab === "overview" && <OverviewTab api={api} refreshKey={refresh} today={today} />}
+      {tab === "reports" && <ReportsTab api={api} refreshKey={refresh} today={today} outletName={outletName} />}
       {tab === "register" && <RegisterTab api={api} refreshKey={refresh} canMark={caps.mark} canLock={caps.lock} today={today} onChanged={changed} />}
       {tab === "requests" && <RequestsTab api={api} refreshKey={refresh} canMark={caps.mark} today={today} waiting={waiting} onChanged={changed} />}
       {tab === "staff" && <StaffTab api={api} refreshKey={refresh} outletId={outletId} shifts={shifts} defaultWeeklyOff={settings?.weekly_off ?? [0]} canManage={caps.manage} canErase={caps.erase} onChanged={changed} />}
