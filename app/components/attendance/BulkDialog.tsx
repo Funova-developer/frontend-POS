@@ -35,7 +35,7 @@ export default function BulkDialog({ api, date, ids, names, onClose, onDone }: {
         <div className="d-flex flex-column gap-3">
           <div className="row g-2 text-center">
             {[["Marked", result.done], ["Left as they were", result.skipped], ["Could not do", result.failed]].map(([k, v]) => (
-              <div key={String(k)} className="col-4"><div className="pos-surface-muted rounded-3 p-3"><div className="fw-bold" style={{ fontSize: "1.5rem" }}>{v}</div><div className="text-secondary" style={{ fontSize: "0.8rem" }}>{k}</div></div></div>
+              <div key={String(k)} className="col-4"><div className="at-soft"><div className="fw-bold" style={{ fontSize: "1.5rem" }}>{v}</div><div className="text-secondary" style={{ fontSize: "0.8rem" }}>{k}</div></div></div>
             ))}
           </div>
           {failed.length > 0 && (

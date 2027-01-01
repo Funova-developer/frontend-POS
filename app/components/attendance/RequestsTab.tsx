@@ -60,10 +60,11 @@ export default function RequestsTab({ api, refreshKey, canMark, today, waiting, 
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div className="d-flex flex-wrap gap-2" role="tablist" aria-label="Kind of request">
           <button type="button" role="tab" aria-selected={part === "leave"} className={`pos-pill ${part === "leave" ? "active" : ""}`} onClick={() => { setPart("leave"); setPage(1); }}>Leave{waiting.leave > 0 && <strong className="ms-2">{waiting.leave}</strong>}</button>
-          <button type="button" role="tab" aria-selected={part === "corrections"} className={`pos-pill ${part === "corrections" ? "active" : ""}`} onClick={() => { setPart("corrections"); setPage(1); }}>Wrong days{waiting.corrections > 0 && <strong className="ms-2">{waiting.corrections}</strong>}</button>
+          <button type="button" role="tab" aria-selected={part === "corrections"} className={`pos-pill ${part === "corrections" ? "active" : ""}`} onClick={() => { setPart("corrections"); setPage(1); }}>Day fixes{waiting.corrections > 0 && <strong className="ms-2">{waiting.corrections}</strong>}</button>
         </div>
         {canMark && part === "leave" && <Button leftIcon={<FaPlus />} variant="secondary" onClick={() => void openFile()}>Write down a leave</Button>}
       </div>
+      {waiting.leave + waiting.corrections > 0 && status !== "pending" && <Note tone="warning">{waiting.leave + waiting.corrections} {waiting.leave + waiting.corrections === 1 ? "request is" : "requests are"} waiting for your answer. <button type="button" className="btn btn-link p-0 align-baseline" style={{ fontSize: "inherit" }} onClick={() => { setStatus("pending"); setPage(1); }}>Show them</button></Note>}
       <div className="d-flex flex-wrap gap-2" aria-label="Show">
         {FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={status === f.id} className={`pos-pill ${status === f.id ? "active" : ""}`} onClick={() => { setStatus(f.id); setPage(1); }}>{f.label}</button>)}
       </div>
@@ -73,7 +74,7 @@ export default function RequestsTab({ api, refreshKey, canMark, today, waiting, 
       ) : (
         <ul className="list-unstyled mb-0 d-flex flex-column gap-2">
           {part === "leave" ? (items as LeaveRequest[]).map((r) => (
-            <li key={r.id} className="pos-surface-muted rounded-3 p-3 d-flex flex-column gap-2">
+            <li key={r.id} className={`at-req ${r.status}`}>
               <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <PersonCell name={r.employee.name} code={r.employee.code} line={`Asked ${dateTimeText(r.requested_at)}${r.filed_by_manager ? ` · written down by ${r.requested_by_name ?? "a manager"}` : ""}`} />
                 <StatusChip tone={REQUEST_STATUS_TEXT[r.status].tone}>{REQUEST_STATUS_TEXT[r.status].title}</StatusChip>
@@ -89,7 +90,7 @@ export default function RequestsTab({ api, refreshKey, canMark, today, waiting, 
               )}
             </li>
           )) : (items as CorrectionRequest[]).map((r) => (
-            <li key={r.id} className="pos-surface-muted rounded-3 p-3 d-flex flex-column gap-2">
+            <li key={r.id} className={`at-req ${r.status}`}>
               <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <PersonCell name={r.employee.name} code={r.employee.code} line={`Asked ${dateTimeText(r.requested_at)}`} />
                 <StatusChip tone={REQUEST_STATUS_TEXT[r.status].tone}>{REQUEST_STATUS_TEXT[r.status].title}</StatusChip>

@@ -144,7 +144,7 @@ function ImportPunches({ api, onClose, onDone }: { api: AttendanceApi; onClose: 
       {res ? (
         <div className="d-flex flex-column gap-3">
           <div className="row g-2 text-center">
-            {[["Added", res.accepted], ["Already there", res.duplicate], ["Nobody owns", res.unmatched], ["Refused", res.rejected]].map(([k, v]) => <div key={String(k)} className="col-6 col-md-3"><div className="pos-surface-muted rounded-3 p-3"><div className="fw-bold" style={{ fontSize: "1.5rem" }}>{v}</div><div className="text-secondary" style={{ fontSize: "0.8rem" }}>{k}</div></div></div>)}
+            {[["Added", res.accepted], ["Already there", res.duplicate], ["Nobody owns", res.unmatched], ["Refused", res.rejected]].map(([k, v]) => <div key={String(k)} className="col-6 col-md-3"><div className="at-soft"><div className="fw-bold" style={{ fontSize: "1.5rem" }}>{v}</div><div className="text-secondary" style={{ fontSize: "0.8rem" }}>{k}</div></div></div>)}
           </div>
           {bad.length > 0 && <Note tone="warning"><div className="fw-semibold mb-1">Lines that were not added:</div><ul className="mb-0 ps-3">{bad.slice(0, 15).map((b) => <li key={b.index}>Line {b.index + 1}: {b.result === "unmatched" ? "no staff member has this code or machine number" : b.reason ?? "refused"}</li>)}</ul>{bad.length > 15 && <div>and {bad.length - 15} more</div>}</Note>}
           <div className="text-secondary" style={{ fontSize: "0.85rem" }}>Sending the same file again is safe. Punches that are already there are not added twice.</div>

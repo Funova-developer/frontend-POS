@@ -107,7 +107,7 @@ export function DevicesPanel({ api, settings }: { api: AttendanceApi; settings: 
           </table>
         </div>
       )}
-      <details className="pos-surface-muted rounded-3 p-3">
+      <details className="at-soft">
         <summary className="fw-semibold" style={{ cursor: "pointer" }}>What the person who installs the machine needs</summary>
         <div className="mt-2" style={{ fontSize: "0.88rem" }}>
           <p className="mb-2">The machine (or its software) sends its punches here, with the key of that machine in the header <code>x-device-key</code>:</p>

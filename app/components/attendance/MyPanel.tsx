@@ -46,7 +46,7 @@ export default function MyPanel({ api, refreshKey, onChanged }: { api: Attendanc
         <PersonCell name={me.employee.name} code={me.employee.code} />
         {t && <StatusPill status={t.status} text={t.status_text} />}
       </div>
-      <div className="pos-surface-muted rounded-4 p-3 p-md-4 text-center">
+      <div className={`at-today rounded-4 p-3 p-md-4 text-center${inside ? " in" : ""}`}>
         <div className="text-secondary" style={{ fontSize: "0.85rem" }}>{t ? longDay(t.date) : "Today"}</div>
         <div className="fw-bold" style={{ fontSize: "1.6rem" }}>{inside ? "You are inside" : t?.out_at ? "You have left for today" : "You have not punched in"}</div>
         {t && <div className="row g-2 mt-2">

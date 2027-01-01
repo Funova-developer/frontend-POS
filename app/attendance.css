@@ -94,3 +94,10 @@ button.at-kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .at-time { list-style: none; margin: 10px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--border-color); display: flex; flex-direction: column; gap: 12px; font-size: .88rem; }
 .at-time li { position: relative; }
 .at-time li::before { content: ""; position: absolute; left: -20px; top: .4em; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg-surface); }
+.at-req { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: var(--radius-card); border: 1px solid var(--border-color); border-left: 4px solid var(--border-color); background: var(--bg-surface); }
+.at-req.pending { border-left-color: var(--fv-amber); }
+.at-req.approved { border-left-color: var(--fv-green-500); }
+.at-req.rejected { border-left-color: var(--fv-red); }
+.at-soft { padding: 16px; border-radius: var(--radius-card); background: var(--bg-surface-muted); border: 1px solid var(--border-color); }
+.at-today { background: var(--bg-surface-muted); border: 1px solid var(--border-color); }
+.at-today.in { background: color-mix(in srgb, var(--fv-green-500) 10%, var(--bg-surface)); border-color: color-mix(in srgb, var(--fv-green-500) 45%, var(--border-color)); }

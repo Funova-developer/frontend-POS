@@ -36,7 +36,7 @@ export function ShiftsPanel({ api, canManage, onChanged }: { api: AttendanceApi;
         <div className="row g-3">
           {rows.map((s) => (
             <div key={s.id} className="col-md-6 col-xl-4">
-              <div className="pos-surface-muted rounded-3 p-3 h-100 d-flex flex-column gap-2" style={{ opacity: s.is_active ? 1 : 0.65 }}>
+              <div className="at-soft h-100 d-flex flex-column gap-2" style={{ opacity: s.is_active ? 1 : 0.65 }}>
                 <div className="d-flex align-items-center justify-content-between gap-2"><div className="fw-bold">{s.name}</div>{!s.is_active && <StatusChip tone="neutral" dot={false}>Switched off</StatusChip>}</div>
                 <div style={{ fontSize: "1.15rem", fontVariantNumeric: "tabular-nums" }}>{shiftText(s.start_time, s.end_time)}</div>
                 <div className="text-secondary" style={{ fontSize: "0.82rem" }}>{minutesText(shiftMinutes(s.start_time, s.end_time, s.break_minutes))} of work{s.break_minutes ? `, after a ${s.break_minutes} minute break` : ""} · {s.staff_count} {s.staff_count === 1 ? "person" : "people"}</div>

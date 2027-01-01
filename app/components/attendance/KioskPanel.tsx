@@ -53,7 +53,7 @@ export default function KioskPanel({ api, enabled }: { api: AttendanceApi; enabl
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (field === "pin" ? /\d/.test(e.key) : /[A-Za-z0-9-]/.test(e.key)) press(field === "pin" ? e.key : e.key.toUpperCase()); }
   };
 
-  if (!enabled) return <Note tone="warning">The counter terminal is switched off at this outlet. A manager can switch it on in Setup, under &quot;How staff punch&quot;.</Note>;
+  if (!enabled) return <Note tone="warning">The counter terminal is switched off at this outlet. A manager can switch it on in Setup, under &quot;Basics&quot;.</Note>;
 
   const full = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void box.current?.requestFullscreen?.(); };
   const ok = result?.ok ? result.r : null;
@@ -79,7 +79,7 @@ export default function KioskPanel({ api, enabled }: { api: AttendanceApi; enabl
         </div>
       ) : (
         <div className="w-100" style={{ maxWidth: 420 }}>
-          <div className="text-center mb-3"><div className="fw-bold" style={{ fontSize: "1.5rem" }}>Punch in or out</div><div className="text-secondary" style={{ fontSize: "0.9rem" }}>Type your code, then your PIN</div></div>
+          <div className="text-center mb-3"><Clock /><div className="fw-bold" style={{ fontSize: "1.5rem" }}>Punch in or out</div><div className="text-secondary" style={{ fontSize: "0.9rem" }}>Type your code, then your PIN</div></div>
           <button type="button" onClick={() => setField("code")} className="w-100 text-start border rounded-3 px-3 py-2 mb-2" aria-label="Your code" aria-pressed={field === "code"} style={{ background: "var(--bg-surface)", borderColor: field === "code" ? "var(--accent)" : "var(--border-color)", boxShadow: field === "code" ? "var(--focus-ring)" : undefined }}>
             <div className="text-secondary" style={{ fontSize: "0.72rem" }}>Your code</div>
             <div className="fw-bold" style={{ fontSize: "1.5rem", minHeight: 36, letterSpacing: 1 }}>{code ? expandCode(code) : <span className="text-secondary fw-normal">for example 7</span>}</div>
@@ -102,4 +102,11 @@ export default function KioskPanel({ api, enabled }: { api: AttendanceApi; enabl
       )}
     </div>
   );
+}
+
+/** The time and day, big, so a person at the counter knows it is the right moment and the right place. */
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000 * 15); return () => clearInterval(t); }, []);
+  return <div className="mb-2"><div className="fw-bold" style={{ fontSize: "2.6rem", lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })}</div><div className="text-secondary" style={{ fontSize: "0.88rem" }}>{now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</div></div>;
 }
