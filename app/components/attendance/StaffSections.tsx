@@ -1,60 +1,43 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FaBolt, FaCalendarCheck, FaClock, FaMoneyBillWave, FaUserTimes } from "react-icons/fa";
-import type { Advance, AttendanceApi, PayLine, PayRun, PayProfile, PunchRow, Register, StaffDetail } from "../../lib/api/attendanceApi";
-import { addMonths, dateTimeText, DAY_SHORT, flagText, longDay, minutesText, monthLabel, PAY_TYPE_TEXT, SOURCE_TEXT, STATUS_TEXT, timeText, weekdayOf } from "../../lib/attendanceText";
+import { FaMoneyBillWave } from "react-icons/fa";
+import type { Advance, AttendanceApi, LeaveBalance, PayLine, PayRun, PayProfile, PunchRow, Register, StaffDetail } from "../../lib/api/attendanceApi";
+import { addMonths, dateTimeText, flagText, longDay, monthLabel, PAY_TYPE_TEXT, SOURCE_TEXT, timeText } from "../../lib/attendanceText";
 import { formatRupees } from "../../lib/money";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
-import { Card, Kpi, Legend } from "./AttKit";
-import { errText, Note, StatusPill, TONE } from "./shared";
-import type { DayStatus } from "../../lib/api/attendanceApi";
+import AttendancePicture from "../staff/AttendancePicture";
+import { Card, Kpi } from "./AttKit";
+import { errText, Note, StatusPill } from "./shared";
 
-const LEGEND: DayStatus[] = ["present", "half_day", "absent", "week_off", "holiday", "leave_paid", "incomplete"];
 const EVENT_TEXT: Record<string, string> = {
   created: "Added", edited: "Details changed", disabled: "Switched off", enabled: "Switched on", left: "Marked as left", rejoined: "Took him back", transferred: "Moved to another outlet", pin_set: "PIN set", erased: "Personal details erased",
 };
 
-/** One person's month: the numbers, a calendar with every day, and the days that need a look. */
+/** One person's month, in the same pictures as the staff profile: rate, days, a calendar, hours each day and leave left. */
 export function StaffMonth({ api, person, today }: { api: AttendanceApi; person: StaffDetail; today: string }) {
   const [month, setMonth] = useState(today.slice(0, 7));
-  const [reg, setReg] = useState<Register | null>(null);
+  const [data, setData] = useState<{ reg: Register; balance: LeaveBalance | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => { try { setReg(await api.register(month, "all")); setError(null); } catch (e) { setError(errText(e)); } }, [api, month]);
+  const load = useCallback(async () => {
+    try { const [reg, balance] = await Promise.all([api.register(month, "all"), api.balance(person.id).catch(() => null)]); setData({ reg, balance }); setError(null); } catch (e) { setError(errText(e)); }
+  }, [api, month, person.id]);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
+  const reg = data?.reg ?? null;
   const me = reg?.people.find((p) => p.employee_id === person.id) ?? null;
-  const offset = reg ? weekdayOf(reg.days[0]) : 0;
   const joined = person.joining_date.slice(0, 7);
   const attention = useMemo(() => (me && reg ? reg.days.map((d, i) => ({ d, c: me.cells[i] })).filter(({ c }) => c && (c.flags.length > 0 || c.unmarked || c.status === "incomplete")) : []), [me, reg]);
 
   return (
     <div className="d-flex flex-column gap-3">
-      <div className="d-flex align-items-center gap-2">
-        <button type="button" className="pos-pill" aria-label="Previous month" disabled={month <= joined} onClick={() => { setReg(null); setMonth(addMonths(month, -1)); }}>‹</button>
-        <div className="fw-bold" style={{ minWidth: 150, textAlign: "center" }}>{monthLabel(month)}</div>
-        <button type="button" className="pos-pill" aria-label="Next month" disabled={month >= today.slice(0, 7)} onClick={() => { setReg(null); setMonth(addMonths(month, 1)); }}>›</button>
+      <div className="sp-month" role="group" aria-label="Month" style={{ alignSelf: "flex-start" }}>
+        <button type="button" aria-label="Previous month" disabled={month <= joined} onClick={() => { setData(null); setMonth(addMonths(month, -1)); }}>‹</button>
+        <strong>{monthLabel(month)}</strong>
+        <button type="button" aria-label="Next month" disabled={month >= today.slice(0, 7)} onClick={() => { setData(null); setMonth(addMonths(month, 1)); }}>›</button>
       </div>
-      {error && !reg ? <ErrorState message={error} onRetry={() => void load()} /> : !reg ? <LoadingState label="Opening the month..." /> : !me ? <Note>He has no days in {monthLabel(month)}.</Note> : (
+      {error && !data ? <ErrorState message={error} onRetry={() => void load()} /> : !data || !reg ? <LoadingState label="Opening the month..." /> : !me ? <Note>He has no days in {monthLabel(month)}.</Note> : (
         <>
-          <div className="row g-3">
-            <div className="col-6 col-md-3"><Kpi icon={<FaCalendarCheck />} tone="good" label="Came" value={me.totals.present + me.totals.on_duty} unit={me.totals.half_day ? ` + ${me.totals.half_day} half` : undefined} hint={`of ${me.totals.days_counted} days`} /></div>
-            <div className="col-6 col-md-3"><Kpi icon={<FaUserTimes />} tone={me.totals.absent ? "bad" : "plain"} label="Absent" value={me.totals.absent} hint={`${me.totals.leave_paid + me.totals.leave_sick + me.totals.leave_casual + me.totals.leave_unpaid} on leave`} /></div>
-            <div className="col-6 col-md-3"><Kpi icon={<FaClock />} tone={me.totals.late_count ? "warn" : "good"} label="Late" value={me.totals.late_count} hint={me.totals.late_minutes ? `${minutesText(me.totals.late_minutes)} in all` : "Always on time"} /></div>
-            <div className="col-6 col-md-3"><Kpi icon={<FaBolt />} tone="info" label="Days that count" value={me.totals.payable_days} hint={me.totals.overtime_minutes ? `Overtime ${minutesText(me.totals.overtime_minutes)}` : "For salary"} /></div>
-          </div>
-          <Card title="Every day" sub="Tap nothing here: this is to look at. Change a day from the Today or Month tab.">
-            <div className="at-cal" role="grid" aria-label={`Days of ${monthLabel(month)}`}>
-              {DAY_SHORT.map((d) => <div key={d} className="at-cal-h">{d}</div>)}
-              {Array.from({ length: offset }, (_, i) => <div key={`o${i}`} />)}
-              {reg.days.map((d, i) => {
-                const c = me.cells[i]; const status = c?.status ?? null; const t = status ? TONE[STATUS_TEXT[status].tone] : null;
-                const future = d > today;
-                const title = `${longDay(d)}: ${status ? STATUS_TEXT[status].title : future ? "Not yet" : "Not marked"}${c?.in_at ? `, in ${timeText(c.in_at)}` : ""}${c?.out_at ? `, out ${timeText(c.out_at)}` : ""}`;
-                return <div key={d} role="gridcell" title={title} aria-label={title} className={`at-cal-d${future ? " future" : ""}`} style={t ? { background: t.bg, color: t.fg, borderColor: `${t.edge}55` } : undefined}><small>{Number(d.slice(8))}</small><b>{status ? STATUS_TEXT[status].short : future ? "" : "?"}</b></div>;
-              })}
-            </div>
-            <div className="mt-3"><Legend items={LEGEND.map((s) => ({ label: STATUS_TEXT[s].title, color: TONE[STATUS_TEXT[s].tone].edge }))} /></div>
-          </Card>
+          <AttendancePicture person={me} register={reg} balance={data.balance} shiftName={person.shift_name} />
           {attention.length > 0 && (
             <Card title="Days to look at" sub="Late, leaving early, a missing punch, or a day nobody marked.">
               <ul className="list-unstyled mb-0 d-flex flex-column gap-2" style={{ fontSize: "0.88rem" }}>

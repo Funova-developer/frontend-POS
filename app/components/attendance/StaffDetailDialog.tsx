@@ -22,8 +22,8 @@ import { errText, Note, PersonCell } from "./shared";
 type Act = "pin" | "disable" | "enable" | "leave" | "rejoin" | "transfer" | "erase" | "delete" | null;
 
 /** Everything about one person: who he is, what can be done with him, and what has been done so far. */
-export default function StaffDetailDialog({ api, id, canManage, canErase, payrollOn, outletId, onClose, onEdit, onChanged }: {
-  api: AttendanceApi; id: string; canManage: boolean; canErase: boolean; payrollOn: boolean; outletId: string; onClose: () => void; onEdit: (s: Staff) => void; onChanged: () => void;
+export default function StaffDetailDialog({ api, id, canManage, canErase, payrollOn, ways, outletId, onClose, onEdit, onChanged }: {
+  api: AttendanceApi; id: string; canManage: boolean; canErase: boolean; payrollOn: boolean; ways: { counter: boolean; device: boolean; app: boolean }; outletId: string; onClose: () => void; onEdit: (s: Staff) => void; onChanged: () => void;
 }) {
   const { can } = useAuth();
   const { busy, run } = useAction();
@@ -102,7 +102,9 @@ export default function StaffDetailDialog({ api, id, canManage, canErase, payrol
             <dl className="row g-2 mb-0" style={{ fontSize: "0.9rem" }}>
               {[
                 ["First day of work", longDay(d.joining_date)], ["At this outlet since", longDay(d.outlet_since)], ["Shift", d.shift_name ?? "No fixed shift"], ["Weekly day off", weeklyOffText(d.weekly_off)],
-                ["Section", d.department ?? "-"], ["Machine number", d.device_user_id ?? "-"], ["PIN", d.has_pin ? "Set" : "Not set (he cannot punch at the counter)"], ["Login", d.user_id ? "Linked, he can punch from the app" : "None"],
+                ["Section", d.department ?? "-"], ...(ways.device ? [["Machine number", d.device_user_id ?? "-"]] : []),
+                ...(ways.counter ? [["PIN", d.has_pin ? "Set" : "Not set (he cannot punch at the counter)"]] : []),
+                ["Login", d.user_id ? (ways.app ? "Linked, he can punch from the app" : "Linked, he can see his days and ask for leave") : "None"],
               ].map(([k, v]) => <div key={k} className="col-6 col-md-3"><dt className="text-secondary fw-normal" style={{ fontSize: "0.75rem" }}>{k}</dt><dd className="mb-0 fw-semibold">{v}</dd></div>)}
             </dl>
             {d.note && <div className="text-secondary" style={{ fontSize: "0.88rem" }}>Note: {d.note}</div>}
@@ -110,7 +112,7 @@ export default function StaffDetailDialog({ api, id, canManage, canErase, payrol
             {canManage && !d.erased && (
               <div className="d-flex flex-wrap gap-2">
                 {!left && <Button size="sm" variant="soft" leftIcon={<FaEdit />} onClick={() => onEdit(d)}>Change details</Button>}
-                {!left && <Button size="sm" variant="soft" leftIcon={<FaKey />} onClick={() => open("pin")}>{d.has_pin ? "New PIN" : "Set a PIN"}</Button>}
+                {!left && ways.counter && <Button size="sm" variant="soft" leftIcon={<FaKey />} onClick={() => open("pin")}>{d.has_pin ? "New PIN" : "Set a PIN"}</Button>}
                 {active && <Button size="sm" variant="secondary" leftIcon={<FaBan />} onClick={() => open("disable")}>Switch off</Button>}
                 {disabled && <Button size="sm" variant="secondary" leftIcon={<FaUndo />} onClick={() => open("enable")}>Switch on</Button>}
                 {!left && <Button size="sm" variant="secondary" leftIcon={<FaSignOutAlt />} onClick={() => open("leave")}>He has left</Button>}

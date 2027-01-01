@@ -71,11 +71,12 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState({ leave: 0, corrections: 0 });
   const changed = useCallback(() => setRefresh((n) => n + 1), []);
+  const punching = settings ? settings.allow_kiosk || settings.allow_qr || settings.allow_self || settings.allow_device : true;
   const on = (k: "feat_requests" | "feat_punches" | "feat_overview" | "feat_reports" | "feat_payroll" | "allow_kiosk") => (settings ? settings[k] : false);
   const [linked, setLinked] = useState<boolean | null>(null);
   useEffect(() => { let live = true; void api.me().then((m) => { if (live) setLinked(m.linked); }).catch(() => { if (live) setLinked(false); }); return () => { live = false; }; }, [api]);
   // Each tab shows only to people whose role allows it, and only if the owner switched the feature on.
-  const insightParts: InsightPart[] = [caps.manage && on("feat_overview") ? "charts" : null, caps.manage && on("feat_reports") ? "download" : null, caps.mark && on("feat_punches") ? "punches" : null].filter((x): x is InsightPart => x !== null);
+  const insightParts: InsightPart[] = [caps.manage && on("feat_overview") ? "charts" : null, caps.manage && on("feat_reports") ? "download" : null, caps.mark && on("feat_punches") && punching ? "punches" : null].filter((x): x is InsightPart => x !== null);
   const allowed: Record<Tab, boolean> = {
     today: caps.view, month: caps.view, team: caps.view, requests: caps.mark && on("feat_requests"), insights: insightParts.length > 0,
     payroll: on("feat_payroll") && caps.payView, setup: caps.manage, counter: caps.kiosk && on("allow_kiosk"), me: false,
@@ -109,7 +110,6 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
     const qs = sp.toString(); router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }, [params, pathname, router, visible]);
 
-  const noWay = settings && !settings.allow_kiosk && !settings.allow_qr && !settings.allow_self && !settings.allow_device;
 
   return (
     <div className="pos-surface p-3 p-md-4">
@@ -117,17 +117,14 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
         {visible.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={`at-tab ${tab === t ? "on" : ""}`} onClick={() => go(t)}><span aria-hidden="true">{ICON[t]}</span>{LABEL[t]}{t === "requests" && waiting.leave + waiting.corrections > 0 && <span className="at-tab-count">{waiting.leave + waiting.corrections}</span>}</button>)}
       </div>
       {problem && <div className="alert alert-danger py-2 px-3" role="alert" style={{ fontSize: "0.85rem" }}>{problem}</div>}
-      {noWay && caps.manage && tab !== "setup" && (
-        <div className="alert alert-warning py-2 px-3" role="status" style={{ fontSize: "0.85rem" }}>Every way of punching is switched off, so only managers can mark attendance. <button type="button" className="btn btn-link p-0 align-baseline" onClick={() => go("setup")}>Choose how staff punch</button></div>
-      )}
 
       {caps.manage && <LoginSync api={api} outletId={outletId} onChanged={changed} />}
       {INTRO[tab] && <p className="at-intro">{INTRO[tab]}</p>}
-      {tab === "today" && <TodayTab api={api} outletId={outletId} refreshKey={refresh} canMark={caps.mark} canManage={caps.manage} today={today} onChanged={changed} onGo={go} />}
+      {tab === "today" && <TodayTab api={api} outletId={outletId} refreshKey={refresh} canMark={caps.mark} canManage={caps.manage} today={today} punching={punching} onChanged={changed} onGo={go} />}
       {tab === "month" && <RegisterTab api={api} refreshKey={refresh} canMark={caps.mark} canLock={caps.lock} today={today} onChanged={changed} />}
-      {tab === "team" && <StaffTab api={api} refreshKey={refresh} outletId={outletId} shifts={shifts} defaultWeeklyOff={settings?.weekly_off ?? [0]} canManage={caps.manage} canErase={caps.erase} payrollOn={on("feat_payroll") && caps.payView} canPayManage={caps.payManage} onChanged={changed} />}
+      {tab === "team" && <StaffTab api={api} refreshKey={refresh} outletId={outletId} shifts={shifts} defaultWeeklyOff={settings?.weekly_off ?? [0]} canManage={caps.manage} canErase={caps.erase} payrollOn={on("feat_payroll") && caps.payView} ways={{ counter: !!settings?.allow_kiosk, device: !!settings?.allow_device, app: !!settings?.allow_self }} canPayManage={caps.payManage} onChanged={changed} />}
       {tab === "requests" && <RequestsTab api={api} refreshKey={refresh} canMark={caps.mark} today={today} waiting={waiting} onChanged={changed} />}
-      {tab === "insights" && <InsightsTab api={api} refreshKey={refresh} today={today} outletName={outletName} parts={insightParts} first={legacy?.part && insightParts.includes(legacy.part) ? legacy.part : insightParts[0]} canMark={caps.mark} canManage={caps.manage} onChanged={changed} />}
+      {tab === "insights" && <InsightsTab api={api} refreshKey={refresh} today={today} outletName={outletName} parts={insightParts} first={legacy?.part && insightParts.includes(legacy.part) ? legacy.part : insightParts[0]} canMark={caps.mark} canManage={caps.manage} punching={punching} onChanged={changed} />}
       {tab === "payroll" && <PayrollTab api={api} refreshKey={refresh} today={today} outletName={outletName} canManage={caps.payManage} canPay={caps.payPay} onChanged={changed} />}
       {tab === "setup" && (settings ? <SetupTab api={api} settings={settings} outletName={outletName} canManage={caps.manage} canBusiness={caps.business} canPayroll={caps.payEnable} onSettings={setSettings} onChanged={changed} /> : problem ? null : <LoadingState label="Opening setup..." />)}
       {tab === "counter" && <KioskPanel api={api} enabled={settings ? settings.allow_kiosk : true} />}

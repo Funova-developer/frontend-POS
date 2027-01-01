@@ -16,8 +16,8 @@ type Show = "active" | "disabled" | "left" | "all";
 const SHOW_TEXT: Record<Show, string> = { active: "Working", disabled: "Switched off", left: "Left", all: "Everyone" };
 
 /** The people who work at the outlet: add, change, switch off, mark as left, move, delete. */
-export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWeeklyOff, canManage, canErase, payrollOn, canPayManage, onChanged }: {
-  api: AttendanceApi; refreshKey: number; outletId: string; shifts: Shift[]; defaultWeeklyOff: number[]; canManage: boolean; canErase: boolean; payrollOn: boolean; canPayManage: boolean; onChanged: () => void;
+export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWeeklyOff, canManage, canErase, payrollOn, ways, canPayManage, onChanged }: {
+  api: AttendanceApi; refreshKey: number; outletId: string; shifts: Shift[]; defaultWeeklyOff: number[]; canManage: boolean; canErase: boolean; payrollOn: boolean; ways: { counter: boolean; device: boolean; app: boolean }; canPayManage: boolean; onChanged: () => void;
 }) {
   const [show, setShow] = useState<Show>("active");
   const [q, setQ] = useState(""); const [qNow, setQNow] = useState("");
@@ -60,14 +60,14 @@ export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWee
       ) : (
         <div className="table-responsive">
           <table className="pos-table w-100">
-            <thead><tr><th>Person</th><th>Shift</th><th>Day off</th><th>Counter PIN</th><th>Status</th></tr></thead>
+            <thead><tr><th>Person</th><th>Shift</th><th>Day off</th>{ways.counter && <th>Counter PIN</th>}<th>Status</th></tr></thead>
             <tbody>
               {data.data.map((s) => (
                 <tr key={s.id} onClick={() => setOpen(s.id)} style={{ cursor: "pointer" }}>
                   <td><PersonCell name={s.name} code={s.code} line={staffLine(s)} dim={s.status !== "active"} tone={s.status === "active" ? "success" : "neutral"} /></td>
                   <td className="text-nowrap">{s.shift_name ?? <span className="text-secondary">No fixed shift</span>}</td>
                   <td className="text-nowrap">{weeklyOffText(s.weekly_off)}</td>
-                  <td>{s.has_pin ? <StatusChip tone="success" dot={false}>Set</StatusChip> : <StatusChip tone="warning" dot={false}>Not set</StatusChip>}</td>
+                  {ways.counter && <td>{s.has_pin ? <StatusChip tone="success" dot={false}>Set</StatusChip> : <StatusChip tone="warning" dot={false}>Not set</StatusChip>}</td>}
                   <td><StatusChip tone={STAFF_STATUS_TEXT[s.status].tone}>{STAFF_STATUS_TEXT[s.status].title}</StatusChip></td>
                 </tr>
               ))}
@@ -80,7 +80,7 @@ export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWee
       {picker && <LoginPicker api={api} outletId={outletId} onClose={() => setPicker(false)} onChanged={changed} />}
       {form && <StaffForm api={api} outletId={outletId} editing={form.editing} shifts={shifts} defaultWeeklyOff={defaultWeeklyOff} payrollOn={payrollOn && canPayManage} onClose={() => setForm(null)}
         onSaved={(s) => { setForm(null); changed(); setOpen(s.id); }} />}
-      {open && <StaffDetailDialog key={`${open}-${refreshKey}`} api={api} id={open} canManage={canManage} canErase={canErase} payrollOn={payrollOn} outletId={outletId} onClose={() => setOpen(null)} onEdit={(s) => setForm({ editing: s })} onChanged={changed} />}
+      {open && <StaffDetailDialog key={`${open}-${refreshKey}`} api={api} id={open} canManage={canManage} canErase={canErase} payrollOn={payrollOn} ways={ways} outletId={outletId} onClose={() => setOpen(null)} onEdit={(s) => setForm({ editing: s })} onChanged={changed} />}
     </div>
   );
 }

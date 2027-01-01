@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FaBolt, FaClock, FaPercent, FaUserTimes } from "react-icons/fa";
+import { FaBolt, FaCalendarCheck, FaClock, FaPercent, FaUmbrellaBeach, FaUserTimes } from "react-icons/fa";
 import type { AttendanceApi, Overview } from "../../lib/api/attendanceApi";
 import { addDays, minutesText } from "../../lib/attendanceText";
 import { ErrorState, LoadingState, EmptyState } from "../ui/StateBoxes";
@@ -12,7 +12,7 @@ import { errText, PersonCell } from "./shared";
 const short = (d: string) => `${Number(d.slice(8))} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(d.slice(5, 7)) - 1]}`;
 
 /** How the team is doing over a stretch of days: the rate, a line for each day, who is regular, who is late, which weekdays people miss. */
-export default function OverviewTab({ api, refreshKey, today }: { api: AttendanceApi; refreshKey: number; today: string }) {
+export default function OverviewTab({ api, refreshKey, today, punching = true }: { api: AttendanceApi; refreshKey: number; today: string; punching?: boolean }) {
   const [range, setRange] = useState<Range>({ from: `${today.slice(0, 7)}-01`, to: today });
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,9 +38,18 @@ export default function OverviewTab({ api, refreshKey, today }: { api: Attendanc
       <div className="at-kpis">
         <Kpi icon={<FaPercent />} tone="good" label="Attendance rate" value={k.rate === null ? "-" : k.rate} unit={k.rate === null ? undefined : "%"} bar={k.rate}
           hint={diff === null ? "Nothing to compare yet" : diff === 0 ? "Same as the period before" : `${diff > 0 ? "Up" : "Down"} ${Math.abs(diff)} points from the period before`} />
-        <Kpi icon={<FaClock />} tone="info" label="Average day worked" value={k.average_worked_minutes ? minutesText(k.average_worked_minutes) : "-"} hint="For people who came" />
-        <Kpi icon={<FaBolt />} tone="warn" label="Late arrivals" value={k.late_count} hint={k.late_minutes ? `${minutesText(k.late_minutes)} in all` : "Everyone on time"} />
-        <Kpi icon={<FaUserTimes />} tone={k.absent_days ? "bad" : "good"} label="Absent days" value={k.absent_days} hint={k.overtime_minutes ? `${minutesText(k.overtime_minutes)} overtime` : `${k.people_count} people counted`} />
+        {punching ? (
+          <>
+            <Kpi icon={<FaClock />} tone="info" label="Average day worked" value={k.average_worked_minutes ? minutesText(k.average_worked_minutes) : "-"} hint="For people who came" />
+            <Kpi icon={<FaBolt />} tone="warn" label="Late arrivals" value={k.late_count} hint={k.late_minutes ? `${minutesText(k.late_minutes)} in all` : "Everyone on time"} />
+          </>
+        ) : (
+          <>
+            <Kpi icon={<FaCalendarCheck />} tone="info" label="Days present" value={sp.came + sp.half_day} hint={sp.half_day ? `${sp.half_day} of them half days` : "Full days"} />
+            <Kpi icon={<FaUmbrellaBeach />} tone="plain" label="Days on leave" value={sp.leave} hint={`${sp.off} week off or holiday`} />
+          </>
+        )}
+        <Kpi icon={<FaUserTimes />} tone={k.absent_days ? "bad" : "good"} label="Absent days" value={k.absent_days} hint={punching && k.overtime_minutes ? `${minutesText(k.overtime_minutes)} overtime` : `${k.people_count} people counted`} />
       </div>
 
       <div className="at-grid2">
@@ -66,6 +75,7 @@ export default function OverviewTab({ api, refreshKey, today }: { api: Attendanc
         </Card>
       </div>
 
+      {punching && (
       <Card title="Late most often" sub="Times someone came after the grace time">
         {data.late_leaders.length === 0 ? <div className="text-secondary">Nobody was late in this period.</div> : (
           <div className="d-flex flex-column gap-2">
@@ -73,6 +83,7 @@ export default function OverviewTab({ api, refreshKey, today }: { api: Attendanc
           </div>
         )}
       </Card>
+      )}
       <div className="at-tab-note">Week offs, holidays, leaves and days that have not come are left out of the rate. Compared with {short(addDays(range.from, -(data.days)))} to {short(addDays(range.from, -1))}.</div>
     </div>
   );

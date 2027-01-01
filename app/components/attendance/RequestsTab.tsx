@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FaCheck, FaPlus, FaTimes, FaUndo } from "react-icons/fa";
+import { FaCheck, FaInfoCircle, FaPlus, FaTimes, FaUndo } from "react-icons/fa";
 import type { AttendanceApi, CorrectionRequest, LeaveKind, LeaveRequest, RequestPage, RequestStatus } from "../../lib/api/attendanceApi";
 import { ApiError } from "../../lib/apiClient";
 import { attendanceErrorText, dateTimeText, LEAVE_KIND_TEXT, LEAVE_KINDS, rangeText, reasonOk, REQUEST_STATUS_TEXT, STATUS_TEXT, shortDay, timeOk } from "../../lib/attendanceText";
@@ -57,6 +57,10 @@ export default function RequestsTab({ api, refreshKey, canMark, today, waiting, 
 
   return (
     <div className="d-flex flex-column gap-3">
+      <div className="at-how" role="note">
+        <FaInfoCircle aria-hidden="true" className="mt-1 flex-shrink-0" />
+        <span><b>Who asks, who answers.</b> A staff member asks from <b>My day</b>, after signing in with his own login: either for leave, or to say one of his days is wrong. The owner and managers answer here with Approve or Refuse. Nobody has to give permission for each request. This tab shows only while Requests is switched on in Setup.</span>
+      </div>
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div className="d-flex flex-wrap gap-2" role="tablist" aria-label="Kind of request">
           <button type="button" role="tab" aria-selected={part === "leave"} className={`pos-pill ${part === "leave" ? "active" : ""}`} onClick={() => { setPart("leave"); setPage(1); }}>Leave{waiting.leave > 0 && <strong className="ms-2">{waiting.leave}</strong>}</button>
@@ -70,7 +74,7 @@ export default function RequestsTab({ api, refreshKey, canMark, today, waiting, 
       </div>
 
       {error && !data ? <ErrorState message={error} onRetry={() => void load()} /> : !data ? <LoadingState label="Opening requests..." /> : items.length === 0 ? (
-        <EmptyState title={status === "pending" ? "Nothing is waiting" : "Nothing here"} description={part === "leave" ? "When a staff member asks for leave from his phone, it comes here for your answer." : "When a staff member says his day is wrong, it comes here for your answer."} />
+        <EmptyState title={status === "pending" ? "Nothing is waiting" : "Nothing here"} description={part === "leave" ? "When a staff member asks for leave from his own login, it comes here for your answer. You can also write a leave down yourself with the button above." : "When a staff member says his day is wrong, it comes here for your answer."} />
       ) : (
         <ul className="list-unstyled mb-0 d-flex flex-column gap-2">
           {part === "leave" ? (items as LeaveRequest[]).map((r) => (

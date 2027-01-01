@@ -34,8 +34,8 @@ const matches = (p: BoardPerson, f: Filter): boolean => {
 };
 
 /** Who is in, who is late, who did not come: the screen a manager keeps open during the day. */
-export default function TodayTab({ api, outletId, refreshKey, canMark, canManage, today, onChanged, onGo }: {
-  api: AttendanceApi; outletId: string; refreshKey: number; canMark: boolean; canManage: boolean; today: string; onChanged: () => void; onGo: (tab: "team" | "setup" | "insights") => void;
+export default function TodayTab({ api, outletId, refreshKey, canMark, canManage, today, punching = true, onChanged, onGo }: {
+  api: AttendanceApi; outletId: string; refreshKey: number; canMark: boolean; canManage: boolean; today: string; punching?: boolean; onChanged: () => void; onGo: (tab: "team" | "setup" | "insights") => void;
 }) {
   const [date, setDate] = useState(today);
   const [board, setBoard] = useState<Board | null>(null);
@@ -95,7 +95,7 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, canManage
       <DayNav date={date} today={today} onChange={setDate} />
       {board.holiday_name && <Note tone="info">Holiday today: {board.holiday_name}. Nobody needs to come.</Note>}
       {board.locked && <Note tone="warning">This month is locked. The days below can be seen but not changed (only the owner can open the month).</Note>}
-      {board.unmatched_punches > 0 && (
+      {punching && board.unmatched_punches > 0 && (
         <Note tone="warning">
           <span className="d-inline-flex flex-wrap align-items-center gap-2"><FaExclamationTriangle aria-hidden="true" />{board.unmatched_punches} punch{board.unmatched_punches === 1 ? "" : "es"} came from a machine but no staff member has that machine number.
             <button type="button" className="btn btn-link p-0 align-baseline" onClick={() => onGo("insights")}>See them</button></span>
@@ -104,14 +104,14 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, canManage
 
       <div className="at-kpis">
         <Kpi icon={<FaCheckCircle />} tone="good" label={board.is_today ? "Came today" : "Came"} value={c.present + c.half_day} hint={`of ${c.total} staff${c.inside_now ? ` · ${c.inside_now} inside now` : ""}`} bar={c.total ? ((c.present + c.half_day) / c.total) * 100 : 0} on={filter === "present"} onClick={() => setFilter(filter === "present" ? "all" : "present")} />
-        <Kpi icon={<FaClock />} tone={c.late ? "warn" : "good"} label="Came late" value={c.late} hint={c.late ? "Past the grace time" : "Everyone on time"} on={filter === "late"} onClick={() => setFilter(filter === "late" ? "all" : "late")} />
-        <Kpi icon={<FaUserClock />} tone={c.not_in_yet ? "info" : "plain"} label={board.is_today ? "Not in yet" : "Not marked"} value={c.not_in_yet} hint={board.is_today ? "Their shift may not have started" : "Nobody wrote these days"} on={filter === "not_in"} onClick={() => setFilter(filter === "not_in" ? "all" : "not_in")} />
+        {punching && <Kpi icon={<FaClock />} tone={c.late ? "warn" : "good"} label="Came late" value={c.late} hint={c.late ? "Past the grace time" : "Everyone on time"} on={filter === "late"} onClick={() => setFilter(filter === "late" ? "all" : "late")} />}
+        <Kpi icon={<FaUserClock />} tone={c.not_in_yet ? "info" : "plain"} label={punching && board.is_today ? "Not in yet" : "Not marked yet"} value={c.not_in_yet} hint={punching && board.is_today ? "Their shift may not have started" : "Tap Present, Half day or Absent for them"} on={filter === "not_in"} onClick={() => setFilter(filter === "not_in" ? "all" : "not_in")} />
         <Kpi icon={<FaUserTimes />} tone={c.absent ? "bad" : "plain"} label="Absent" value={c.absent} hint={`${c.week_off} week off · ${c.on_leave} on leave`} on={filter === "absent"} onClick={() => setFilter(filter === "absent" ? "all" : "absent")} />
       </div>
 
       <div className="d-flex flex-wrap align-items-center gap-2">
         <div className="d-flex flex-wrap gap-2 flex-grow-1" role="group" aria-label="Show">
-          {(Object.keys(FILTER_TEXT) as Filter[]).filter((f) => f !== "fix" || fix > 0).map((f) => (
+          {(Object.keys(FILTER_TEXT) as Filter[]).filter((f) => (f !== "fix" || fix > 0) && (f !== "late" || punching)).map((f) => (
             <button key={f} type="button" aria-pressed={filter === f} className={`pos-pill ${filter === f ? "active" : ""}`} onClick={() => setFilter(f)}>{FILTER_TEXT[f]}{f === "fix" && ` (${fix})`}</button>
           ))}
         </div>
@@ -134,10 +134,10 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, canManage
       ) : people.length === 0 ? (
         <EmptyState title="Nobody here" description={q ? "No one matches your search." : "No one fits this filter."} action={<Button variant="secondary" onClick={() => { setFilter("all"); setQ(""); }}>Show everyone</Button>} />
       ) : (
-        <div className="at-list" role="table" aria-label="Staff today">
+        <div className={`at-list${punching ? "" : " manual"}`} role="table" aria-label="Staff today">
           <div className={`at-row head${canEdit ? "" : " nobox"}`} role="row">
             {canEdit && <span role="columnheader"><input type="checkbox" className="form-check-input" aria-label="Choose everyone shown" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(selectable.map((p) => p.employee_id)))} /></span>}
-            <span role="columnheader">Person</span><span role="columnheader">Status</span><span className="at-hide" role="columnheader">Came</span><span className="at-hide" role="columnheader">Left</span><span className="at-hide" role="columnheader">Worked</span><span role="columnheader" />
+            <span role="columnheader">Person</span><span role="columnheader">Status</span><span className="at-hide at-punchcol" role="columnheader">Came</span><span className="at-hide at-punchcol" role="columnheader">Left</span><span className="at-hide at-punchcol" role="columnheader">Worked</span><span role="columnheader" />
           </div>
           {people.map((p) => {
             const inactive = p.employee_status !== "active"; const mineRow = mine.has(p.employee_id);
@@ -147,14 +147,14 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, canManage
                 <PersonCell name={p.name} code={p.code} dim={inactive} tone={p.status ? STATUS_TEXT[p.status].tone : "neutral"} line={[p.designation, p.shift_name && p.shift_time ? `${p.shift_name} ${p.shift_time}` : p.shift_name, inactive ? "Switched off" : null].filter(Boolean).join(" · ") || undefined} />
                 <div>
                   <div className="d-flex flex-wrap align-items-center gap-1"><StatusPill status={p.status} unmarked={p.unmarked} state={p.state} text={p.state === "working" ? "Working now" : undefined} />
-                    {p.late_minutes > 0 && <StatusChip tone="warning" dot={false}>Late {minutesText(p.late_minutes)}</StatusChip>}
+                    {punching && p.late_minutes > 0 && <StatusChip tone="warning" dot={false}>Late {minutesText(p.late_minutes)}</StatusChip>}
                     {p.is_manual && <StatusChip tone="info" dot={false}>By a manager</StatusChip>}
                   </div>
                   {p.flags.length > 0 && <div className="text-secondary" style={{ fontSize: "0.76rem" }}>{p.flags.map(flagText).join(" · ")}</div>}
                 </div>
-                <span className="at-num at-hide">{timeText(p.in_at)}</span>
-                <span className="at-num at-hide">{p.inside_now ? <StatusChip tone="success">Inside</StatusChip> : timeText(p.out_at)}</span>
-                <span className="at-num at-hide">{p.worked_minutes ? minutesText(p.worked_minutes) : "-"}</span>
+                <span className="at-num at-hide at-punchcol">{timeText(p.in_at)}</span>
+                <span className="at-num at-hide at-punchcol">{p.inside_now ? <StatusChip tone="success">Inside</StatusChip> : timeText(p.out_at)}</span>
+                <span className="at-num at-hide at-punchcol">{p.worked_minutes ? minutesText(p.worked_minutes) : "-"}</span>
                 <span className="text-end text-nowrap d-inline-flex align-items-center justify-content-end gap-2" onClick={(e) => e.stopPropagation()}>
                   {canEdit && !inactive && mineRow && (
                     <span className="at-quick" role="group" aria-label={`Mark ${p.name}`}>
