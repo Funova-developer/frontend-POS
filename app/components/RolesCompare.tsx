@@ -67,7 +67,7 @@ export default function RolesCompare({ roles }: { roles: Role[] }) {
       <section className="rl-card" aria-label="How much each role can do">
         <div className="rl-card-head">
           <h2>Who can do what</h2>
-          <span className="rl-muted">Out of {TOTAL} things. A darker square means the role can do more of that group.</span>
+          <span className="rl-muted">Out of {TOTAL} things. The coloured fill shows how much of each group a role can do.</span>
         </div>
         <div className="rl-map-scroll">
           <div className="rl-map" style={{ "--cols": PERMISSION_GROUPS.length } as React.CSSProperties} role="table" aria-label="Coverage of each role by group">
@@ -99,10 +99,12 @@ export default function RolesCompare({ roles }: { roles: Role[] }) {
                         key={p.id}
                         role="cell"
                         className={`rl-heat ${p.n === 0 ? "none" : share === 1 ? "full" : ""}`}
-                        style={{ "--g": lookOf(p.id).color, "--s": `${Math.round(10 + share * 62)}%` } as React.CSSProperties}
+                        style={{ "--g": lookOf(p.id).color, "--w": `${Math.round(share * 100)}%` } as React.CSSProperties}
                         title={`${b.role.name} · ${p.title}: ${p.n} of ${total}`}
                       >
-                        {p.n === 0 ? "–" : share === 1 ? <FaCheck size={11} aria-label="All" /> : <>{p.n}<small>/{total}</small></>}
+                        <i aria-hidden="true" />
+                        <span className="rl-heat-t">{p.title}</span>
+                        <span className="rl-heat-v">{p.n === 0 ? "–" : share === 1 ? <FaCheck size={12} aria-label="All" /> : <>{p.n}<small>/{total}</small></>}</span>
                       </span>
                     );
                   })}
@@ -112,8 +114,7 @@ export default function RolesCompare({ roles }: { roles: Role[] }) {
           </div>
         </div>
         <div className="rl-map-key" aria-hidden="true">
-          <span>Less</span><i style={{ opacity: 0.25 }} /><i style={{ opacity: 0.5 }} /><i style={{ opacity: 0.8 }} /><i /><span>More</span>
-          <span className="rl-map-key-tick"><FaCheck size={9} /> = the whole group</span>
+          <span className="rl-map-key-tick"><FaCheck size={9} /> = the whole group</span><span>Empty = nothing in that group</span>
         </div>
       </section>
 

@@ -186,27 +186,51 @@
 .rl-compare-table thead .rl-cmp-first { background-color: var(--bg-surface-muted); }
 .rl-compare-table tbody tr:hover .rl-cmp-first { background-image: linear-gradient(var(--rl-tint), var(--rl-tint)); }
 
-/* ---------- coverage map: one row per role, one square per group ---------- */
-.rl-map-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px 4px; }
-.rl-map { display: flex; flex-direction: column; gap: 8px; min-width: 760px; }
-.rl-map-row { display: grid; grid-template-columns: minmax(190px, 230px) repeat(var(--cols), minmax(0, 1fr)); gap: 8px; align-items: stretch; }
-.rl-map-head { align-items: end; }
-.rl-map-first { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); }
+/* ---------- coverage map: one row per role, one filled cell per group ---------- */
+.rl-compare, .rl-card { min-width: 0; max-width: 100%; }
+.rl-map-scroll { overflow: visible; }
+.rl-map { display: flex; flex-direction: column; gap: 4px; }
+.rl-map-row { display: grid; grid-template-columns: minmax(200px, 250px) repeat(var(--cols), minmax(0, 1fr)); gap: 8px; align-items: center; }
+.rl-map-head { align-items: end; padding: 0 8px 6px; border-bottom: 1px solid var(--rl-line); margin-bottom: 4px; }
+.rl-map-first { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: 0.74rem; font-weight: 700; color: var(--text-secondary); }
 .rl-map-col { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; min-width: 0; }
 .rl-map-col em { font-style: normal; font-size: 0.68rem; font-weight: 600; line-height: 1.2; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rl-map-col .rl-gico { width: 30px; height: 30px; }
 .rl-map-name { display: flex; flex-direction: column; min-width: 0; }
-.rl-map-name strong { font-size: 0.9rem; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-map-name strong { font-size: 0.9rem; line-height: 1.25; color: var(--text-primary); overflow-wrap: anywhere; }
 .rl-map-name em { font-style: normal; font-size: 0.72rem; font-weight: 500; color: var(--text-secondary); }
-.rl-donut { --p: 0; flex: none; position: relative; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--accent) calc(var(--p) * 1%), color-mix(in srgb, var(--accent) 14%, var(--bg-surface)) 0); }
+.rl-donut { --p: 0; flex: none; position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--accent) calc(var(--p) * 1%), color-mix(in srgb, var(--accent) 14%, var(--bg-surface)) 0); }
 .rl-donut::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--bg-surface); }
-.rl-donut b { position: relative; font-size: 0.7rem; color: var(--text-primary); }
-.rl-map-row:not(.rl-map-head) { padding: 6px 8px; border-radius: 16px; border: 1px solid transparent; transition: background .15s, border-color .15s; }
-.rl-map-row:not(.rl-map-head):hover { background: var(--rl-tint); border-color: var(--rl-line); }
-.rl-heat { --g: #64748b; --s: 20%; display: flex; align-items: center; justify-content: center; gap: 1px; min-height: 48px; border-radius: 13px; font-size: 0.92rem; font-weight: 700; color: var(--text-primary); background: color-mix(in srgb, var(--g) var(--s), var(--bg-surface)); border: 1px solid color-mix(in srgb, var(--g) 28%, transparent); }
-.rl-heat small { font-size: 0.66rem; font-weight: 600; opacity: .7; }
-.rl-heat.full { background: var(--g); border-color: var(--g); color: #fff; }
-.rl-heat.none { background: var(--bg-surface-muted); border-color: transparent; color: var(--text-secondary); opacity: .6; font-weight: 500; }
-.rl-map-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.72rem; color: var(--text-secondary); }
-.rl-map-key i { width: 18px; height: 10px; border-radius: 4px; background: var(--accent); }
-.rl-map-key-tick { margin-left: 14px; display: inline-flex; align-items: center; gap: 5px; }
+.rl-donut b { position: relative; font-size: 0.68rem; color: var(--text-primary); }
+.rl-map-row:not(.rl-map-head) { padding: 8px; border-radius: 16px; transition: background .15s; }
+.rl-map-row:not(.rl-map-head):hover { background: var(--rl-tint); }
+
+/* a cell is a little progress bar: the fill is how much of the group the role has */
+.rl-heat { --g: #64748b; --w: 0%; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 42px; border-radius: 12px; background: color-mix(in srgb, var(--g) 9%, var(--bg-surface)); border: 1px solid color-mix(in srgb, var(--g) 22%, var(--rl-line)); }
+.rl-heat > i { position: absolute; inset: 0 auto 0 0; width: var(--w); background: linear-gradient(90deg, color-mix(in srgb, var(--g) 34%, var(--bg-surface)), color-mix(in srgb, var(--g) 52%, var(--bg-surface))); }
+.rl-heat-v { position: relative; font-size: 0.88rem; font-weight: 700; color: var(--text-primary); }
+.rl-heat-v small { font-size: 0.66rem; font-weight: 600; color: var(--text-secondary); margin-left: 1px; }
+.rl-heat-t { display: none; }
+.rl-heat.full { border-color: var(--g); }
+.rl-heat.full > i { background: linear-gradient(90deg, color-mix(in srgb, var(--g) 70%, var(--bg-surface)), var(--g)); }
+.rl-heat.full .rl-heat-v { color: #fff; }
+.rl-heat.none { background: var(--bg-surface-muted); border-color: transparent; }
+.rl-heat.none .rl-heat-v { color: var(--text-secondary); opacity: .6; font-weight: 500; }
+.rl-map-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 0.74rem; color: var(--text-secondary); }
+.rl-map-key-tick { display: inline-flex; align-items: center; gap: 5px; }
+
+/* narrow screens: each role becomes a card and every cell names its own group, so nothing scrolls sideways */
+@media (max-width: 1100px) {
+  .rl-map-head { display: none; }
+  .rl-map-row:not(.rl-map-head) { grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--rl-line); background: var(--bg-surface); margin-bottom: 8px; }
+  .rl-map-row:not(.rl-map-head) .rl-map-first { grid-column: 1 / -1; margin-bottom: 4px; }
+  .rl-heat { flex-direction: column; min-height: 58px; padding: 6px; gap: 2px; text-align: center; }
+  .rl-heat-t { display: block; position: relative; font-size: 0.64rem; font-weight: 600; line-height: 1.15; color: var(--text-secondary); }
+  .rl-heat.full .rl-heat-t { color: #fff; }
+}
+@media (max-width: 520px) { .rl-map-row:not(.rl-map-head) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* nothing inside the page may paint above the app header or past the page edge while scrolling */
+.rl { min-width: 0; max-width: 100%; }
+.rl-card, .rl-compare-scroll, .rl-map { isolation: isolate; }
+.rl-card { overflow: hidden; }
