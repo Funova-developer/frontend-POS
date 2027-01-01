@@ -125,7 +125,7 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
       {INTRO[tab] && <p className="at-intro">{INTRO[tab]}</p>}
       {tab === "today" && <TodayTab api={api} outletId={outletId} refreshKey={refresh} canMark={caps.mark} canManage={caps.manage} today={today} onChanged={changed} onGo={go} />}
       {tab === "month" && <RegisterTab api={api} refreshKey={refresh} canMark={caps.mark} canLock={caps.lock} today={today} onChanged={changed} />}
-      {tab === "team" && <StaffTab api={api} refreshKey={refresh} outletId={outletId} shifts={shifts} defaultWeeklyOff={settings?.weekly_off ?? [0]} canManage={caps.manage} canErase={caps.erase} onChanged={changed} />}
+      {tab === "team" && <StaffTab api={api} refreshKey={refresh} outletId={outletId} shifts={shifts} defaultWeeklyOff={settings?.weekly_off ?? [0]} canManage={caps.manage} canErase={caps.erase} payrollOn={on("feat_payroll") && caps.payView} canPayManage={caps.payManage} onChanged={changed} />}
       {tab === "requests" && <RequestsTab api={api} refreshKey={refresh} canMark={caps.mark} today={today} waiting={waiting} onChanged={changed} />}
       {tab === "insights" && <InsightsTab api={api} refreshKey={refresh} today={today} outletName={outletName} parts={insightParts} first={legacy?.part && insightParts.includes(legacy.part) ? legacy.part : insightParts[0]} canMark={caps.mark} canManage={caps.manage} onChanged={changed} />}
       {tab === "payroll" && <PayrollTab api={api} refreshKey={refresh} today={today} outletName={outletName} canManage={caps.payManage} canPay={caps.payPay} onChanged={changed} />}

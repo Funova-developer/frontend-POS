@@ -6,7 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import type { AttendanceApi, Staff, StaffDetail } from "../../lib/api/attendanceApi";
 import { orgApi } from "../../lib/api/orgApi";
 import type { Outlet } from "../../lib/api/types";
-import { dateTimeText, longDay, pinOk, reasonOk, STAFF_STATUS_TEXT, weeklyOffText } from "../../lib/attendanceText";
+import { longDay, pinOk, reasonOk, STAFF_STATUS_TEXT, weeklyOffText } from "../../lib/attendanceText";
 import { todayYmd } from "../../lib/cashText";
 import { useAction } from "../../lib/useAction";
 import Button from "../ui/Button";
@@ -16,22 +16,21 @@ import Modal from "../ui/Modal";
 import Select from "../ui/Select";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import StatusChip from "../ui/StatusChip";
+import { StaffHistory, StaffMonth, StaffPay } from "./StaffSections";
 import { errText, Note, PersonCell } from "./shared";
 
 type Act = "pin" | "disable" | "enable" | "leave" | "rejoin" | "transfer" | "erase" | "delete" | null;
-const EVENT_TEXT: Record<string, string> = {
-  created: "Added", edited: "Details changed", disabled: "Switched off", enabled: "Switched on", left: "Marked as left", rejoined: "Took him back", transferred: "Moved to another outlet", pin_set: "PIN set", erased: "Personal details erased", deleted: "Deleted",
-};
 
 /** Everything about one person: who he is, what can be done with him, and what has been done so far. */
-export default function StaffDetailDialog({ api, id, canManage, canErase, outletId, onClose, onEdit, onChanged }: {
-  api: AttendanceApi; id: string; canManage: boolean; canErase: boolean; outletId: string; onClose: () => void; onEdit: (s: Staff) => void; onChanged: () => void;
+export default function StaffDetailDialog({ api, id, canManage, canErase, payrollOn, outletId, onClose, onEdit, onChanged }: {
+  api: AttendanceApi; id: string; canManage: boolean; canErase: boolean; payrollOn: boolean; outletId: string; onClose: () => void; onEdit: (s: Staff) => void; onChanged: () => void;
 }) {
   const { can } = useAuth();
   const { busy, run } = useAction();
   const [d, setD] = useState<StaffDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [act, setAct] = useState<Act>(null);
+  const [section, setSection] = useState<"details" | "month" | "pay" | "history">("details");
   const [actError, setActError] = useState<string | null>(null);
   const [pin, setPin] = useState(""); const [date, setDate] = useState(todayYmd()); const [why, setWhy] = useState("");
   const [outlets, setOutlets] = useState<Outlet[]>([]); const [to, setTo] = useState("");
@@ -83,7 +82,7 @@ export default function StaffDetailDialog({ api, id, canManage, canErase, outlet
 
   return (
     <>
-      <Modal open onClose={onClose} size="lg" title={d ? d.name : "Staff member"} description={d ? `${d.code}${d.designation ? ` · ${d.designation}` : ""}` : undefined} dismissible={!busy}
+      <Modal open onClose={onClose} size="xl" title={d ? d.name : "Staff member"} description={d ? `${d.code}${d.designation ? ` · ${d.designation}` : ""}` : undefined} dismissible={!busy}
         footer={<Button variant="secondary" onClick={onClose}>Close</Button>}>
         {error && !d ? <ErrorState message={error} onRetry={() => void load()} /> : !d ? <LoadingState label="Opening..." /> : (
           <div className="d-flex flex-column gap-3">
@@ -96,6 +95,10 @@ export default function StaffDetailDialog({ api, id, canManage, canErase, outlet
             {disabled && <Note tone="warning">He is switched off. He cannot punch and is not marked absent while he is off.</Note>}
             {locked && <Note tone="danger">His code is locked for a few minutes because of wrong PINs. Setting a new PIN opens it at once.</Note>}
 
+            <div className="at-seg align-self-start" role="tablist" aria-label="About him">
+              {([["details", "Details"], ["month", "Attendance"], ...(payrollOn ? [["pay", "Pay"]] : []), ["history", "History"]] as Array<[typeof section, string]>).map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={section === k} onClick={() => setSection(k)}>{t}</button>)}
+            </div>
+            {section === "details" && (<>
             <dl className="row g-2 mb-0" style={{ fontSize: "0.9rem" }}>
               {[
                 ["First day of work", longDay(d.joining_date)], ["At this outlet since", longDay(d.outlet_since)], ["Shift", d.shift_name ?? "No fixed shift"], ["Weekly day off", weeklyOffText(d.weekly_off)],
@@ -124,14 +127,10 @@ export default function StaffDetailDialog({ api, id, canManage, canErase, outlet
               </div>
             )}
 
-            <section aria-label="History">
-              <div className="fw-semibold mb-2">What has happened</div>
-              <ul className="list-unstyled mb-0 d-flex flex-column gap-2" style={{ fontSize: "0.85rem" }}>
-                {d.history.map((h, i) => (
-                  <li key={i}><strong>{EVENT_TEXT[h.action] ?? h.action}</strong> <span className="text-secondary">· {h.by_name ?? "The system"} · {dateTimeText(h.at)}</span>{h.reason && <div className="text-secondary">{h.reason}</div>}</li>
-                ))}
-              </ul>
-            </section>
+            </>)}
+            {section === "month" && <StaffMonth api={api} person={d} today={todayYmd()} />}
+            {section === "pay" && payrollOn && <StaffPay api={api} person={d} />}
+            {section === "history" && <StaffHistory api={api} person={d} />}
           </div>
         )}
       </Modal>

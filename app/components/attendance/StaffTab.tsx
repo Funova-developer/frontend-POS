@@ -16,8 +16,8 @@ type Show = "active" | "disabled" | "left" | "all";
 const SHOW_TEXT: Record<Show, string> = { active: "Working", disabled: "Switched off", left: "Left", all: "Everyone" };
 
 /** The people who work at the outlet: add, change, switch off, mark as left, move, delete. */
-export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWeeklyOff, canManage, canErase, onChanged }: {
-  api: AttendanceApi; refreshKey: number; outletId: string; shifts: Shift[]; defaultWeeklyOff: number[]; canManage: boolean; canErase: boolean; onChanged: () => void;
+export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWeeklyOff, canManage, canErase, payrollOn, canPayManage, onChanged }: {
+  api: AttendanceApi; refreshKey: number; outletId: string; shifts: Shift[]; defaultWeeklyOff: number[]; canManage: boolean; canErase: boolean; payrollOn: boolean; canPayManage: boolean; onChanged: () => void;
 }) {
   const [show, setShow] = useState<Show>("active");
   const [q, setQ] = useState(""); const [qNow, setQNow] = useState("");
@@ -78,9 +78,9 @@ export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWee
       {data && data.meta.pages > 1 && <PagedControls page={page} pages={data.meta.pages} total={data.meta.total} limit={data.meta.limit} onPageChange={setPage} />}
 
       {picker && <LoginPicker api={api} outletId={outletId} onClose={() => setPicker(false)} onChanged={changed} />}
-      {form && <StaffForm api={api} outletId={outletId} editing={form.editing} shifts={shifts} defaultWeeklyOff={defaultWeeklyOff} onClose={() => setForm(null)}
+      {form && <StaffForm api={api} outletId={outletId} editing={form.editing} shifts={shifts} defaultWeeklyOff={defaultWeeklyOff} payrollOn={payrollOn && canPayManage} onClose={() => setForm(null)}
         onSaved={(s) => { setForm(null); changed(); setOpen(s.id); }} />}
-      {open && <StaffDetailDialog key={`${open}-${refreshKey}`} api={api} id={open} canManage={canManage} canErase={canErase} outletId={outletId} onClose={() => setOpen(null)} onEdit={(s) => setForm({ editing: s })} onChanged={changed} />}
+      {open && <StaffDetailDialog key={`${open}-${refreshKey}`} api={api} id={open} canManage={canManage} canErase={canErase} payrollOn={payrollOn} outletId={outletId} onClose={() => setOpen(null)} onEdit={(s) => setForm({ editing: s })} onChanged={changed} />}
     </div>
   );
 }

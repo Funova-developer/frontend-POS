@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { AttendanceApi, Shift, Staff, StaffDetail } from "../../lib/api/attendanceApi";
+import type { AttendanceApi, PayType, Shift, Staff, StaffDetail } from "../../lib/api/attendanceApi";
 import type { IdentityUser } from "../../lib/api/types";
 import { usersApi } from "../../lib/api/usersApi";
-import { DAY_NAMES, DAY_SHORT, staffProblems, type StaffForm as Form } from "../../lib/attendanceText";
+import { DAY_NAMES, DAY_SHORT, PAY_TYPE_TEXT, paiseToInput, rupeesToPaise, staffProblems, type StaffForm as Form } from "../../lib/attendanceText";
 import { todayYmd } from "../../lib/cashText";
 import { useAction } from "../../lib/useAction";
 import Button from "../ui/Button";
@@ -16,8 +16,8 @@ import { Note } from "./shared";
 const blank = (weekly: number[]): Form => ({ name: "", phone: "", designation: "", department: "", joining_date: "", pin: "", device_user_id: "", weekly_off: weekly });
 
 /** Add a person who works at the outlet (a cook, a cleaner, a waiter), or change his details. He does not need a login. */
-export default function StaffForm({ api, outletId, editing, shifts, defaultWeeklyOff, onClose, onSaved }: {
-  api: AttendanceApi; outletId: string; editing: Staff | null; shifts: Shift[]; defaultWeeklyOff: number[]; onClose: () => void; onSaved: (s: StaffDetail) => void;
+export default function StaffForm({ api, outletId, editing, shifts, defaultWeeklyOff, payrollOn, onClose, onSaved }: {
+  api: AttendanceApi; outletId: string; editing: Staff | null; shifts: Shift[]; defaultWeeklyOff: number[]; payrollOn: boolean; onClose: () => void; onSaved: (s: StaffDetail) => void;
 }) {
   const { busy, run } = useAction();
   const today = todayYmd();
@@ -30,6 +30,15 @@ export default function StaffForm({ api, outletId, editing, shifts, defaultWeekl
   const [note, setNote] = useState(editing?.note ?? "");
   const [users, setUsers] = useState<IdentityUser[] | null>(null);
   const [shown, setShown] = useState(false);
+  const [payType, setPayType] = useState<PayType>("monthly"); const [rate, setRate] = useState(""); const [ot, setOt] = useState("");
+  const [payLoaded, setPayLoaded] = useState(false);
+  // When changing someone, start from the pay he has now.
+  useEffect(() => {
+    if (!payrollOn || !editing) return;
+    let live = true;
+    void api.payProfiles().then((r) => { const x = r.find((p) => p.employee_id === editing.id); if (live && x?.pay_type) { setPayType(x.pay_type); setRate(paiseToInput(x.rate_paise)); setOt(paiseToInput(x.overtime_rate_paise)); } if (live) setPayLoaded(true); }).catch(() => { if (live) setPayLoaded(true); });
+    return () => { live = false; };
+  }, [api, editing, payrollOn]);
   const [error, setError] = useState<string | null>(null);
   const [initial] = useState(() => JSON.stringify([f, shiftId, userId, note]));
 
@@ -47,12 +56,18 @@ export default function StaffForm({ api, outletId, editing, shifts, defaultWeekl
   const save = async () => {
     setShown(true);
     if (problems.length) return;
+    const rateP = rupeesToPaise(rate); const otP = ot.trim() ? rupeesToPaise(ot) : null;
+    if (payrollOn && rate.trim() && rateP === null) return setError("Type the pay in rupees, for example 18000, or leave it empty.");
+    if (payrollOn && ot.trim() && otP === null) return setError("Type the overtime rate in rupees, or leave it empty.");
     const body = {
       name: f.name.trim(), phone: f.phone.trim() || null, designation: f.designation.trim() || null, department: f.department.trim() || null,
       ...(f.joining_date ? { joining_date: f.joining_date } : {}), weekly_off: f.weekly_off, shift_id: shiftId || null, device_user_id: f.device_user_id.trim() || null, user_id: userId || null, note: note.trim() || null,
     };
     const r = await run(() => (editing ? api.editStaff(editing.id, body) : api.addStaff({ ...body, ...(f.pin ? { pin: f.pin } : {}) })), { success: editing ? "Saved" : `${f.name.trim()} added`, silent: true, onError: (m) => setError(m) });
-    if (r) onSaved(r);
+    if (r) {
+      if (payrollOn && rateP !== null && (!editing || payLoaded)) await run(() => api.setPay(r.id, { pay_type: payType, rate_paise: rateP, overtime_rate_paise: otP }), { errorTitle: "He is saved, but his pay was not" });
+      onSaved(r);
+    }
   };
 
   return (
@@ -70,6 +85,20 @@ export default function StaffForm({ api, outletId, editing, shifts, defaultWeekl
           <div className="col-md-6"><FormField label="Shift" optional hint={shifts.length ? "Late and early are worked out from the shift." : "No shift made yet. The outlet's general hours are used."}>
             {() => <Select value={shiftId} onValueChange={setShiftId} aria-label="Shift" options={[{ value: "", label: "No fixed shift" }, ...shifts.filter((s) => s.is_active || s.id === shiftId).map((s) => ({ value: s.id, label: s.name, description: `${s.start_time} to ${s.end_time}` }))]} />}</FormField></div>
         </div>
+
+        {payrollOn && (
+          <section className="at-guide p-3" aria-label="How he is paid">
+            <div className="fw-semibold mb-1">How he is paid</div>
+            <div className="text-secondary mb-2" style={{ fontSize: "0.84rem" }}>Optional now. You can also set it later in Payroll.</div>
+            <div className="d-flex flex-wrap gap-2 mb-2" role="radiogroup" aria-label="Pay type">
+              {(Object.keys(PAY_TYPE_TEXT) as PayType[]).map((t) => <button key={t} type="button" role="radio" aria-checked={payType === t} className={`pos-pill ${payType === t ? "active" : ""}`} onClick={() => setPayType(t)}>{PAY_TYPE_TEXT[t].title}</button>)}
+            </div>
+            <div className="row g-3">
+              <div className="col-md-6"><FormField label={`Amount (₹ ${PAY_TYPE_TEXT[payType].unit})`} optional>{(p) => <input className="fv-input w-100" inputMode="decimal" value={rate} onChange={(e) => { setRate(e.target.value); setError(null); }} {...p} />}</FormField></div>
+              <div className="col-md-6"><FormField label="Overtime, ₹ for one hour" optional hint="Empty = normal hourly rate.">{(p) => <input className="fv-input w-100" inputMode="decimal" value={ot} onChange={(e) => { setOt(e.target.value); setError(null); }} {...p} />}</FormField></div>
+            </div>
+          </section>
+        )}
 
         <FormField label="Weekly day off" hint="He is marked as week off on these days, and nobody asks where he is.">
           {() => (

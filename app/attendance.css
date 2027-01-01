@@ -82,6 +82,15 @@ button.at-kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .at-guide li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg-surface-muted); }
 .at-seg { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--bg-surface-muted); border: 1px solid var(--border-color); gap: 2px; flex-wrap: wrap; }
 .at-seg button { border: 0; background: transparent; padding: 6px 16px; border-radius: 999px; font-weight: 600; font-size: .88rem; color: var(--text-secondary); }
-.at-seg button[aria-pressed="true"] { background: var(--bg-surface); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.at-seg button[aria-pressed="true"], .at-seg button[aria-selected="true"] { background: var(--bg-surface); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .at-intro { color: var(--text-secondary); font-size: .88rem; margin: 0 0 14px; }
 .at-more summary { cursor: pointer; font-weight: 600; font-size: .9rem; color: var(--accent); }
+.at-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.at-cal-h { text-align: center; font-size: .72rem; font-weight: 700; color: var(--text-secondary); padding-bottom: 2px; }
+.at-cal-d { aspect-ratio: 1.25; min-height: 42px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--bg-surface-muted); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.at-cal-d small { font-size: .66rem; opacity: .75; }
+.at-cal-d b { font-size: .88rem; }
+.at-cal-d.future { background: transparent; border-style: dashed; opacity: .55; }
+.at-time { list-style: none; margin: 10px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--border-color); display: flex; flex-direction: column; gap: 12px; font-size: .88rem; }
+.at-time li { position: relative; }
+.at-time li::before { content: ""; position: absolute; left: -20px; top: .4em; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg-surface); }
