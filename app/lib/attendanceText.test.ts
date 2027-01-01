@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  addDays, addMonths, attendanceErrorText, balanceLine, correctionProblems, leaveProblems, loginsToAdd, rangeText, daysText, expandCode, initials, minutesText, monthLabel, parseImport, pinOk, qrLink, registerStats, shiftMinutes, shiftText, staffProblems, timeOk, weekdayOf, weeklyOffText,
+  addDays, addMonths, attendanceErrorText, balanceLine, correctionProblems, leaveProblems, loginsToAdd, loginReport, rangeText, daysText, expandCode, initials, minutesText, monthLabel, parseImport, pinOk, qrLink, registerStats, shiftMinutes, shiftText, staffProblems, timeOk, weekdayOf, weeklyOffText,
 } from "./attendanceText.ts";
 
 describe("minutes and days", () => {
@@ -148,7 +148,7 @@ describe("ATT-3 requests and logins", () => {
   assert.equal(balanceLine({ allowance: 12, used: 2, pending: 3, left: 10 }), "10 of 12 left (3 waiting)");
   assert.equal(balanceLine({ allowance: null, used: 1, pending: 0, left: null }), "1 day taken");
 });
-  it("people with a login: those below me are added, the owner is offered, the rest are left alone", () => {
+  it("people with a login: those below me are added, the owner and my own level are offered, the rest say why", () => {
   const users = [
     { id: "a", name: "Asha", status: "active", can_manage: true, role_name: "Captain" },
     { id: "b", name: "Boss", status: "active", can_manage: true, role_name: "Owner" },
@@ -164,7 +164,9 @@ describe("ATT-3 requests and logins", () => {
   ];
   const r = loginsToAdd(users, ["d"], ["e"]);
   assert.deepEqual(r.auto.map((u) => u.id), ["a", "k", "i"]);
-  assert.deepEqual(r.manual.map((u) => u.id), ["b", "h", "j"]);
+  assert.deepEqual(r.manual.map((u) => u.id), ["b", "c", "h", "j"]);
+  const rep = loginReport(users, ["d"], ["e"]);
+  assert.deepEqual(rep.map((x) => x.why), ["auto", "wide", "peer", "in", "left", "off", "platform", "wide", "wide", "auto", "auto"]);
 });
   it("server words are kept where they say how many days are left", () => {
   assert.equal(attendanceErrorText("LEAVE_BALANCE", "Only 2 days are left in 2026, but 3 are asked for.", undefined), "Only 2 days are left in 2026, but 3 are asked for.");

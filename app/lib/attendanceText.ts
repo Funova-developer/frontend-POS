@@ -359,19 +359,32 @@ export function isBusinessWide(u: LoginUser): boolean {
   const names = (u.roles ?? []).map((r) => (typeof r === "string" ? r : r.role_name ?? r.role_key ?? "")).join(" ");
   return WIDE.test(`${u.role_name ?? ""} ${u.role ?? ""} ${names}`);
 }
+/** Why a person with a login is (not) in attendance here. */
+export type LoginWhy = "in" | "auto" | "wide" | "peer" | "left" | "off" | "platform";
+export const LOGIN_WHY_TEXT: Record<LoginWhy, string> = {
+  in: "Already in attendance", auto: "Will be added", wide: "Owner or general manager: choose if they punch in", peer: "Same level as you: choose if they punch in",
+  left: "Left earlier: take them back from the Staff tab", off: "Login is switched off", platform: "Platform account",
+};
+/** Every person with a login at this outlet, and where they stand. Nobody is left out without a reason on the screen. */
+export function loginReport(users: LoginUser[], linkedIds: string[], leftIds: string[]): Array<{ user: LoginUser; why: LoginWhy }> {
+  const have = new Set(linkedIds); const left = new Set(leftIds);
+  return users.map((u) => {
+    let why: LoginWhy;
+    if (have.has(u.id)) why = "in";
+    else if (left.has(u.id)) why = "left";
+    else if (u.realm === "platform" || u.is_platform_admin) why = "platform";
+    else if (u.status && u.status !== "active") why = "off";
+    else if (isBusinessWide(u)) why = "wide";
+    else if (u.can_manage === false) why = "peer";
+    else why = "auto";
+    return { user: u, why };
+  });
+}
 /**
  * Who of the people with a login should be in attendance but is not. `auto` are added without asking (people the signed-in manager outranks,
- * who work at this outlet); `manual` are shown to choose from (the owner and general managers, who usually do not punch).
+ * who work at this outlet); `manual` are shown to choose from (the owner, general managers and people at the manager's own level).
  */
 export function loginsToAdd(users: LoginUser[], linkedIds: string[], leftIds: string[]): { auto: LoginUser[]; manual: LoginUser[] } {
-  const have = new Set(linkedIds); const left = new Set(leftIds);
-  const auto: LoginUser[] = []; const manual: LoginUser[] = [];
-  for (const u of users) {
-    if (have.has(u.id) || left.has(u.id)) continue;
-    if (u.status && u.status !== "active") continue;
-    if (u.realm === "platform" || u.is_platform_admin) continue;
-    if (u.can_manage === false) continue;
-    (isBusinessWide(u) ? manual : auto).push(u);
-  }
-  return { auto, manual };
+  const rep = loginReport(users, linkedIds, leftIds);
+  return { auto: rep.filter((r) => r.why === "auto").map((r) => r.user), manual: rep.filter((r) => r.why === "wide" || r.why === "peer").map((r) => r.user) };
 }

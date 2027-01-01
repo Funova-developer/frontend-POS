@@ -5,7 +5,7 @@ import { FaUserPlus } from "react-icons/fa";
 import type { AttendanceApi } from "../../lib/api/attendanceApi";
 import { listAllUsers } from "../../lib/attendanceUsers";
 import { getUserRoleLabel, type IdentityUser } from "../../lib/api/types";
-import { loginsToAdd, type LoginUser } from "../../lib/attendanceText";
+import { loginReport, LOGIN_WHY_TEXT, type LoginUser, type LoginWhy } from "../../lib/attendanceText";
 import { useToast } from "../../context/ToastContext";
 import { useAction } from "../../lib/useAction";
 import Button from "../ui/Button";
@@ -27,6 +27,7 @@ export default function LoginSync({ api, outletId, onChanged }: { api: Attendanc
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<{ total: number; inside: number; notes: Array<{ name: string; why: LoginWhy }>; failed: string[] } | null>(null);
   const ran = useRef<string | null>(null);
 
   const send = useCallback(async (people: LoginUser[]) => {
@@ -36,12 +37,17 @@ export default function LoginSync({ api, outletId, onChanged }: { api: Attendanc
   const check = useCallback(async () => {
     const [users, linked] = await Promise.all([listAllUsers({ status: "active", outlet_id: outletId }), api.loginsLinked()]);
     const list = users.map(asLogin);
-    const { auto, manual: rest } = loginsToAdd(list, linked.linked.map((l) => l.user_id), linked.left_logins);
+    const rep = loginReport(list, linked.linked.map((l) => l.user_id), linked.left_logins);
+    const auto = rep.filter((r) => r.why === "auto").map((r) => r.user);
+    let failed: string[] = []; let added = 0;
     if (auto.length) {
       const r = await send(auto);
+      added = r.created;
+      failed = r.results.filter((x) => x.result === "failed").map((x) => `${auto.find((u) => u.id === x.user_id)?.name ?? "Someone"}: ${x.reason ?? "could not be added"}`);
       if (r.created > 0) { toast.success(`${r.created} ${r.created === 1 ? "person" : "people"} with a login ${r.created === 1 ? "was" : "were"} added to attendance.`); onChanged(); }
     }
-    setManual(rest);
+    setManual(rep.filter((r) => r.why === "wide" || r.why === "peer").map((r) => r.user));
+    setSummary({ total: rep.length, inside: rep.filter((r) => r.why === "in").length + added, notes: rep.filter((r) => r.why === "left" || r.why === "off").map((r) => ({ name: r.user.name, why: r.why })), failed });
   }, [api, outletId, onChanged, send, toast]);
 
   useEffect(() => {
@@ -52,7 +58,8 @@ export default function LoginSync({ api, outletId, onChanged }: { api: Attendanc
   }, [outletId, check]);
 
   if (syncError) return <div className="alert alert-warning py-2 px-3" role="alert" style={{ fontSize: "0.85rem" }}>{syncError}</div>;
-  if (manual.length === 0) return null;
+  if (summary && summary.failed.length) return <div className="alert alert-warning py-2 px-3" role="alert" style={{ fontSize: "0.85rem" }}><strong>Some people with a login could not be added:</strong> {summary.failed.join(" · ")}</div>;
+  if (manual.length === 0) return summary && summary.notes.length ? <div className="alert alert-info py-2 px-3 mb-0" role="status" style={{ fontSize: "0.85rem" }}>{summary.notes.map((n) => `${n.name} (${LOGIN_WHY_TEXT[n.why]})`).join(" · ")}</div> : null;
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const add = async () => {
     setError(null);
