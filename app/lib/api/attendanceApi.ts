@@ -73,7 +73,7 @@ export interface DayDetail {
   day: DayRow | null; punches: Punch[]; locked: boolean; can_edit: boolean; history: DayHistoryRow[];
 }
 export interface BoardPerson {
-  employee_id: string; code: string; name: string; designation: string | null; employee_status: string; shift_name: string | null; shift_time: string | null; status: DayStatus | null; status_text: string; state: DayState;
+  employee_id: string; user_id: string | null; code: string; name: string; designation: string | null; employee_status: string; shift_name: string | null; shift_time: string | null; status: DayStatus | null; status_text: string; state: DayState;
   unmarked: boolean; in_at: string | null; out_at: string | null; worked_minutes: number; late_minutes: number; flags: string[]; is_manual: boolean; note: string | null; punch_count: number; inside_now: boolean;
 }
 export interface Board {
@@ -90,7 +90,7 @@ export interface Totals {
 }
 export interface Cell { status: DayStatus | null; state: DayState; unmarked: boolean; flags: string[]; worked: number; in_at: string | null; out_at: string | null; manual: boolean }
 export interface PersonTotals {
-  employee_id: string; code: string; name: string; designation: string | null; employee_status: string; joining_date: string; leaving_date: string | null; at_this_outlet: boolean; totals: Totals;
+  employee_id: string; user_id: string | null; code: string; name: string; designation: string | null; employee_status: string; joining_date: string; leaving_date: string | null; at_this_outlet: boolean; totals: Totals;
 }
 export interface Register {
   month: string; from: string; to: string; days: string[]; today: string; holidays: Array<{ date: string; name: string }>; people: Array<PersonTotals & { cells: Cell[] }>;

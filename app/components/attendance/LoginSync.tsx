@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FaUserPlus } from "react-icons/fa";
 import type { AttendanceApi } from "../../lib/api/attendanceApi";
-import { usersApi } from "../../lib/api/usersApi";
+import { listAllUsers } from "../../lib/attendanceUsers";
 import { getUserRoleLabel, type IdentityUser } from "../../lib/api/types";
 import { loginsToAdd, type LoginUser } from "../../lib/attendanceText";
 import { useToast } from "../../context/ToastContext";
@@ -34,8 +34,8 @@ export default function LoginSync({ api, outletId, onChanged }: { api: Attendanc
   }, [api]);
 
   const check = useCallback(async () => {
-    const [users, linked] = await Promise.all([usersApi.listUsers({ status: "active", outlet_id: outletId, limit: 200 }), api.loginsLinked()]);
-    const list = (Array.isArray(users) ? users : users.data ?? users.items ?? []).map(asLogin);
+    const [users, linked] = await Promise.all([listAllUsers({ status: "active", outlet_id: outletId }), api.loginsLinked()]);
+    const list = users.map(asLogin);
     const { auto, manual: rest } = loginsToAdd(list, linked.linked.map((l) => l.user_id), linked.left_logins);
     if (auto.length) {
       const r = await send(auto);

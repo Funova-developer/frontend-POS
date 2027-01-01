@@ -94,7 +94,7 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
       )}
 
       {caps.manage && <LoginSync api={api} outletId={outletId} onChanged={changed} />}
-      {tab === "today" && <TodayTab api={api} refreshKey={refresh} canMark={caps.mark} today={today} onChanged={changed} onGo={go} />}
+      {tab === "today" && <TodayTab api={api} outletId={outletId} refreshKey={refresh} canMark={caps.mark} today={today} onChanged={changed} onGo={go} />}
       {tab === "register" && <RegisterTab api={api} refreshKey={refresh} canMark={caps.mark} canLock={caps.lock} today={today} onChanged={changed} />}
       {tab === "requests" && <RequestsTab api={api} refreshKey={refresh} canMark={caps.mark} today={today} waiting={waiting} onChanged={changed} />}
       {tab === "staff" && <StaffTab api={api} refreshKey={refresh} outletId={outletId} shifts={shifts} defaultWeeklyOff={settings?.weekly_off ?? [0]} canManage={caps.manage} canErase={caps.erase} onChanged={changed} />}

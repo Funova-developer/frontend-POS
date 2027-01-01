@@ -1,13 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FaCheckCircle, FaClock, FaExclamationTriangle, FaSearch, FaUserClock, FaUserTimes, FaUsers } from "react-icons/fa";
+import { FaCheck, FaCheckCircle, FaClock, FaExclamationTriangle, FaSearch, FaUserClock, FaUserTimes, FaUsers } from "react-icons/fa";
 import type { AttendanceApi, Board, BoardPerson } from "../../lib/api/attendanceApi";
+import { useAuth } from "../../context/AuthContext";
+import { useAction } from "../../lib/useAction";
+import { markableIds } from "../../lib/attendanceMark";
+import { listAllUsers } from "../../lib/attendanceUsers";
 import { flagText, minutesText, STATUS_TEXT, timeText } from "../../lib/attendanceText";
 import Button from "../ui/Button";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateBoxes";
 import StatusChip from "../ui/StatusChip";
 import { Stat } from "../cash/shared";
+import AbsentDialog from "./AbsentDialog";
 import BulkDialog from "./BulkDialog";
 import MarkDialog from "./MarkDialog";
 import { DayNav, errText, Note, PersonCell, StatusPill } from "./shared";
@@ -28,8 +33,8 @@ const matches = (p: BoardPerson, f: Filter): boolean => {
 };
 
 /** Who is in, who is late, who did not come: the screen a manager keeps open during the day. */
-export default function TodayTab({ api, refreshKey, canMark, today, onChanged, onGo }: {
-  api: AttendanceApi; refreshKey: number; canMark: boolean; today: string; onChanged: () => void; onGo: (tab: "punches") => void;
+export default function TodayTab({ api, outletId, refreshKey, canMark, today, onChanged, onGo }: {
+  api: AttendanceApi; outletId: string; refreshKey: number; canMark: boolean; today: string; onChanged: () => void; onGo: (tab: "punches") => void;
 }) {
   const [date, setDate] = useState(today);
   const [board, setBoard] = useState<Board | null>(null);
@@ -39,6 +44,18 @@ export default function TodayTab({ api, refreshKey, canMark, today, onChanged, o
   const [open, setOpen] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState(false);
+  const [absentFor, setAbsentFor] = useState<BoardPerson | null>(null);
+  const { user } = useAuth();
+  const { run } = useAction();
+  const [visible, setVisible] = useState<Set<string> | null>(null);
+  const needsUsers = !!board?.people.some((p) => p.user_id);
+  // Who I may mark: people without a login, and login holders at my level or below (the people list hides everyone above me).
+  useEffect(() => {
+    if (!needsUsers) return;
+    let live = true;
+    void listAllUsers({ status: "active", outlet_id: outletId }).then((u) => { if (live) setVisible(new Set(u.map((x) => x.id))); }).catch(() => { if (live) setVisible(new Set()); });
+    return () => { live = false; };
+  }, [needsUsers, outletId, refreshKey]);
 
   const load = useCallback(async () => {
     try { setBoard(await api.board(date)); setError(null); } catch (e) { setError(errText(e)); }
@@ -54,7 +71,9 @@ export default function TodayTab({ api, refreshKey, canMark, today, onChanged, o
 
   const people = useMemo(() => (board?.people ?? []).filter((p) => matches(p, filter) && (!q.trim() || `${p.name} ${p.code}`.toLowerCase().includes(q.trim().toLowerCase()))), [board, filter, q]);
   const canEdit = canMark && !!board?.can_edit && !board?.locked;
-  const selectable = people.filter((p) => p.employee_status === "active");
+  const mine = useMemo(() => markableIds(board?.people ?? [], visible ?? new Set(), user?.id ?? null), [board, visible, user]);
+  const selectable = people.filter((p) => p.employee_status === "active" && mine.has(p.employee_id));
+  const quick = (p: BoardPerson, status: "present" | "half_day") => void run(() => api.mark(p.employee_id, date, { status, reason: "Marked by hand" }), { success: `${p.name}: ${status === "present" ? "Present" : "Half day"}`, onError: undefined }).then((r) => { if (r) { onChanged(); void load(); } });
   const allPicked = selectable.length > 0 && selectable.every((p) => picked.has(p.employee_id));
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
@@ -118,7 +137,7 @@ export default function TodayTab({ api, refreshKey, canMark, today, onChanged, o
                 const inactive = p.employee_status !== "active";
                 return (
                   <tr key={p.employee_id} onClick={() => setOpen(p.employee_id)} style={{ cursor: "pointer" }}>
-                    {canEdit && <td onClick={(e) => e.stopPropagation()}>{!inactive && <input type="checkbox" className="form-check-input" aria-label={`Choose ${p.name}`} checked={picked.has(p.employee_id)} onChange={() => toggle(p.employee_id)} />}</td>}
+                    {canEdit && <td onClick={(e) => e.stopPropagation()}>{!inactive && mine.has(p.employee_id) && <input type="checkbox" className="form-check-input" aria-label={`Choose ${p.name}`} checked={picked.has(p.employee_id)} onChange={() => toggle(p.employee_id)} />}</td>}
                     <td><PersonCell name={p.name} code={p.code} dim={inactive} tone={p.status ? STATUS_TEXT[p.status].tone : "neutral"} line={[p.designation, p.shift_name && p.shift_time ? `${p.shift_name} ${p.shift_time}` : p.shift_name, inactive ? "Switched off" : null].filter(Boolean).join(" · ") || undefined} /></td>
                     <td>
                       <div className="d-flex flex-wrap align-items-center gap-1"><StatusPill status={p.status} unmarked={p.unmarked} state={p.state} text={p.state === "working" ? "Working now" : undefined} />
@@ -130,7 +149,17 @@ export default function TodayTab({ api, refreshKey, canMark, today, onChanged, o
                     <td className="text-nowrap" style={{ fontVariantNumeric: "tabular-nums" }}>{timeText(p.in_at)}</td>
                     <td className="text-nowrap" style={{ fontVariantNumeric: "tabular-nums" }}>{p.inside_now ? <StatusChip tone="success">Inside</StatusChip> : timeText(p.out_at)}</td>
                     <td className="text-nowrap" style={{ fontVariantNumeric: "tabular-nums" }}>{p.worked_minutes ? minutesText(p.worked_minutes) : "-"}</td>
-                    <td className="text-end"><Button size="sm" variant={canEdit ? "soft" : "ghost"} onClick={(e) => { e.stopPropagation(); setOpen(p.employee_id); }}>{canEdit ? "Mark" : "Open"}</Button></td>
+                    <td className="text-end text-nowrap" onClick={(e) => e.stopPropagation()}>
+                      {canEdit && !inactive && mine.has(p.employee_id) && (
+                        <span className="d-inline-flex gap-1 me-2">
+                          <Button size="sm" variant={p.status === "present" ? "primary" : "soft"} leftIcon={<FaCheck />} onClick={() => quick(p, "present")} aria-label={`Mark ${p.name} present`}>Present</Button>
+                          <Button size="sm" variant={p.status === "half_day" ? "primary" : "soft"} onClick={() => quick(p, "half_day")} aria-label={`Mark ${p.name} half day`}>Half day</Button>
+                          <Button size="sm" variant={p.status === "absent" ? "danger" : "soft"} onClick={() => setAbsentFor(p)} aria-label={`Mark ${p.name} absent`}>Absent</Button>
+                        </span>
+                      )}
+                      {canEdit && !inactive && !mine.has(p.employee_id) && <span className="text-secondary me-2" style={{ fontSize: "0.76rem" }} title="Someone above you marks this person">Above your level</span>}
+                      <Button size="sm" variant="ghost" onClick={() => setOpen(p.employee_id)}>{canEdit && mine.has(p.employee_id) ? "Details" : "Open"}</Button>
+                    </td>
                   </tr>
                 );
               })}
@@ -140,7 +169,8 @@ export default function TodayTab({ api, refreshKey, canMark, today, onChanged, o
       )}
       <div className="text-secondary d-flex align-items-center gap-2" style={{ fontSize: "0.78rem" }}><FaUsers aria-hidden="true" />{board.is_today ? "Today's board refreshes by itself every minute." : "This is how that day was written."} Times are shown in your device&apos;s clock.</div>
 
-      {open && <MarkDialog api={api} employeeId={open} date={date} canMark={canMark} onClose={() => setOpen(null)} onChanged={() => { onChanged(); void load(); }} />}
+      {open && <MarkDialog api={api} employeeId={open} date={date} canMark={canMark && mine.has(open)} onClose={() => setOpen(null)} onChanged={() => { onChanged(); void load(); }} />}
+      {absentFor && <AbsentDialog api={api} person={absentFor} date={date} onClose={() => setAbsentFor(null)} onDone={() => { onChanged(); void load(); }} />}
       {bulk && <BulkDialog api={api} date={date} ids={[...picked]} names={board.people.filter((p) => picked.has(p.employee_id)).map((p) => p.name)} onClose={() => setBulk(false)} onDone={() => { setPicked(new Set()); onChanged(); void load(); }} />}
     </div>
   );
