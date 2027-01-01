@@ -204,7 +204,7 @@ export default function UsersView({ searchQuery, pendingInvites = null, addSigna
         orgApi.listRoles(),
         orgApi.listOutlets(),
         orgApi.listProperties(),
-        usersApi.userSummary(),
+        usersApi.userSummary(outletFilter || undefined),
       ]);
       if (res.status === "fulfilled") {
         const val = res.value;

@@ -26,8 +26,8 @@ export const usersApi = {
   },
 
   /** Counts for the cards above the list: the same people the list shows you. */
-  userSummary() {
-    return apiRequest<UserSummary>("/users/summary");
+  userSummary(outletId?: string) {
+    return apiRequest<UserSummary>(`/users/summary${outletId ? `?outlet_id=${encodeURIComponent(outletId)}` : ""}`);
   },
 
   exportUsers(query?: UsersListQuery & { format?: ExportFormat }) {
