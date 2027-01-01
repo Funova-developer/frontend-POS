@@ -52,8 +52,8 @@ export default function LoginSync({ api, outletId, onChanged }: { api: Attendanc
 
   useEffect(() => {
     if (ran.current === outletId) return;
-    ran.current = outletId;
-    const t = setTimeout(() => { void check().then(() => setSyncError(null)).catch((e) => setSyncError(`People with a login could not be added: ${errText(e)}`)); }, 0);
+    // Marked as done only when the timer really fires: in development React runs every effect twice, and the first timer is cancelled.
+    const t = setTimeout(() => { ran.current = outletId; void check().then(() => setSyncError(null)).catch((e) => setSyncError(`People with a login could not be added: ${errText(e)}`)); }, 0);
     return () => clearTimeout(t);
   }, [outletId, check]);
 

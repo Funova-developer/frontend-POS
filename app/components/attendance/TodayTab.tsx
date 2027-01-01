@@ -44,7 +44,7 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, today, on
   const [open, setOpen] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState(false);
-  const [absentFor, setAbsentFor] = useState<BoardPerson | null>(null);
+  const [ask, setAsk] = useState<{ p: BoardPerson; status: "present" | "half_day" | "absent" } | null>(null);
   const { user } = useAuth();
   const { run } = useAction();
   const [visible, setVisible] = useState<Set<string> | null>(null);
@@ -73,7 +73,13 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, today, on
   const canEdit = canMark && !!board?.can_edit && !board?.locked;
   const mine = useMemo(() => markableIds(board?.people ?? [], visible ?? new Set(), user?.id ?? null), [board, visible, user]);
   const selectable = people.filter((p) => p.employee_status === "active" && mine.has(p.employee_id));
-  const quick = (p: BoardPerson, status: "present" | "half_day") => void run(() => api.mark(p.employee_id, date, { status, reason: "Marked by hand" }), { success: `${p.name}: ${status === "present" ? "Present" : "Half day"}`, onError: undefined }).then((r) => { if (r) { onChanged(); void load(); } });
+  // The first mark of a day is one tap for Present. Anything else (half day, absent, or changing a day that already says something) asks why.
+  const tap = (p: BoardPerson, status: "present" | "half_day" | "absent") => {
+    if (p.status === status && !p.unmarked) return;
+    const first = !p.status || p.unmarked;
+    if (status === "present" && first) { void run(() => api.mark(p.employee_id, date, { status, reason: "Marked by hand" }), { success: `${p.name}: Present` }).then((r) => { if (r) { onChanged(); void load(); } }); return; }
+    setAsk({ p, status });
+  };
   const allPicked = selectable.length > 0 && selectable.every((p) => picked.has(p.employee_id));
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
@@ -150,9 +156,9 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, today, on
                 <span className="text-end text-nowrap d-inline-flex align-items-center justify-content-end gap-2" onClick={(e) => e.stopPropagation()}>
                   {canEdit && !inactive && mineRow && (
                     <span className="at-quick" role="group" aria-label={`Mark ${p.name}`}>
-                      <button type="button" className={`at-qbtn p${p.status === "present" ? " on" : ""}`} onClick={() => quick(p, "present")}>Present</button>
-                      <button type="button" className={`at-qbtn h${p.status === "half_day" ? " on" : ""}`} onClick={() => quick(p, "half_day")}>Half day</button>
-                      <button type="button" className={`at-qbtn a${p.status === "absent" ? " on" : ""}`} onClick={() => setAbsentFor(p)}>Absent</button>
+                      <button type="button" className={`at-qbtn p${p.status === "present" ? " on" : ""}`} onClick={() => tap(p, "present")}>Present</button>
+                      <button type="button" className={`at-qbtn h${p.status === "half_day" ? " on" : ""}`} onClick={() => tap(p, "half_day")}>Half day</button>
+                      <button type="button" className={`at-qbtn a${p.status === "absent" ? " on" : ""}`} onClick={() => tap(p, "absent")}>Absent</button>
                     </span>
                   )}
                   {canEdit && !inactive && !mineRow && <span className="text-secondary" style={{ fontSize: "0.76rem" }} title="Someone above you marks this person">Above your level</span>}
@@ -166,7 +172,7 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, today, on
       <div className="text-secondary d-flex align-items-center gap-2" style={{ fontSize: "0.78rem" }}><FaUsers aria-hidden="true" />{board.is_today ? "Today's board refreshes by itself every minute." : "This is how that day was written."} Times are shown in your device&apos;s clock.</div>
 
       {open && <MarkDialog api={api} employeeId={open} date={date} canMark={canMark && mine.has(open)} onClose={() => setOpen(null)} onChanged={() => { onChanged(); void load(); }} />}
-      {absentFor && <AbsentDialog api={api} person={absentFor} date={date} onClose={() => setAbsentFor(null)} onDone={() => { onChanged(); void load(); }} />}
+      {ask && <AbsentDialog api={api} person={ask.p} status={ask.status} was={ask.p.status ? STATUS_TEXT[ask.p.status].title : undefined} date={date} onClose={() => setAsk(null)} onDone={() => { onChanged(); void load(); }} />}
       {bulk && <BulkDialog api={api} date={date} ids={[...picked]} names={board.people.filter((p) => picked.has(p.employee_id)).map((p) => p.name)} onClose={() => setBulk(false)} onDone={() => { setPicked(new Set()); onChanged(); void load(); }} />}
     </div>
   );
