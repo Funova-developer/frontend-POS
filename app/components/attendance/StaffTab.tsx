@@ -8,6 +8,7 @@ import Button from "../ui/Button";
 import { EmptyState, ErrorState, LoadingState, PagedControls } from "../ui/StateBoxes";
 import StatusChip from "../ui/StatusChip";
 import StaffDetailDialog from "./StaffDetailDialog";
+import LoginPicker from "./LoginPicker";
 import StaffForm from "./StaffForm";
 import { errText, PersonCell } from "./shared";
 
@@ -25,6 +26,7 @@ export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWee
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<{ editing: Staff | null } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [picker, setPicker] = useState(false);
 
   useEffect(() => { const t = setTimeout(() => { setQNow(q.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
   const load = useCallback(async () => {
@@ -49,7 +51,7 @@ export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWee
           <FaSearch className="position-absolute text-secondary" style={{ left: 12, top: 13 }} size={12} aria-hidden="true" />
           <input type="search" className="fv-input w-100" style={{ paddingLeft: 32 }} placeholder="Name, code or phone" aria-label="Search staff" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        {canManage && <Button leftIcon={<FaPlus />} onClick={() => setForm({ editing: null })}>Add staff</Button>}
+        {canManage && <span className="d-inline-flex gap-2"><Button variant="secondary" onClick={() => setPicker(true)}>Add from logins</Button><Button leftIcon={<FaPlus />} onClick={() => setForm({ editing: null })}>Add staff</Button></span>}
       </div>
 
       {error && !data ? <ErrorState message={error} onRetry={() => void load()} /> : !data ? <LoadingState label="Loading staff..." /> : data.data.length === 0 ? (
@@ -75,6 +77,7 @@ export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWee
       )}
       {data && data.meta.pages > 1 && <PagedControls page={page} pages={data.meta.pages} total={data.meta.total} limit={data.meta.limit} onPageChange={setPage} />}
 
+      {picker && <LoginPicker api={api} outletId={outletId} onClose={() => setPicker(false)} onChanged={changed} />}
       {form && <StaffForm api={api} outletId={outletId} editing={form.editing} shifts={shifts} defaultWeeklyOff={defaultWeeklyOff} onClose={() => setForm(null)}
         onSaved={(s) => { setForm(null); changed(); setOpen(s.id); }} />}
       {open && <StaffDetailDialog key={`${open}-${refreshKey}`} api={api} id={open} canManage={canManage} canErase={canErase} outletId={outletId} onClose={() => setOpen(null)} onEdit={(s) => setForm({ editing: s })} onChanged={changed} />}
