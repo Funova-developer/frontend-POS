@@ -3,13 +3,18 @@
 import Modal from "./ui/Modal";
 import { useCallback, useEffect, useState } from "react";
 import {
+  FaCheck,
   FaDownload,
+  FaExclamationTriangle,
+  FaIdCard,
+  FaInfoCircle,
   FaKey,
+  FaLaptop,
   FaLockOpen,
-  FaPlus,
   FaSearch,
   FaTrash,
   FaUserCheck,
+  FaUserPlus,
   FaUserSlash,
   FaUsers,
 } from "react-icons/fa";
@@ -30,6 +35,9 @@ import Avatar from "./ui/Avatar";
 import BulkActionBar, { BulkKind, BulkOutcome } from "./BulkActionBar";
 import MenuButton, { MenuItem } from "./ui/MenuButton";
 import { timeAgo } from "../lib/format";
+import "../staff.css";
+import StaffSummary, { SummaryPick } from "./staff/StaffSummary";
+import { lastSeenLabel, placeLabel, riskOf, roleLabel, signInLabel } from "../lib/staffText";
 import { rolesForSignIn, rolesYouCanGive, scopeChoices } from "../lib/assignable";
 import { useAction } from "../lib/useAction";
 import { orgApi } from "../lib/api/orgApi";
@@ -42,6 +50,7 @@ import {
   Role,
   ScopeType,
   UserStatus,
+  UserSummary,
 } from "../lib/api/types";
 import { usersApi } from "../lib/api/usersApi";
 import { ApiError } from "../lib/apiClient";
@@ -66,7 +75,7 @@ const sinceDate = (days: string) => (days ? new Date(Date.now() - Number(days) *
 
 const STATUS_LABEL: Record<string, string> = { active: "Active", disabled: "Disabled", locked: "Locked", archived: "Archived" };
 
-export default function UsersView({ searchQuery }: { searchQuery: string }) {
+export default function UsersView({ searchQuery, pendingInvites = null, addSignal = 0 }: { searchQuery: string; pendingInvites?: number | null; addSignal?: number }) {
   const { isAuthenticated, hasPerm, user: me } = useAuth();
   const router = useRouter();
   /** Your own row: you can look, but account changes are made in My profile. */
@@ -86,6 +95,11 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
   const [newScopeType, setNewScopeType] = useState<ScopeType>("tenant");
   const [newScopeId, setNewScopeId] = useState("");
   const [loading, setLoading] = useState(false);
+  const [summary, setSummary] = useState<UserSummary | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+  // The header's "Add staff" button counts up; each new number opens the form once.
+  const [seenAdd, setSeenAdd] = useState(addSignal);
+  if (addSignal !== seenAdd) { setSeenAdd(addSignal); setShowCreate(true); }
   // Filters live in the address bar, so a filtered list can be bookmarked, shared or reloaded.
   const pick = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
     const v = urlParams.get(key) ?? "";
@@ -99,11 +113,12 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
   const [addedFilter, setAddedFilter] = useState<"" | "7" | "30" | "90">(() => pick("added", ["", "7", "30", "90"] as const, ""));
   const [mfaFilter, setMfaFilter] = useState<"" | "on" | "off">(() => pick("twostep", ["", "on", "off"] as const, ""));
   const [neverFilter, setNeverFilter] = useState(() => urlParams.get("never") === "1");
+  const [attentionFilter, setAttentionFilter] = useState(() => urlParams.get("attention") === "1");
   const [pageSize, setPageSize] = useState<10 | 25 | 50>(() => (Number(urlParams.get("size")) === 10 ? 10 : Number(urlParams.get("size")) === 50 ? 50 : 25));
   const [page, setPage] = useState(() => Math.max(1, Number(urlParams.get("page")) || 1));
   const [showMore, setShowMore] = useState(() => Boolean(urlParams.get("added") || urlParams.get("twostep") || urlParams.get("never")));
   const moreCount = [addedFilter, mfaFilter, neverFilter ? "1" : ""].filter(Boolean).length;
-  const filterCount = moreCount + [roleFilter, outletFilter, statusFilter !== "all" ? "1" : "", localQuery].filter(Boolean).length;
+  const filterCount = moreCount + [roleFilter, outletFilter, statusFilter !== "all" ? "1" : "", attentionFilter ? "1" : "", localQuery].filter(Boolean).length;
   const clearFilters = () => {
     setStatusFilter("all");
     setRoleFilter("");
@@ -111,6 +126,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     setAddedFilter("");
     setMfaFilter("");
     setNeverFilter(false);
+    setAttentionFilter(false);
     setLocalQuery("");
     setPage(1);
   };
@@ -120,7 +136,6 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
   const [generatedPinInfo, setGeneratedPinInfo] = useState<{ name: string; pin: string } | null>(null);
 
   // Create modal
-  const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newPhone, setNewPhone] = useState("");
@@ -157,7 +172,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     if (!isAuthenticated) return;
     setLoading(true);
     try {
-      const [res, rolesRes, outletsRes, propsRes] = await Promise.allSettled([
+      const [res, rolesRes, outletsRes, propsRes, sumRes] = await Promise.allSettled([
         usersApi.listUsers({
           page,
           limit: pageSize,
@@ -168,12 +183,14 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           created_from: sinceDate(addedFilter),
           mfa: mfaFilter ? mfaFilter === "on" : undefined,
           never_signed_in: neverFilter || undefined,
+          attention: attentionFilter || undefined,
           sort: sortBy,
           order: sortOrder,
         }),
         orgApi.listRoles(),
         orgApi.listOutlets(),
         orgApi.listProperties(),
+        usersApi.userSummary(),
       ]);
       if (res.status === "fulfilled") {
         const val = res.value;
@@ -195,12 +212,13 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
       if (rolesRes.status === "fulfilled") setRoles(rolesRes.value);
       if (outletsRes.status === "fulfilled") setOutlets(outletsRes.value);
       if (propsRes.status === "fulfilled") setProperties(propsRes.value);
+      if (sumRes.status === "fulfilled") setSummary(sumRes.value);
     } catch (err) {
       notify("err", err instanceof ApiError ? err.message : "Failed to load users.");
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, page, pageSize, debouncedQuery, statusFilter, roleFilter, outletFilter, addedFilter, mfaFilter, neverFilter, sortBy, sortOrder, notify]);
+  }, [isAuthenticated, page, pageSize, debouncedQuery, statusFilter, roleFilter, outletFilter, addedFilter, mfaFilter, neverFilter, attentionFilter, sortBy, sortOrder, notify]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -222,13 +240,14 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     if (addedFilter) sp.set("added", addedFilter);
     if (mfaFilter) sp.set("twostep", mfaFilter);
     if (neverFilter) sp.set("never", "1");
+    if (attentionFilter) sp.set("attention", "1");
     if (sortBy !== "created_at") sp.set("sort", sortBy);
     if (sortOrder !== "desc") sp.set("order", sortOrder);
     if (pageSize !== 25) sp.set("size", String(pageSize));
     if (page > 1) sp.set("page", String(page));
     const qs = sp.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }, [debouncedQuery, statusFilter, roleFilter, outletFilter, addedFilter, mfaFilter, neverFilter, sortBy, sortOrder, pageSize, page, pathname, router]);
+  }, [debouncedQuery, statusFilter, roleFilter, outletFilter, addedFilter, mfaFilter, neverFilter, attentionFilter, sortBy, sortOrder, pageSize, page, pathname, router]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -321,6 +340,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
         created_from: sinceDate(addedFilter),
         mfa: mfaFilter ? mfaFilter === "on" : undefined,
         never_signed_in: neverFilter || undefined,
+        attention: attentionFilter || undefined,
         sort: sortBy,
         order: sortOrder,
         format,
@@ -473,6 +493,12 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
     }
   };
 
+  const pickSummary = (p: SummaryPick) => {
+    setStatusFilter(p === "active" ? "active" : "all");
+    setAttentionFilter(p === "attention");
+    setPage(1);
+  };
+
   const giveableRoles = rolesForSignIn(rolesYouCanGive(roles), signInKind);
   const newRole = roles.find((r) => r.id === newRoleId);
   const newChoices = scopeChoices(newRole, properties, outlets);
@@ -530,6 +556,14 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
           onConfirm={handleConfirm}
         />
       )}
+
+      <StaffSummary
+        summary={summary}
+        pendingInvites={pendingInvites}
+        canInvite={hasPerm("user.manage")}
+        picked={attentionFilter ? "attention" : statusFilter === "active" ? "active" : statusFilter === "all" ? "all" : null}
+        onPick={pickSummary}
+      />
 
       {/* Toolbar */}
       <div className="pos-surface p-3 d-flex flex-column gap-3">
@@ -606,11 +640,6 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                 </ul>
               </div>
             )}
-            {hasPerm("user.manage") && (
-              <Button leftIcon={<FaPlus size={12} />} onClick={() => setShowCreate(true)}>
-                Add staff
-              </Button>
-            )}
           </div>
         </div>
         <div className="d-flex flex-wrap align-items-center gap-2">
@@ -629,6 +658,15 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            className={`fv-chip-btn ${attentionFilter ? "is-on" : ""}`}
+            aria-pressed={attentionFilter}
+            onClick={() => { setAttentionFilter((v) => !v); setPage(1); }}
+          >
+            <FaExclamationTriangle size={11} className="me-1" aria-hidden="true" />
+            Need a look
+          </button>
           <Button variant={showMore || moreCount ? "soft" : "secondary"} size="sm" aria-expanded={showMore} onClick={() => setShowMore((v) => !v)}>
             More filters{moreCount ? ` (${moreCount})` : ""}
           </Button>
@@ -713,9 +751,9 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
       {/* Users Table */}
       <div className="pos-surface p-3 p-md-4">
         <div className="table-responsive">
-          <table className="table pos-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
+          <table className="table pos-table sf-table align-middle mb-0" style={{ color: "var(--text-primary)" }}>
             <thead>
-              <tr style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+              <tr>
                 <th style={{ width: 36 }}>
                   <input
                     type="checkbox"
@@ -726,11 +764,11 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                   />
                 </th>
                 <th>Staff member</th>
-                <th>Role</th>
+                <th>Role and place</th>
+                <th>Sign-in</th>
                 <th>Status</th>
-                <th>Sign-in security</th>
-                <th>Last sign-in</th>
-                <th style={{ width: 56 }}></th>
+                <th>Last seen</th>
+                <th style={{ width: 56 }}><span className="visually-hidden">Actions</span></th>
               </tr>
             </thead>
             <tbody style={{ fontSize: "0.86rem" }}>
@@ -742,81 +780,110 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-5" style={{ color: "var(--text-secondary)" }}>
-                    <div className="fw-semibold mb-1" style={{ color: "var(--text-primary)" }}>No staff found</div>
-                    Try a different filter, or add your first staff member.
+                  <td colSpan={7}>
+                    <div className="sf-empty">
+                      <span className="sf-empty-icon" aria-hidden="true">{filterCount > 0 ? <FaSearch /> : <FaUsers />}</span>
+                      <div className="sf-empty-title">{filterCount > 0 ? "Nobody matches these filters" : "No staff yet"}</div>
+                      <div style={{ fontSize: "0.84rem" }}>
+                        {filterCount > 0 ? "Try a different search, or clear the filters." : "Add your first cashier, captain or manager."}
+                      </div>
+                      <div className="mt-2">
+                        {filterCount > 0 ? (
+                          <Button variant="secondary" size="sm" onClick={clearFilters}>Clear filters</Button>
+                        ) : hasPerm("user.manage") ? (
+                          <Button size="sm" leftIcon={<FaUserPlus size={12} />} onClick={() => setShowCreate(true)}>Add staff</Button>
+                        ) : null}
+                      </div>
+                    </div>
                   </td>
                 </tr>
               ) : (
-                users.map((u) => (
-                  <tr key={u.id}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.includes(u.id)}
-                        onChange={() => toggleSelect(u.id)}
-                        disabled={isSelf(u.id) || outranks(u)}
-                        title={isSelf(u.id) ? "This is you. Use My profile for your own account." : outranks(u) ? "This person has the same or more access than you." : undefined}
-                        className="form-check-input"
-                        aria-label={`Select ${u.name}`}
-                      />
-                    </td>
-                    <td>
-                      <div className="d-flex align-items-center gap-3">
-                        <Avatar name={u.name} />
-                        <div className="min-w-0">
-                          <Link
-                            href={`/staff/${u.id}`}
-                            className="btn btn-link p-0 border-0 text-start fw-semibold text-decoration-none"
-                            style={{ color: "var(--text-primary)" }}
-                            title="Open profile"
-                          >
-                            {u.name}
-                          </Link>
-                          {isSelf(u.id) && (
-                            <span className="ms-2 align-middle">
-                              <StatusChip tone="info" dot={false}>You</StatusChip>
-                            </span>
-                          )}
-                          {outranks(u) && (
-                            <span className="ms-2 align-middle" title="They have the same or more access than you, so you can look but not change.">
-                              <StatusChip tone="neutral" dot={false}>Same or more access</StatusChip>
-                            </span>
-                          )}
-                          <div className="text-truncate" style={{ fontSize: "0.76rem", color: "var(--text-secondary)", maxWidth: 260 }}>
-                            {u.email || u.phone || "Counter PIN only"}
+                users.map((u) => {
+                  const role = roleLabel(u);
+                  const place = placeLabel(u);
+                  const risk = riskOf(u);
+                  const locked = u.status === "locked";
+                  const canAct = hasPerm("user.manage") && !isSelf(u.id) && !outranks(u);
+                  return (
+                    <tr key={u.id} className={u.status === "disabled" || u.status === "archived" ? "sf-row-off" : undefined}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(u.id)}
+                          onChange={() => toggleSelect(u.id)}
+                          disabled={isSelf(u.id) || outranks(u)}
+                          title={isSelf(u.id) ? "This is you. Use My profile for your own account." : outranks(u) ? "This person has the same or more access than you." : undefined}
+                          className="form-check-input"
+                          aria-label={`Select ${u.name}`}
+                        />
+                      </td>
+                      <td>
+                        <div className="sf-person">
+                          <Avatar name={u.name} />
+                          <div className="min-w-0">
+                            <Link href={`/staff/${u.id}`} className="sf-name" title="Open profile">
+                              {u.name}
+                            </Link>
+                            {isSelf(u.id) && (
+                              <span className="ms-2 align-middle">
+                                <StatusChip tone="info" dot={false}>You</StatusChip>
+                              </span>
+                            )}
+                            {outranks(u) && (
+                              <span className="ms-2 align-middle" title="They have the same or more access than you, so you can look but not change.">
+                                <StatusChip tone="neutral" dot={false}>Same or more access</StatusChip>
+                              </span>
+                            )}
+                            <div className="sf-sub sf-clip">{u.email || u.phone || "Counter PIN only"}</div>
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td style={{ maxWidth: 220 }}>
-                      <span className="text-truncate d-inline-block align-middle" style={{ maxWidth: 220 }} title={formatUserRoles(u.roles)}>
-                        {formatUserRoles(u.roles) || "No role"}
-                      </span>
-                    </td>
-                    <td>
-                      <StatusChip tone={STATUS_TONE[u.status] ?? "neutral"}>{STATUS_LABEL[u.status] ?? u.status}</StatusChip>
-                    </td>
-                    <td>
-                      <div className="d-flex flex-wrap gap-1">
-                        <StatusChip tone={u.mfa_enabled ? "success" : "neutral"}>{u.mfa_enabled ? "Two-step on" : "Two-step off"}</StatusChip>
-                        <StatusChip tone={u.has_pin ? "success" : "neutral"}>{u.has_pin ? "Counter PIN" : "No PIN"}</StatusChip>
-                      </div>
-                    </td>
-                    <td style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                      {u.last_login_at ? timeAgo(u.last_login_at) : "Never"}
-                    </td>
-                    <td className="text-end">
-                      {isSelf(u.id) ? null : hasPerm("user.manage") && !outranks(u) ? (
-                        <MenuButton label={`Actions for ${u.name}`} items={rowItems(u)} />
-                      ) : (
-                        <Button variant="ghost" size="sm" onClick={() => router.push(`/staff/${u.id}`)}>
-                          View
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                      <td>
+                        <div className="fw-semibold sf-clip" title={role.full}>{role.short}</div>
+                        <div className="sf-sub sf-clip" title={place.full}>{place.short}</div>
+                      </td>
+                      <td>
+                        <div style={{ fontSize: "0.84rem" }}>{signInLabel(u)}</div>
+                        {risk ? (
+                          <span className="sf-risk" title={risk.hint}>
+                            <FaExclamationTriangle size={10} aria-hidden="true" />
+                            {risk.label}
+                          </span>
+                        ) : u.status === "active" && u.email && u.mfa_enabled ? (
+                          <span className="sf-safe" title="Two-step sign-in is on">
+                            <FaCheck size={10} aria-hidden="true" />
+                            Two-step on
+                          </span>
+                        ) : null}
+                      </td>
+                      <td>
+                        <StatusChip tone={STATUS_TONE[u.status] ?? "neutral"}>{STATUS_LABEL[u.status] ?? u.status}</StatusChip>
+                      </td>
+                      <td>
+                        <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>{lastSeenLabel(u, timeAgo)}</div>
+                        {locked && canAct && (
+                          <button
+                            type="button"
+                            className="sf-link"
+                            onClick={() => void run(() => usersApi.unlockUser(u.id), { success: `${u.name} unlocked.`, onSuccess: loadUsers })}
+                          >
+                            <FaLockOpen size={10} className="me-1" aria-hidden="true" />
+                            Unlock
+                          </button>
+                        )}
+                      </td>
+                      <td className="text-end">
+                        {isSelf(u.id) ? null : canAct ? (
+                          <MenuButton label={`Actions for ${u.name}`} items={rowItems(u)} />
+                        ) : (
+                          <Button variant="ghost" size="sm" onClick={() => router.push(`/staff/${u.id}`)}>
+                            View
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -859,6 +926,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
         onClose={() => setShowCreate(false)}
         title="Add staff"
         description="Create an account for someone who works with you."
+        icon={<FaUserPlus size={14} />}
         size="md"
         dirty={Boolean(newName || newEmail || newPhone || newPassword || newPin || newRoleId)}
         footer={
@@ -877,21 +945,28 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
             <div className="fv-section-title">How will they sign in?</div>
             <div role="radiogroup" aria-label="Sign-in method" className="d-flex flex-column gap-2">
               <button type="button" role="radio" aria-checked={signInKind === "pin"} className="fv-choice" onClick={() => { setSignInKind("pin"); setNewRoleId(""); setNewScopeId(""); }}>
-                <span>
-                  <span className="fv-choice-title d-block">Counter staff</span>
-                  <span className="fv-choice-text">Cashiers and captains. They sign in at the counter or on the captain app with a PIN. No email needed.</span>
+                <span className="sf-choice-row">
+                  <span className="sf-choice-icon" aria-hidden="true"><FaIdCard size={15} /></span>
+                  <span>
+                    <span className="fv-choice-title d-block">Counter staff</span>
+                    <span className="fv-choice-text">Cashiers and captains. They sign in at the counter or on the captain app with a PIN. No email needed.</span>
+                  </span>
                 </span>
               </button>
               <button type="button" role="radio" aria-checked={signInKind === "email"} className="fv-choice" onClick={() => { setSignInKind("email"); setNewRoleId(""); setNewScopeId(""); }}>
-                <span>
-                  <span className="fv-choice-title d-block">Back-office staff</span>
-                  <span className="fv-choice-text">Managers, accountants and store keepers. They sign in on the website with email and password.</span>
+                <span className="sf-choice-row">
+                  <span className="sf-choice-icon" aria-hidden="true"><FaLaptop size={15} /></span>
+                  <span>
+                    <span className="fv-choice-title d-block">Back-office staff</span>
+                    <span className="fv-choice-text">Managers, accountants and store keepers. They sign in on the website with email and password.</span>
+                  </span>
                 </span>
               </button>
             </div>
             {signInKind === "email" && (
-              <div className="fv-hint mt-2">
-                Prefer not to choose their password? Use the Invitations tab instead. They will set their own.
+              <div className="sf-callout mt-2" role="note">
+                <FaInfoCircle size={13} aria-hidden="true" />
+                <span>Prefer not to choose their password? Use the <Link href="/staff/invitations">Invitations tab</Link> instead. They set their own.</span>
               </div>
             )}
           </section>
@@ -902,7 +977,9 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
               {(p) => <input {...p} className="fv-input" value={newName} autoComplete="off" onChange={(e) => setNewName(e.target.value)} />}
             </FormField>
             {sameName.length > 0 && newName.trim().length >= 3 && (
-              <div className="p-2 px-3 rounded-3" role="note" style={{ background: "var(--fv-amber-soft)", fontSize: "0.82rem" }}>
+              <div className="sf-callout is-warn" role="note">
+                <FaExclamationTriangle size={13} aria-hidden="true" style={{ color: "#d97706" }} />
+                <div>
                 <div className="fw-semibold">Someone with this name is already on your team</div>
                 {sameName.map((u) => (
                   <div key={u.id} style={{ color: "var(--text-secondary)" }}>
@@ -911,6 +988,7 @@ export default function UsersView({ searchQuery }: { searchQuery: string }) {
                   </div>
                 ))}
                 <div style={{ color: "var(--text-secondary)" }}>You can still add a new person, but check it is not the same one.</div>
+                </div>
               </div>
             )}
             <div className="row g-3">

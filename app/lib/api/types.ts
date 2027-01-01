@@ -214,6 +214,18 @@ export interface LoginResponse {
   mfa_token?: string;
 }
 
+/** The numbers above the staff list (GET /users/summary). */
+export interface UserSummary {
+  total: number;
+  active: number;
+  disabled: number;
+  locked: number;
+  archived: number;
+  attention: number;
+  without_two_step: number;
+  without_pin: number;
+}
+
 export interface UsersListQuery {
   page?: number;
   limit?: number;
@@ -226,6 +238,8 @@ export interface UsersListQuery {
   has_email?: boolean;
   mfa?: boolean;
   never_signed_in?: boolean;
+  /** Only people who need a look: locked, or active and not protected yet (no two-step, or no PIN). */
+  attention?: boolean;
   inactive_days?: number;
   created_from?: string;
   created_to?: string;

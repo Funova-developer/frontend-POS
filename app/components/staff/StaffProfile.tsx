@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { FaArrowLeft } from "react-icons/fa";
+import { FaArrowLeft, FaExclamationTriangle } from "react-icons/fa";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../context/AuthContext";
 import { orgApi } from "../../lib/api/orgApi";
@@ -20,6 +20,8 @@ import OverviewTab from "./OverviewTab";
 import SecurityTab from "./SecurityTab";
 import SessionsTab from "./SessionsTab";
 import type { StaffCtx } from "./shared";
+import { placeLabel, riskOf, signInLabel } from "../../lib/staffText";
+import "../../staff.css";
 
 const TABS = ["overview", "access", "security", "sessions", "activity"] as const;
 const TAB_LABEL: Record<(typeof TABS)[number], string> = {
@@ -104,13 +106,16 @@ export default function StaffProfile({ id }: { id: string }) {
   const canEdit = hasPerm("user.manage") && !isSelf && !sameOrMore;
   const ctx: StaffCtx = { user, canEdit, isSelf, roles, outlets, properties, reload };
   const roleNames = distinctRoleNames(user.roles?.length ? user.roles : user.assignments?.filter((a) => a.status !== "ended"));
+  const liveRoles = user.roles?.length ? user.roles : (user.assignments ?? []).filter((a) => a.status !== "ended");
+  const place = placeLabel({ roles: liveRoles });
+  const risk = riskOf(user);
 
   return (
     <div className="d-flex flex-column gap-3">
       <div>
         {back}
         <div className="pos-surface p-4 d-flex flex-wrap align-items-center gap-3">
-          <Avatar name={user.name} />
+          <Avatar name={user.name} size={56} />
           <div className="flex-grow-1 min-w-0">
             <div className="d-flex flex-wrap align-items-center gap-2">
               <h1 className="h4 fw-bold mb-0">{user.name}</h1>
@@ -126,13 +131,26 @@ export default function StaffProfile({ id }: { id: string }) {
             </div>
             <div className="mt-2" style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
               {user.email || user.phone || "Counter PIN only"}
-              {" · "}Last sign-in {user.last_login_at ? timeAgo(user.last_login_at) : "never"}
+              {" · "}Works at {place.full}
+              {" · "}Signs in with {signInLabel(user).toLowerCase()}
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+              Last sign-in {user.last_login_at ? timeAgo(user.last_login_at) : "never"}
               {user.created_at ? ` · Added ${fullDate(user.created_at)}` : ""}
             </div>
           </div>
         </div>
       </div>
 
+      {risk && (
+        <div className="sf-callout is-warn" role="note">
+          <FaExclamationTriangle size={13} aria-hidden="true" style={{ color: "#d97706" }} />
+          <div>
+            <div className="fw-semibold">{risk.label}</div>
+            <div style={{ color: "var(--text-secondary)" }}>{risk.hint}</div>
+          </div>
+        </div>
+      )}
       {sameOrMore && (
         <div className="pos-surface-muted p-3" role="note" style={{ fontSize: "0.86rem" }}>
           <div className="fw-semibold">{user.name} has the same or more access than you</div>
