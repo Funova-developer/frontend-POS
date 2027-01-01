@@ -133,7 +133,7 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
       {tab === "payroll" && <PayrollTab api={api} refreshKey={refresh} today={today} outletName={outletName} canManage={caps.payManage} canPay={caps.payPay} onChanged={changed} />}
       {tab === "setup" && (settings ? <SetupTab api={api} settings={settings} outletName={outletName} canManage={caps.manage} canBusiness={caps.business} canPayroll={caps.payEnable} onSettings={setSettings} onChanged={changed} /> : problem ? null : <LoadingState label="Opening setup..." />)}
       {tab === "counter" && <KioskPanel api={api} enabled={settings ? settings.allow_kiosk : true} />}
-      {tab === "me" && <MyPanel api={api} refreshKey={refresh} onChanged={changed} />}
+      {tab === "me" && <MyPanel api={api} refreshKey={refresh} ways={{ counter: !!settings?.allow_kiosk, qr: !!settings?.allow_qr, device: !!settings?.allow_device }} requestsOn={settings ? settings.feat_requests : true} onChanged={changed} />}
     </div>
   );
 }

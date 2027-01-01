@@ -12,8 +12,8 @@ describe("who a manager may mark", () => {
     const ok = markableIds([P("e1", "u1"), P("e2", "u2")], new Set(["u1"]), "me");
     assert.deepEqual([...ok], ["e1"]);
   });
-  it("never himself, even when the list shows him", () => {
-    assert.equal(markableIds([P("e1", "me")], new Set(["me"]), "me").size, 0);
+  it("himself too: a person may mark his own day", () => {
+    assert.deepEqual([...markableIds([P("e1", "me")], new Set(), "me")], ["e1"]);
   });
   it("nothing visible means only people without a login", () => {
     assert.deepEqual([...markableIds([P("e1", "u1"), P("e2", null)], new Set(), "me")], ["e2"]);

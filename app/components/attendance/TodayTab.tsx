@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FaCheckCircle, FaClock, FaExclamationTriangle, FaSearch, FaUserClock, FaUserTimes, FaUsers } from "react-icons/fa";
+import { FaCheckCircle, FaClock, FaEllipsisH, FaExclamationTriangle, FaMugHot, FaSearch, FaUserClock, FaUserTimes, FaUsers } from "react-icons/fa";
 import type { AttendanceApi, Board, BoardPerson } from "../../lib/api/attendanceApi";
 import { useAuth } from "../../context/AuthContext";
 import { useAction } from "../../lib/useAction";
@@ -51,6 +52,9 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, canManage
   const [bulk, setBulk] = useState(false);
   const [ask, setAsk] = useState<{ p: BoardPerson; status: "present" | "half_day" | "absent" } | null>(null);
   const { user } = useAuth();
+  const router = useRouter();
+  const goProfile = (id: string) => router.push(`/attendance/staff/${id}?outlet=${outletId}`);
+  const filterText = (f: Filter) => (f === "not_in" && !punching ? "Not marked yet" : FILTER_TEXT[f]);
   const { run } = useAction();
   const [visible, setVisible] = useState<Set<string> | null>(null);
   const needsUsers = !!board?.people.some((p) => p.user_id);
@@ -109,14 +113,15 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, canManage
       <div className="at-kpis">
         <Kpi icon={<FaCheckCircle />} tone="good" label={board.is_today ? "Came today" : "Came"} value={c.present + c.half_day} hint={`of ${c.total} staff${c.inside_now ? ` · ${c.inside_now} inside now` : ""}`} bar={c.total ? ((c.present + c.half_day) / c.total) * 100 : 0} on={filter === "present"} onClick={() => setFilter(filter === "present" ? "all" : "present")} />
         {punching && <Kpi icon={<FaClock />} tone={c.late ? "warn" : "good"} label="Came late" value={c.late} hint={c.late ? "Past the grace time" : "Everyone on time"} on={filter === "late"} onClick={() => setFilter(filter === "late" ? "all" : "late")} />}
-        <Kpi icon={<FaUserClock />} tone={c.not_in_yet ? "info" : "plain"} label={punching && board.is_today ? "Not in yet" : "Not marked yet"} value={c.not_in_yet} hint={punching && board.is_today ? "Their shift may not have started" : "Tap Present, Half day or Absent for them"} on={filter === "not_in"} onClick={() => setFilter(filter === "not_in" ? "all" : "not_in")} />
-        <Kpi icon={<FaUserTimes />} tone={c.absent ? "bad" : "plain"} label="Absent" value={c.absent} hint={`${c.week_off} week off · ${c.on_leave} on leave`} on={filter === "absent"} onClick={() => setFilter(filter === "absent" ? "all" : "absent")} />
+        <Kpi icon={<FaUserClock />} tone={c.not_in_yet ? "info" : "good"} label={punching && board.is_today ? "Not in yet" : "Not marked yet"} value={c.not_in_yet} hint={c.not_in_yet ? (punching && board.is_today ? "Their shift may not have started" : "Waiting for you") : "Everyone is marked"} on={filter === "not_in"} onClick={() => setFilter(filter === "not_in" ? "all" : "not_in")} />
+        <Kpi icon={<FaUserTimes />} tone={c.absent ? "bad" : "plain"} label="Absent" value={c.absent} hint={c.absent ? "Marked absent" : "Nobody absent"} on={filter === "absent"} onClick={() => setFilter(filter === "absent" ? "all" : "absent")} />
+        <Kpi icon={<FaMugHot />} tone="plain" label="Off or on leave" value={c.week_off + c.on_leave} hint={`${c.week_off} week off · ${c.on_leave} on leave`} on={filter === "away"} onClick={() => setFilter(filter === "away" ? "all" : "away")} />
       </div>
 
       <div className="d-flex flex-wrap align-items-center gap-2">
         <div className="d-flex flex-wrap gap-2 flex-grow-1" role="group" aria-label="Show">
           {(Object.keys(FILTER_TEXT) as Filter[]).filter((f) => (f !== "fix" || fix > 0) && (f !== "late" || punching)).map((f) => (
-            <button key={f} type="button" aria-pressed={filter === f} className={`pos-pill ${filter === f ? "active" : ""}`} onClick={() => setFilter(f)}>{FILTER_TEXT[f]}{f === "fix" && ` (${fix})`}</button>
+            <button key={f} type="button" aria-pressed={filter === f} className={`pos-pill ${filter === f ? "active" : ""}`} onClick={() => setFilter(f)}>{filterText(f)}{f === "fix" && ` (${fix})`}</button>
           ))}
         </div>
         <div className="position-relative" style={{ width: 220 }}>
@@ -138,28 +143,34 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, canManage
       ) : people.length === 0 ? (
         <EmptyState title="Nobody here" description={q ? "No one matches your search." : "No one fits this filter."} action={<Button variant="secondary" onClick={() => { setFilter("all"); setQ(""); }}>Show everyone</Button>} />
       ) : (
-        <div className={`at-list${punching ? "" : " manual"}`} role="table" aria-label="Staff today">
-          <div className={`at-row head${canEdit ? "" : " nobox"}`} role="row">
+        <div className={`at-tlist${punching ? "" : " manual"}`} role="table" aria-label="Staff today">
+          <div className={`at-trow head${canEdit ? "" : " nobox"}`} role="row">
             {canEdit && <span role="columnheader"><input type="checkbox" className="form-check-input" aria-label="Choose everyone shown" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(selectable.map((p) => p.employee_id)))} /></span>}
-            <span role="columnheader">Person</span><span role="columnheader">Status</span><span className="at-hide at-punchcol" role="columnheader">Came</span><span className="at-hide at-punchcol" role="columnheader">Left</span><span className="at-hide at-punchcol" role="columnheader">Worked</span><span role="columnheader" />
+            <span role="columnheader">Person</span><span role="columnheader">Today</span>
+            {punching && <><span className="at-punchcol" role="columnheader">Came</span><span className="at-punchcol" role="columnheader">Left</span><span className="at-punchcol" role="columnheader">Worked</span></>}
+            <span className="text-end" role="columnheader">{canEdit ? "Mark the day" : ""}</span>
           </div>
           {people.map((p) => {
-            const inactive = p.employee_status !== "active"; const mineRow = mine.has(p.employee_id);
+            const inactive = p.employee_status !== "active"; const mineRow = mine.has(p.employee_id); const you = !!p.user_id && p.user_id === user?.id;
             return (
-              <div key={p.employee_id} className={`at-row${canEdit ? "" : " nobox"}`} role="row" onClick={() => setOpen(p.employee_id)}>
+              <div key={p.employee_id} className={`at-trow${canEdit ? "" : " nobox"}`} role="row" onClick={() => goProfile(p.employee_id)}>
                 {canEdit && <span onClick={(e) => e.stopPropagation()}>{!inactive && mineRow && <input type="checkbox" className="form-check-input" aria-label={`Choose ${p.name}`} checked={picked.has(p.employee_id)} onChange={() => toggle(p.employee_id)} />}</span>}
-                <PersonCell name={p.name} code={p.code} dim={inactive} tone={p.status ? STATUS_TEXT[p.status].tone : "neutral"} line={[p.designation, p.shift_name && p.shift_time ? `${p.shift_name} ${p.shift_time}` : p.shift_name, inactive ? "Switched off" : null].filter(Boolean).join(" · ") || undefined} />
+                <Link className="at-plink" href={`/attendance/staff/${p.employee_id}?outlet=${outletId}`} onClick={(e) => e.stopPropagation()} title="Open his page">
+                  <PersonCell name={p.name} code={p.code} dim={inactive} tone={p.status ? STATUS_TEXT[p.status].tone : "neutral"} line={[you ? "You" : null, p.designation, p.shift_name && p.shift_time ? `${p.shift_name} ${p.shift_time}` : p.shift_name, inactive ? "Switched off" : null].filter(Boolean).join(" · ")} />
+                </Link>
                 <div>
                   <div className="d-flex flex-wrap align-items-center gap-1"><StatusPill status={p.status} unmarked={p.unmarked} state={p.state} text={p.state === "working" ? "Working now" : undefined} />
                     {punching && p.late_minutes > 0 && <StatusChip tone="warning" dot={false}>Late {minutesText(p.late_minutes)}</StatusChip>}
-                    {p.is_manual && <StatusChip tone="info" dot={false}>By a manager</StatusChip>}
+                    {p.is_manual && <StatusChip tone="info" dot={false}>{you ? "By yourself" : "By a manager"}</StatusChip>}
                   </div>
                   {p.flags.length > 0 && <div className="text-secondary" style={{ fontSize: "0.76rem" }}>{p.flags.map(flagText).join(" · ")}</div>}
                 </div>
-                <span className="at-num at-hide at-punchcol">{timeText(p.in_at)}</span>
-                <span className="at-num at-hide at-punchcol">{p.inside_now ? <StatusChip tone="success">Inside</StatusChip> : timeText(p.out_at)}</span>
-                <span className="at-num at-hide at-punchcol">{p.worked_minutes ? minutesText(p.worked_minutes) : "-"}</span>
-                <span className="text-end text-nowrap d-inline-flex align-items-center justify-content-end gap-2" onClick={(e) => e.stopPropagation()}>
+                {punching && <>
+                  <span className="at-num at-punchcol">{timeText(p.in_at)}</span>
+                  <span className="at-num at-punchcol">{p.inside_now ? <StatusChip tone="success">Inside</StatusChip> : timeText(p.out_at)}</span>
+                  <span className="at-num at-punchcol">{p.worked_minutes ? minutesText(p.worked_minutes) : "-"}</span>
+                </>}
+                <span className="at-tact" onClick={(e) => e.stopPropagation()}>
                   {canEdit && !inactive && mineRow && (
                     <span className="at-quick" role="group" aria-label={`Mark ${p.name}`}>
                       <button type="button" className={`at-qbtn p${p.status === "present" ? " on" : ""}`} onClick={() => tap(p, "present")}>Present</button>
@@ -167,9 +178,7 @@ export default function TodayTab({ api, outletId, refreshKey, canMark, canManage
                       <button type="button" className={`at-qbtn a${p.status === "absent" ? " on" : ""}`} onClick={() => tap(p, "absent")}>Absent</button>
                     </span>
                   )}
-                  {canEdit && !inactive && !mineRow && <span className="text-secondary" style={{ fontSize: "0.76rem" }} title="Someone above you marks this person">Above your level</span>}
-                  <Link className="btn btn-sm btn-outline-secondary" href={`/attendance/staff/${p.employee_id}?outlet=${outletId}`} title="Open his full page">Profile</Link>
-                  <Button size="sm" variant="ghost" onClick={() => setOpen(p.employee_id)}>{canEdit && mineRow ? "Details" : "Open"}</Button>
+                  <button type="button" className="at-iconbtn" onClick={() => setOpen(p.employee_id)} aria-label={`Times, note and history of ${p.name} on this day`} title="Times, note and history of this day"><FaEllipsisH size={13} /></button>
                 </span>
               </div>
             );
