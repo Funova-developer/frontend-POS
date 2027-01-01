@@ -1,7 +1,7 @@
 "use client";
 
 import Modal from "./ui/Modal";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   FaDownload,
   FaEnvelope,
@@ -109,7 +109,14 @@ export default function UsersView({ searchQuery, pendingInvites = null, addSigna
   };
   const [statusFilter, setStatusFilter] = useState<UserStatus | "all">(() => pick("status", ["all", "active", "disabled", "locked", "archived"] as const, "all"));
   const [roleFilter, setRoleFilter] = useState(() => urlParams.get("role") ?? "");
-  const [outletFilter, setOutletFilter] = useState(() => urlParams.get("outlet") ?? "");
+  // The branch chosen at the top of the page filters this list; "All outlets" there shows everyone.
+  // The page is rebuilt when that branch changes (the layout keys it by branch), so the top choice
+  // must win over whatever an old address still says.
+  const { activeId: topOutlet, allSelected, supportsAll } = useBranch();
+  const topKey = supportsAll && !allSelected ? topOutlet : "";
+  const [outletFilter, setOutletFilter] = useState(() => topKey || (urlParams.get("outlet") ?? ""));
+  const [seenTop, setSeenTop] = useState(topKey);
+  if (topKey !== seenTop) { setSeenTop(topKey); setOutletFilter(topKey); }
   const [sortBy, setSortBy] = useState<"name" | "created_at" | "last_login_at" | "status" | "email">(() => pick("sort", ["name", "created_at", "last_login_at", "status", "email"] as const, "created_at"));
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">(() => pick("order", ["asc", "desc"] as const, "desc"));
   const [addedFilter, setAddedFilter] = useState<"" | "7" | "30" | "90">(() => pick("added", ["", "7", "30", "90"] as const, ""));
@@ -117,27 +124,14 @@ export default function UsersView({ searchQuery, pendingInvites = null, addSigna
   const [neverFilter, setNeverFilter] = useState(() => urlParams.get("never") === "1");
   const [attentionFilter, setAttentionFilter] = useState(() => urlParams.get("attention") === "1");
   const [pageSize, setPageSize] = useState<10 | 25 | 50>(() => (Number(urlParams.get("size")) === 10 ? 10 : Number(urlParams.get("size")) === 50 ? 50 : 25));
-  const [page, setPage] = useState(() => Math.max(1, Number(urlParams.get("page")) || 1));
-  // The branch chosen at the top of the page filters this list; "All outlets" there shows everyone.
-  const { activeId: topOutlet, allSelected, supportsAll } = useBranch();
-  const topKey = supportsAll && !allSelected ? topOutlet : "";
-  const seenTop = useRef<string | null>(null);
-  const urlOutlet = useRef(urlParams.get("outlet") ?? "");
-  useEffect(() => {
-    const first = seenTop.current === null;
-    if (!first && seenTop.current === topKey) return;
-    if (first && (urlOutlet.current || !topKey)) { seenTop.current = topKey; return; }
-    // "Seen" is only recorded when the change is really applied, so a re-render in between cannot lose it.
-    const t = setTimeout(() => { seenTop.current = topKey; setOutletFilter(topKey); setPage(1); }, 0);
-    return () => clearTimeout(t);
-  }, [topKey]);
+  const [page, setPage] = useState(() => (topKey ? 1 : Math.max(1, Number(urlParams.get("page")) || 1)));
   const [showMore, setShowMore] = useState(() => Boolean(urlParams.get("added") || urlParams.get("twostep") || urlParams.get("never")));
   const moreCount = [addedFilter, mfaFilter, neverFilter ? "1" : ""].filter(Boolean).length;
   const filterCount = moreCount + [roleFilter, outletFilter, statusFilter !== "all" ? "1" : "", attentionFilter ? "1" : "", localQuery].filter(Boolean).length;
   const clearFilters = () => {
     setStatusFilter("all");
     setRoleFilter("");
-    setOutletFilter("");
+    setOutletFilter(topKey);
     setAddedFilter("");
     setMfaFilter("");
     setNeverFilter(false);
@@ -251,7 +245,7 @@ export default function UsersView({ searchQuery, pendingInvites = null, addSigna
     if (debouncedQuery) sp.set("q", debouncedQuery);
     if (statusFilter !== "all") sp.set("status", statusFilter);
     if (roleFilter) sp.set("role", roleFilter);
-    if (outletFilter) sp.set("outlet", outletFilter);
+    if (outletFilter && !topKey) sp.set("outlet", outletFilter);
     if (addedFilter) sp.set("added", addedFilter);
     if (mfaFilter) sp.set("twostep", mfaFilter);
     if (neverFilter) sp.set("never", "1");
@@ -262,7 +256,7 @@ export default function UsersView({ searchQuery, pendingInvites = null, addSigna
     if (page > 1) sp.set("page", String(page));
     const qs = sp.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }, [debouncedQuery, statusFilter, roleFilter, outletFilter, addedFilter, mfaFilter, neverFilter, attentionFilter, sortBy, sortOrder, pageSize, page, pathname, router]);
+  }, [debouncedQuery, statusFilter, roleFilter, outletFilter, addedFilter, mfaFilter, neverFilter, attentionFilter, sortBy, sortOrder, pageSize, page, pathname, router, topKey]);
 
   useEffect(() => {
     const id = setTimeout(() => {
