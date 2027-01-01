@@ -55,7 +55,12 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
     view: can("attendance.view", outletId), mark: can("attendance.mark", outletId), manage: can("attendance.manage", outletId), kiosk: can("attendance.kiosk", outletId),
     erase: can("attendance.employee.erase", outletId), lock: can("attendance.month.lock", outletId), business: can("attendance.manage"),
   };
-  const visible = TABS.filter((t) => (t === "setup" || t === "requests" || t === "register" || t === "overview" || t === "reports" || t === "today" || t === "staff" || t === "punches" ? caps.view : t === "counter" ? caps.kiosk : true));
+  // Each tab shows only to people whose role allows it: the owner sees all, everyone else only what the owner has given them.
+  const allowed: Record<Tab, boolean> = {
+    today: caps.view, register: caps.view, staff: caps.view, requests: caps.mark, punches: caps.mark,
+    overview: caps.manage, reports: caps.manage, setup: caps.manage, counter: caps.kiosk, me: true,
+  };
+  const visible = TABS.filter((t) => allowed[t]);
   const raw = params.get("tab"); const tab: Tab = (visible as readonly string[]).includes(raw ?? "") ? (raw as Tab) : visible[0] ?? "me";
   const today = todayYmd();
 

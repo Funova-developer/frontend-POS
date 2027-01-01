@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  addDays, addMonths, attendanceErrorText, balanceLine, correctionProblems, leaveProblems, loginsToAdd, loginReport, rangeText, daysText, expandCode, initials, minutesText, monthLabel, parseImport, pinOk, qrLink, registerStats, shiftMinutes, shiftText, staffProblems, timeOk, weekdayOf, weeklyOffText,
+  addDays, addMonths, attendanceErrorText, balanceLine, correctionProblems, leaveProblems, historyLine, loginsToAdd, loginReport, rangeText, daysText, expandCode, initials, minutesText, monthLabel, parseImport, pinOk, qrLink, registerStats, shiftMinutes, shiftText, staffProblems, timeOk, weekdayOf, weeklyOffText,
 } from "./attendanceText.ts";
 
 describe("minutes and days", () => {
@@ -172,4 +172,18 @@ describe("ATT-3 requests and logins", () => {
   assert.equal(attendanceErrorText("LEAVE_BALANCE", "Only 2 days are left in 2026, but 3 are asked for.", undefined), "Only 2 days are left in 2026, but 3 are asked for.");
   assert.match(attendanceErrorText("CANNOT_CHANGE_OWN", "x", undefined), /your own/);
 });
+});
+
+describe("history of a day", () => {
+  it("says what changed, in words", () => {
+    const h = historyLine({ action: "manual", before: { status: "present", worked_minutes: 480 }, after: { status: "half_day", worked_minutes: 240 } });
+    assert.equal(h.title, "Set by hand");
+    assert.deepEqual(h.changes, ["Present → Half day", "Worked: 8h → 4h"]);
+  });
+  it("a first write has no before", () => {
+    assert.deepEqual(historyLine({ action: "manual", before: null, after: { status: "absent" } }).changes, ["Written as Absent"]);
+  });
+  it("unknown actions still read well", () => {
+    assert.equal(historyLine({ action: "some_new_thing", before: null, after: null }).title, "Some new thing");
+  });
 });

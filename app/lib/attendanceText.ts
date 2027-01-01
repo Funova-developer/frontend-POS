@@ -388,3 +388,22 @@ export function loginsToAdd(users: LoginUser[], linkedIds: string[], leftIds: st
   const rep = loginReport(users, linkedIds, leftIds);
   return { auto: rep.filter((r) => r.why === "auto").map((r) => r.user), manual: rep.filter((r) => r.why === "wide" || r.why === "peer").map((r) => r.user) };
 }
+
+const ACTION_TEXT: Record<string, string> = {
+  manual: "Set by hand", auto: "Worked out from the punches", back_to_auto: "Taken back to the punches", punch: "A punch came in", punch_ignored: "A punch was dismissed",
+  leave: "Leave approved", leave_removed: "Leave taken away", correction: "Correction approved", bulk: "Marked together with others",
+};
+/** One line of the history of a day, in words: what it was, what it became, and the times that moved. */
+export function historyLine(h: { action: string; before: Record<string, unknown> | null; after: Record<string, unknown> | null }): { title: string; changes: string[] } {
+  const title = ACTION_TEXT[h.action] ?? h.action.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const b = h.before ?? {}; const a = h.after ?? {}; const changes: string[] = [];
+  const st = (v: unknown) => (typeof v === "string" && v in STATUS_TEXT ? STATUS_TEXT[v as keyof typeof STATUS_TEXT].title : null);
+  const fromS = st(b.status); const toS = st(a.status);
+  if (toS && fromS !== toS) changes.push(fromS ? `${fromS} → ${toS}` : `Written as ${toS}`);
+  const tm = (v: unknown) => (typeof v === "string" ? timeText(v) : "-");
+  for (const [k, label] of [["in_at", "Came"], ["out_at", "Left"]] as const) if (b[k] !== a[k] && (b[k] || a[k])) changes.push(`${label}: ${tm(b[k])} → ${tm(a[k])}`);
+  if (Number(b.worked_minutes ?? 0) !== Number(a.worked_minutes ?? 0) && a.worked_minutes !== undefined) changes.push(`Worked: ${minutesText(Number(b.worked_minutes ?? 0))} → ${minutesText(Number(a.worked_minutes ?? 0))}`);
+  if (Number(b.late_minutes ?? 0) !== Number(a.late_minutes ?? 0) && a.late_minutes !== undefined) changes.push(`Late: ${minutesText(Number(b.late_minutes ?? 0))} → ${minutesText(Number(a.late_minutes ?? 0))}`);
+  if ((b.note ?? null) !== (a.note ?? null) && a.note !== undefined) changes.push(a.note ? `Note: ${String(a.note)}` : "Note removed");
+  return { title, changes };
+}

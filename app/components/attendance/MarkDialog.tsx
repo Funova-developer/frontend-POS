@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FaCamera, FaHistory, FaLock, FaUndo } from "react-icons/fa";
 import type { AttendanceApi, DayDetail, Punch, SettableStatus } from "../../lib/api/attendanceApi";
-import { dateTimeText, flagText, isTimed, longDay, minutesText, reasonOk, SETTABLE_ORDER, SOURCE_TEXT, STATUS_TEXT, timeInput, timeOk, timeText } from "../../lib/attendanceText";
+import { dateTimeText, flagText, historyLine, isTimed, longDay, minutesText, reasonOk, SETTABLE_ORDER, SOURCE_TEXT, STATUS_TEXT, timeInput, timeOk, timeText } from "../../lib/attendanceText";
 import { useAction } from "../../lib/useAction";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
@@ -158,7 +158,12 @@ export default function MarkDialog({ api, employeeId, date, canMark, onClose, on
                 <div className="fw-semibold mb-2 d-flex align-items-center gap-2"><FaHistory aria-hidden="true" size={12} />History</div>
                 <ul className="list-unstyled mb-0 d-flex flex-column gap-2" style={{ fontSize: "0.85rem" }}>
                   {d.history.map((h, i) => (
-                    <li key={i} className="d-flex flex-column"><span><strong>{h.by_name ?? "The system"}</strong> <span className="text-secondary">· {dateTimeText(h.at)}</span></span>{h.reason && <span className="text-secondary">{h.reason}</span>}</li>
+                    <li key={i} className="d-flex flex-column gap-1 pb-2" style={{ borderBottom: i < d.history.length - 1 ? "1px solid var(--border-color)" : undefined }}>
+                      <span><strong>{h.by_name ?? "The system"}</strong> <span className="text-secondary">· {dateTimeText(h.at)}</span></span>
+                      <span className="fw-semibold">{historyLine(h).title}</span>
+                      {historyLine(h).changes.map((c) => <span key={c} style={{ fontVariantNumeric: "tabular-nums" }}>{c}</span>)}
+                      {h.reason && <span className="text-secondary">Reason: {h.reason}</span>}
+                    </li>
                   ))}
                 </ul>
               </section>
