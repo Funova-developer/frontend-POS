@@ -17,13 +17,13 @@ import Select from "../ui/Select";
 import { ErrorState, LoadingState } from "../ui/StateBoxes";
 import StatusChip from "../ui/StatusChip";
 import { StaffHistory, StaffMonth, StaffPay } from "./StaffSections";
-import { errText, Note, PersonCell } from "./shared";
+import { errText, Note } from "./shared";
 
 type Act = "pin" | "disable" | "enable" | "leave" | "rejoin" | "transfer" | "erase" | "delete" | null;
 
 /** Everything about one person: who he is, what can be done with him, and what has been done so far. */
-export default function StaffDetailDialog({ api, id, canManage, canErase, payrollOn, ways, outletId, page = false, onClose, onEdit, onChanged }: {
-  api: AttendanceApi; id: string; canManage: boolean; canErase: boolean; payrollOn: boolean; ways: { counter: boolean; device: boolean; app: boolean }; outletId: string; page?: boolean; onClose: () => void; onEdit: (s: Staff) => void; onChanged: () => void;
+export default function StaffDetailDialog({ api, id, canManage, canErase, payrollOn, ways, outletId, onClose, onEdit, onChanged }: {
+  api: AttendanceApi; id: string; canManage: boolean; canErase: boolean; payrollOn: boolean; ways: { counter: boolean; device: boolean; app: boolean }; outletId: string; onClose: () => void; onEdit: (s: Staff) => void; onChanged: () => void;
 }) {
   const { can } = useAuth();
   const { busy, run } = useAction();
@@ -82,18 +82,26 @@ export default function StaffDetailDialog({ api, id, canManage, canErase, payrol
 
   return (
     <>
-      {page ? (
-        <div className="pos-surface p-3 p-md-4 at-profile">
-          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-            <Button variant="secondary" size="sm" leftIcon={<FaArrowLeft />} onClick={onClose}>Back to Team</Button>
-            {d && <span className="text-secondary" style={{ fontSize: "0.85rem" }}>{d.designation ?? "Staff member"}{d.phone ? ` · ${d.phone}` : ""}</span>}
-          </div>
+      <div className="d-flex flex-column gap-3 at-profile">
+        <div><Button variant="secondary" size="sm" leftIcon={<FaArrowLeft />} onClick={onClose}>Back to Team</Button></div>
         {error && !d ? <ErrorState message={error} onRetry={() => void load()} /> : !d ? <LoadingState label="Opening..." /> : (
-          <div className="d-flex flex-column gap-3">
-            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-              <PersonCell name={d.name} code={d.code} line={d.phone ?? undefined} tone={STAFF_STATUS_TEXT[d.status].tone === "success" ? "success" : "neutral"} />
-              <StatusChip tone={STAFF_STATUS_TEXT[d.status].tone}>{STAFF_STATUS_TEXT[d.status].title}</StatusChip>
-            </div>
+          <>
+            <section className="at-hero">
+              <span className="av" aria-hidden="true">{d.name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("")}</span>
+              <div className="flex-grow-1" style={{ minWidth: 200 }}>
+                <h2 className="mb-1">{d.name}</h2>
+                <div className="text-secondary" style={{ fontSize: "0.9rem" }}>{[d.code, d.designation, d.phone].filter(Boolean).join(" · ")}</div>
+                <div className="d-flex flex-wrap gap-2 mt-2">
+                  <StatusChip tone={STAFF_STATUS_TEXT[d.status].tone}>{STAFF_STATUS_TEXT[d.status].title}</StatusChip>
+                  <StatusChip tone="neutral" dot={false}>{d.shift_name ?? "No fixed shift"}</StatusChip>
+                  <StatusChip tone={d.user_id ? "info" : "neutral"} dot={false}>{d.user_id ? "Has a login" : "No login"}</StatusChip>
+                </div>
+              </div>
+              <div className="at-tiles">
+                <div><span>Joined</span><b>{longDay(d.joining_date)}</b></div>
+                <div><span>Weekly day off</span><b>{weeklyOffText(d.weekly_off)}</b></div>
+              </div>
+            </section>
             {d.erased && <Note>His personal details were erased. Only the days and punches are kept for the books.</Note>}
             {left && <Note>He left{d.leaving_date ? ` after ${longDay(d.leaving_date)}` : ""}{d.left_reason ? `: ${d.left_reason}` : ""}. His days stay in the register.</Note>}
             {disabled && <Note tone="warning">He is switched off. He cannot punch and is not marked absent while he is off.</Note>}
@@ -102,100 +110,67 @@ export default function StaffDetailDialog({ api, id, canManage, canErase, payrol
             <div className="at-seg align-self-start" role="tablist" aria-label="About him">
               {([["details", "Details"], ["month", "Attendance"], ...(payrollOn ? [["pay", "Pay"]] : []), ["history", "History"]] as Array<[typeof section, string]>).map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={section === k} onClick={() => setSection(k)}>{t}</button>)}
             </div>
-            {section === "details" && (<>
-            <dl className="row g-2 mb-0" style={{ fontSize: "0.9rem" }}>
-              {[
-                ["First day of work", longDay(d.joining_date)], ["At this outlet since", longDay(d.outlet_since)], ["Shift", d.shift_name ?? "No fixed shift"], ["Weekly day off", weeklyOffText(d.weekly_off)],
-                ["Section", d.department ?? "-"], ...(ways.device ? [["Machine number", d.device_user_id ?? "-"]] : []),
-                ...(ways.counter ? [["PIN", d.has_pin ? "Set" : "Not set (he cannot punch at the counter)"]] : []),
-                ["Login", d.user_id ? (ways.app ? "Linked, he can punch from the app" : "Linked, he can see his days and ask for leave") : "None"],
-              ].map(([k, v]) => <div key={k} className="col-6 col-md-3"><dt className="text-secondary fw-normal" style={{ fontSize: "0.75rem" }}>{k}</dt><dd className="mb-0 fw-semibold">{v}</dd></div>)}
-            </dl>
-            {d.note && <div className="text-secondary" style={{ fontSize: "0.88rem" }}>Note: {d.note}</div>}
 
-            {canManage && !d.erased && (
-              <div className="d-flex flex-wrap gap-2">
-                {!left && <Button size="sm" variant="soft" leftIcon={<FaEdit />} onClick={() => onEdit(d)}>Change details</Button>}
-                {!left && ways.counter && <Button size="sm" variant="soft" leftIcon={<FaKey />} onClick={() => open("pin")}>{d.has_pin ? "New PIN" : "Set a PIN"}</Button>}
-                {active && <Button size="sm" variant="secondary" leftIcon={<FaBan />} onClick={() => open("disable")}>Switch off</Button>}
-                {disabled && <Button size="sm" variant="secondary" leftIcon={<FaUndo />} onClick={() => open("enable")}>Switch on</Button>}
-                {!left && <Button size="sm" variant="secondary" leftIcon={<FaSignOutAlt />} onClick={() => open("leave")}>He has left</Button>}
-                {left && <Button size="sm" variant="secondary" leftIcon={<FaUndo />} onClick={() => open("rejoin")}>Take him back</Button>}
-                {!left && <Button size="sm" variant="secondary" leftIcon={<FaExchangeAlt />} onClick={() => open("transfer")}>Move to another outlet</Button>}
+            {section === "details" && (
+              <div className="at-prof">
+                <div className="d-flex flex-column gap-3">
+                  <section className="at-pcard">
+                    <h3>Work here</h3>
+                    <dl className="at-facts">
+                      <div><dt>First day of work</dt><dd>{longDay(d.joining_date)}</dd></div>
+                      <div><dt>At this outlet since</dt><dd>{longDay(d.outlet_since)}</dd></div>
+                      <div><dt>Shift</dt><dd>{d.shift_name ?? "No fixed shift"}</dd></div>
+                      <div><dt>Weekly day off</dt><dd>{weeklyOffText(d.weekly_off)}</dd></div>
+                      <div><dt>Section</dt><dd>{d.department ?? "-"}</dd></div>
+                      <div><dt>Role</dt><dd>{d.designation ?? "-"}</dd></div>
+                    </dl>
+                  </section>
+                  <section className="at-pcard">
+                    <h3>Sign-in and punching</h3>
+                    <dl className="at-facts">
+                      <div><dt>Login</dt><dd>{d.user_id ? (ways.app ? "Linked. He can punch from the app" : "Linked. He can see his days and ask for leave") : "None"}</dd></div>
+                      {ways.counter && <div><dt>Counter PIN</dt><dd>{d.has_pin ? "Set" : "Not set. He cannot punch at the counter"}</dd></div>}
+                      {ways.device && <div><dt>Machine number</dt><dd>{d.device_user_id ?? "-"}</dd></div>}
+                      <div><dt>Phone</dt><dd>{d.phone ?? "-"}</dd></div>
+                    </dl>
+                    {!ways.counter && !ways.device && !ways.app && <p className="text-secondary mb-0 mt-3" style={{ fontSize: "0.85rem" }}>Punching is off here, so his days are marked by hand.</p>}
+                  </section>
+                  {d.note && <section className="at-pcard"><h3>Note</h3><p className="mb-0">{d.note}</p></section>}
+                </div>
+                <aside className="d-flex flex-column gap-3">
+                  {canManage && !d.erased && (
+                    <section className="at-pcard">
+                      <h3>What you can do</h3>
+                      <div className="at-actions">
+                        {!left && <Button variant="soft" leftIcon={<FaEdit />} onClick={() => onEdit(d)}>Change details</Button>}
+                        {!left && ways.counter && <Button variant="soft" leftIcon={<FaKey />} onClick={() => open("pin")}>{d.has_pin ? "New PIN" : "Set a PIN"}</Button>}
+                        {active && <Button variant="secondary" leftIcon={<FaBan />} onClick={() => open("disable")}>Switch off</Button>}
+                        {disabled && <Button variant="secondary" leftIcon={<FaUndo />} onClick={() => open("enable")}>Switch on</Button>}
+                        {!left && <Button variant="secondary" leftIcon={<FaExchangeAlt />} onClick={() => open("transfer")}>Move to another outlet</Button>}
+                        {!left && <Button variant="secondary" leftIcon={<FaSignOutAlt />} onClick={() => open("leave")}>He has left</Button>}
+                        {left && <Button variant="secondary" leftIcon={<FaUndo />} onClick={() => open("rejoin")}>Take him back</Button>}
+                      </div>
+                    </section>
+                  )}
+                  {(canManage || canErase) && (
+                    <section className="at-pcard">
+                      <h3>Remove</h3>
+                      <div className="at-actions">
+                        {canErase && left && !d.erased && <Button variant="danger-soft" leftIcon={<FaUserShield />} onClick={() => open("erase")}>Erase personal details</Button>}
+                        {canManage && d.can_delete && <Button variant="danger-soft" leftIcon={<FaTrash />} onClick={() => open("delete")}>Delete this record</Button>}
+                      </div>
+                      {canManage && !d.can_delete && <p className="text-secondary mb-0" style={{ fontSize: "0.82rem" }}>This record cannot be deleted because it has attendance. Mark him as left instead; his days are kept for your books.</p>}
+                    </section>
+                  )}
+                </aside>
               </div>
             )}
-            {(canManage || canErase) && (
-              <div className="d-flex flex-wrap gap-2 pt-2 border-top" style={{ borderColor: "var(--border-color)" }}>
-                {canErase && left && !d.erased && <Button size="sm" variant="danger-soft" leftIcon={<FaUserShield />} onClick={() => open("erase")}>Erase personal details</Button>}
-                {canManage && (d.can_delete
-                  ? <Button size="sm" variant="danger-soft" leftIcon={<FaTrash />} onClick={() => open("delete")}>Delete this record</Button>
-                  : <span className="text-secondary align-self-center" style={{ fontSize: "0.8rem" }}>This record cannot be deleted because it has attendance. Mark him as left instead; his days are kept for your books.</span>)}
-              </div>
-            )}
-
-            </>)}
             {section === "month" && <StaffMonth api={api} person={d} today={todayYmd()} />}
             {section === "pay" && payrollOn && <StaffPay api={api} person={d} />}
             {section === "history" && <StaffHistory api={api} person={d} />}
-          </div>
+          </>
         )}
-        </div>
-      ) : (
-      <Modal open onClose={onClose} size="xl" title={d ? d.name : "Staff member"} description={d ? `${d.code}${d.designation ? ` · ${d.designation}` : ""}` : undefined} dismissible={!busy}
-        footer={<Button variant="secondary" onClick={onClose}>Close</Button>}>
-        {error && !d ? <ErrorState message={error} onRetry={() => void load()} /> : !d ? <LoadingState label="Opening..." /> : (
-          <div className="d-flex flex-column gap-3">
-            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-              <PersonCell name={d.name} code={d.code} line={d.phone ?? undefined} tone={STAFF_STATUS_TEXT[d.status].tone === "success" ? "success" : "neutral"} />
-              <StatusChip tone={STAFF_STATUS_TEXT[d.status].tone}>{STAFF_STATUS_TEXT[d.status].title}</StatusChip>
-            </div>
-            {d.erased && <Note>His personal details were erased. Only the days and punches are kept for the books.</Note>}
-            {left && <Note>He left{d.leaving_date ? ` after ${longDay(d.leaving_date)}` : ""}{d.left_reason ? `: ${d.left_reason}` : ""}. His days stay in the register.</Note>}
-            {disabled && <Note tone="warning">He is switched off. He cannot punch and is not marked absent while he is off.</Note>}
-            {locked && <Note tone="danger">His code is locked for a few minutes because of wrong PINs. Setting a new PIN opens it at once.</Note>}
-
-            <div className="at-seg align-self-start" role="tablist" aria-label="About him">
-              {([["details", "Details"], ["month", "Attendance"], ...(payrollOn ? [["pay", "Pay"]] : []), ["history", "History"]] as Array<[typeof section, string]>).map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={section === k} onClick={() => setSection(k)}>{t}</button>)}
-            </div>
-            {section === "details" && (<>
-            <dl className="row g-2 mb-0" style={{ fontSize: "0.9rem" }}>
-              {[
-                ["First day of work", longDay(d.joining_date)], ["At this outlet since", longDay(d.outlet_since)], ["Shift", d.shift_name ?? "No fixed shift"], ["Weekly day off", weeklyOffText(d.weekly_off)],
-                ["Section", d.department ?? "-"], ...(ways.device ? [["Machine number", d.device_user_id ?? "-"]] : []),
-                ...(ways.counter ? [["PIN", d.has_pin ? "Set" : "Not set (he cannot punch at the counter)"]] : []),
-                ["Login", d.user_id ? (ways.app ? "Linked, he can punch from the app" : "Linked, he can see his days and ask for leave") : "None"],
-              ].map(([k, v]) => <div key={k} className="col-6 col-md-3"><dt className="text-secondary fw-normal" style={{ fontSize: "0.75rem" }}>{k}</dt><dd className="mb-0 fw-semibold">{v}</dd></div>)}
-            </dl>
-            {d.note && <div className="text-secondary" style={{ fontSize: "0.88rem" }}>Note: {d.note}</div>}
-
-            {canManage && !d.erased && (
-              <div className="d-flex flex-wrap gap-2">
-                {!left && <Button size="sm" variant="soft" leftIcon={<FaEdit />} onClick={() => onEdit(d)}>Change details</Button>}
-                {!left && ways.counter && <Button size="sm" variant="soft" leftIcon={<FaKey />} onClick={() => open("pin")}>{d.has_pin ? "New PIN" : "Set a PIN"}</Button>}
-                {active && <Button size="sm" variant="secondary" leftIcon={<FaBan />} onClick={() => open("disable")}>Switch off</Button>}
-                {disabled && <Button size="sm" variant="secondary" leftIcon={<FaUndo />} onClick={() => open("enable")}>Switch on</Button>}
-                {!left && <Button size="sm" variant="secondary" leftIcon={<FaSignOutAlt />} onClick={() => open("leave")}>He has left</Button>}
-                {left && <Button size="sm" variant="secondary" leftIcon={<FaUndo />} onClick={() => open("rejoin")}>Take him back</Button>}
-                {!left && <Button size="sm" variant="secondary" leftIcon={<FaExchangeAlt />} onClick={() => open("transfer")}>Move to another outlet</Button>}
-              </div>
-            )}
-            {(canManage || canErase) && (
-              <div className="d-flex flex-wrap gap-2 pt-2 border-top" style={{ borderColor: "var(--border-color)" }}>
-                {canErase && left && !d.erased && <Button size="sm" variant="danger-soft" leftIcon={<FaUserShield />} onClick={() => open("erase")}>Erase personal details</Button>}
-                {canManage && (d.can_delete
-                  ? <Button size="sm" variant="danger-soft" leftIcon={<FaTrash />} onClick={() => open("delete")}>Delete this record</Button>
-                  : <span className="text-secondary align-self-center" style={{ fontSize: "0.8rem" }}>This record cannot be deleted because it has attendance. Mark him as left instead; his days are kept for your books.</span>)}
-              </div>
-            )}
-
-            </>)}
-            {section === "month" && <StaffMonth api={api} person={d} today={todayYmd()} />}
-            {section === "pay" && payrollOn && <StaffPay api={api} person={d} />}
-            {section === "history" && <StaffHistory api={api} person={d} />}
-          </div>
-        )}
-      </Modal>
-      )}
+      </div>
 
       {act === "pin" && (
         <Modal open onClose={() => setAct(null)} size="sm" title="Counter PIN" description="He types his code and this PIN at the counter." dismissible={!busy}

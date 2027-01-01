@@ -112,3 +112,22 @@ button.at-kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 }
 .at-how { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--bg-surface-muted); border: 1px solid var(--border-color); font-size: .88rem; color: var(--text-secondary); }
 .at-how b { color: var(--text-primary); }
+
+/* One person's own page */
+.at-profile { max-width: 1240px; width: 100%; }
+.at-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 20px 22px; border-radius: 20px; border: 1px solid var(--border-color); background: linear-gradient(120deg, var(--accent-soft), var(--bg-surface) 70%); }
+.at-hero .av { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 1.35rem; background: var(--bg-surface); color: var(--accent); border: 2px solid var(--accent); flex: none; }
+.at-hero h2 { font-size: 1.45rem; font-weight: 700; margin: 0; }
+.at-tiles { display: flex; flex-wrap: wrap; gap: 10px; }
+.at-tiles > div { min-width: 150px; padding: 10px 14px; border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border-color); }
+.at-tiles span { display: block; font-size: .72rem; color: var(--text-secondary); }
+.at-tiles b { font-size: .92rem; }
+.at-prof { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.at-pcard { border: 1px solid var(--border-color); border-radius: 18px; padding: 18px 20px; background: var(--bg-surface); }
+.at-pcard h3 { font-size: .95rem; font-weight: 700; margin: 0 0 14px; }
+.at-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px 22px; margin: 0; }
+.at-facts dt { font-size: .74rem; font-weight: 500; color: var(--text-secondary); }
+.at-facts dd { margin: 3px 0 0; font-weight: 600; font-size: .95rem; overflow-wrap: anywhere; }
+.at-actions { display: grid; gap: 8px; margin-bottom: 4px; }
+.at-actions .btn, .at-actions button { justify-content: flex-start; width: 100%; }
+@media (max-width: 1000px) { .at-prof { grid-template-columns: 1fr; } }

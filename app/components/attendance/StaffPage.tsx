@@ -43,7 +43,7 @@ export default function StaffPage({ id }: { id: string }) {
   const payOn = settings.feat_payroll && can("payroll.view", outletId);
   return (
     <>
-      <StaffDetailDialog key={`${id}-${tick}`} page api={api} id={id} canManage={manage} canErase={can("attendance.employee.erase", outletId)} payrollOn={payOn}
+      <StaffDetailDialog key={`${id}-${tick}`} api={api} id={id} canManage={manage} canErase={can("attendance.employee.erase", outletId)} payrollOn={payOn}
         ways={{ counter: settings.allow_kiosk, device: settings.allow_device, app: settings.allow_self }} outletId={outletId} onClose={back} onEdit={(s) => setForm(s)} onChanged={changed} />
       {form && <StaffForm api={api} outletId={outletId} editing={form} shifts={shifts} defaultWeeklyOff={settings.weekly_off ?? [0]} payrollOn={payOn && can("payroll.manage", outletId)} onClose={() => setForm(null)} onSaved={() => { setForm(null); changed(); }} />}
     </>
