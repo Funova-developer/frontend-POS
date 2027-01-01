@@ -15,8 +15,8 @@ const INTRO: Record<InsightPart, string> = {
 };
 
 /** The three "look back" screens in one place, so the owner has one tab instead of three. Each shows only if it is switched on and allowed. */
-export default function InsightsTab({ api, refreshKey, today, outletName, parts, first, canMark, canManage, punching, onChanged }: {
-  api: AttendanceApi; refreshKey: number; today: string; outletName: string; parts: InsightPart[]; first: InsightPart; canMark: boolean; canManage: boolean; punching: boolean; onChanged: () => void;
+export default function InsightsTab({ api, refreshKey, today, outletName, parts, first, canMark, canManage, punching, hidden, onChanged }: {
+  api: AttendanceApi; refreshKey: number; today: string; outletName: string; parts: InsightPart[]; first: InsightPart; canMark: boolean; canManage: boolean; punching: boolean; hidden: ReadonlySet<string>; onChanged: () => void;
 }) {
   const [picked, setPicked] = useState<InsightPart>(first);
   const part = parts.includes(picked) ? picked : parts[0];
@@ -24,9 +24,9 @@ export default function InsightsTab({ api, refreshKey, today, outletName, parts,
     <div className="d-flex flex-column gap-3">
       {parts.length > 1 && <div className="at-seg" role="group" aria-label="What to look at">{parts.map((p) => <button key={p} type="button" aria-pressed={part === p} onClick={() => setPicked(p)}>{TEXT[p]}</button>)}</div>}
       <p className="at-intro mb-0">{INTRO[part]}</p>
-      {part === "charts" && <OverviewTab api={api} refreshKey={refreshKey} today={today} punching={punching} />}
+      {part === "charts" && <OverviewTab api={api} refreshKey={refreshKey} today={today} punching={punching} hidden={hidden} />}
       {part === "download" && <ReportsTab api={api} refreshKey={refreshKey} today={today} outletName={outletName} />}
-      {part === "punches" && <PunchesTab api={api} refreshKey={refreshKey} canMark={canMark} canManage={canManage} onChanged={onChanged} />}
+      {part === "punches" && <PunchesTab api={api} refreshKey={refreshKey} canMark={canMark} canManage={canManage} hidden={hidden} onChanged={onChanged} />}
     </div>
   );
 }

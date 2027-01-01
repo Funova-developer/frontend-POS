@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { FaPlus, FaSearch } from "react-icons/fa";
 import type { AttendanceApi, Shift, Staff, StaffPage } from "../../lib/api/attendanceApi";
 import { staffLine, STAFF_STATUS_TEXT, weeklyOffText } from "../../lib/attendanceText";
@@ -16,8 +16,8 @@ type Show = "active" | "disabled" | "left" | "all";
 const SHOW_TEXT: Record<Show, string> = { active: "Working", disabled: "Switched off", left: "Left", all: "Everyone" };
 
 /** The people who work at the outlet: add, change, switch off, mark as left, move, delete. */
-export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWeeklyOff, canManage, payrollOn, ways, canPayManage, onChanged }: {
-  api: AttendanceApi; refreshKey: number; outletId: string; shifts: Shift[]; defaultWeeklyOff: number[]; canManage: boolean; canErase: boolean; payrollOn: boolean; ways: { counter: boolean; device: boolean; app: boolean }; canPayManage: boolean; onChanged: () => void;
+export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWeeklyOff, canManage, payrollOn, ways, canPayManage, hidden, people, onChanged }: {
+  api: AttendanceApi; refreshKey: number; outletId: string; shifts: Shift[]; defaultWeeklyOff: number[]; canManage: boolean; canErase: boolean; payrollOn: boolean; ways: { counter: boolean; device: boolean; app: boolean }; canPayManage: boolean; hidden: ReadonlySet<string>; people: ReadonlyArray<{ status: string }>; onChanged: () => void;
 }) {
   const [show, setShow] = useState<Show>("active");
   const [q, setQ] = useState(""); const [qNow, setQNow] = useState("");
@@ -35,7 +35,13 @@ export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWee
   }, [api, show, qNow, page]);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load, refreshKey]);
 
-  const counts = data?.meta.counts ?? {};
+  // Staff above this person are not listed, and the numbers on the buttons count only the people who are.
+  const counts = useMemo<Record<string, number>>(() => {
+    if (hidden.size === 0) return data?.meta.counts ?? {};
+    const c: Record<string, number> = { all: people.length };
+    for (const p of people) c[p.status] = (c[p.status] ?? 0) + 1;
+    return c;
+  }, [data, hidden, people]);
   const changed = () => { onChanged(); void load(); };
 
   return (
@@ -63,7 +69,7 @@ export default function StaffTab({ api, refreshKey, outletId, shifts, defaultWee
           <table className="pos-table w-100">
             <thead><tr><th>Person</th><th>Shift</th><th>Day off</th>{ways.counter && <th>Counter PIN</th>}<th>Status</th></tr></thead>
             <tbody>
-              {data.data.map((s) => (
+              {data.data.filter((s) => !hidden.has(s.id)).map((s) => (
                 <tr key={s.id} onClick={() => go(s.id)} style={{ cursor: "pointer" }}>
                   <td><PersonCell name={s.name} code={s.code} line={staffLine(s)} dim={s.status !== "active"} tone={s.status === "active" ? "success" : "neutral"} /></td>
                   <td className="text-nowrap">{s.shift_name ?? <span className="text-secondary">No fixed shift</span>}</td>

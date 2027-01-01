@@ -16,7 +16,7 @@ import StatusChip from "../ui/StatusChip";
 import { errText, Note } from "./shared";
 
 /** Every punch the outlet received, however it came. A manager can add a missed one (with a reason) or dismiss a wrong one. */
-export default function PunchesTab({ api, refreshKey, canMark, canManage, onChanged }: { api: AttendanceApi; refreshKey: number; canMark: boolean; canManage: boolean; onChanged: () => void }) {
+export default function PunchesTab({ api, refreshKey, canMark, canManage, hidden, onChanged }: { api: AttendanceApi; refreshKey: number; canMark: boolean; canManage: boolean; hidden: ReadonlySet<string>; onChanged: () => void }) {
   const { busy, run } = useAction();
   const [date, setDate] = useState(""); const [person, setPerson] = useState(""); const [lost, setLost] = useState(false);
   const [page, setPage] = useState(1);
@@ -31,7 +31,7 @@ export default function PunchesTab({ api, refreshKey, canMark, canManage, onChan
     try { setData(await api.punches({ date: date || undefined, employee_id: person || undefined, unmatched: lost, page })); setError(null); } catch (e) { setError(errText(e)); }
   }, [api, date, person, lost, page]);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load, refreshKey]);
-  useEffect(() => { void api.staff({ status: "all", limit: 200 }).then((r) => setStaff(r.data)).catch(() => setStaff([])); }, [api, refreshKey]);
+  useEffect(() => { void api.staff({ status: "all", limit: 200 }).then((r) => setStaff(r.data.filter((s) => !hidden.has(s.id)))).catch(() => setStaff([])); }, [api, refreshKey, hidden]);
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo); }, [photo]);
 
   const changed = () => { onChanged(); void load(); };
@@ -63,7 +63,7 @@ export default function PunchesTab({ api, refreshKey, canMark, canManage, onChan
           <table className="pos-table w-100">
             <thead><tr><th>When</th><th>Person</th><th>In / out</th><th>How</th><th /></tr></thead>
             <tbody>
-              {data.data.map((p) => (
+              {data.data.filter((p) => !p.employee_id || !hidden.has(p.employee_id)).map((p) => (
                 <tr key={p.id} style={{ opacity: p.ignored ? 0.6 : 1 }}>
                   <td className="text-nowrap" style={{ fontVariantNumeric: "tabular-nums", textDecoration: p.ignored ? "line-through" : undefined }}>{dateTimeText(p.at)}</td>
                   <td>{p.employee_name ? <>{p.employee_name} <span className="text-secondary" style={{ fontSize: "0.78rem" }}>{p.employee_code}</span></> : <StatusChip tone="warning" dot={false}>Machine number {p.device_user_id ?? "?"}</StatusChip>}</td>

@@ -16,13 +16,14 @@ import { errText, Note, PersonCell, saveBlob, Swatch, TONE } from "./shared";
 const LEGEND = ["present", "half_day", "absent", "incomplete", "week_off", "holiday", "on_duty", "leave_paid", "leave_sick", "leave_casual", "leave_unpaid"] as const;
 
 /** The whole month on one sheet: a row for each person, a box for each day. Click a box to see or change that day. */
-export default function RegisterTab({ api, refreshKey, canMark, canLock, today, onChanged }: {
-  api: AttendanceApi; refreshKey: number; canMark: boolean; canLock: boolean; today: string; onChanged: () => void;
+export default function RegisterTab({ api, refreshKey, canMark, canLock, today, hidden, onChanged }: {
+  api: AttendanceApi; refreshKey: number; canMark: boolean; canLock: boolean; today: string; hidden: ReadonlySet<string>; onChanged: () => void;
 }) {
   const { busy, run } = useAction();
   const [month, setMonth] = useState(monthOf(today));
   const [scope, setScope] = useState<"all" | "active">("all");
-  const [reg, setReg] = useState<Register | null>(null);
+  const [raw, setReg] = useState<Register | null>(null);
+  const reg = useMemo<Register | null>(() => (raw && hidden.size ? { ...raw, people: raw.people.filter((p) => !hidden.has(p.employee_id)) } : raw), [raw, hidden]);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<{ id: string; date: string } | null>(null);
   const [lock, setLock] = useState<"lock" | "reopen" | null>(null);

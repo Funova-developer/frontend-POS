@@ -199,3 +199,17 @@ it("payroll: rupees typed by a person become paise, and nonsense is refused", ()
   assert.equal(paiseToInput(null), "");
   assert.match(attendanceErrorText("RUN_CHANGED", ""), /Work it out again/);
 });
+
+import { boardCounts, hiddenEmployees } from "./attendanceRank.ts";
+describe("people above the viewer", () => {
+  it("hides login holders missing from the identity list, never himself and never people without a login", () => {
+    const staff = [{ id: "e1", user_id: "u-owner" }, { id: "e2", user_id: "u-peer" }, { id: "e3", user_id: "u-me" }, { id: "e4", user_id: null }];
+    assert.deepEqual([...hiddenEmployees(staff, new Set(["u-peer", "u-me"]), "u-me")], ["e1"]);
+    assert.deepEqual([...hiddenEmployees(staff, new Set(), "u-me")].sort(), ["e1", "e2"]);
+  });
+  it("counts the board again from the people who are shown", () => {
+    const p = (o: object) => ({ status: null, state: "pending", late_minutes: 0, inside_now: false, ...o }) as never;
+    const c = boardCounts([p({ status: "present", late_minutes: 5 }), p({ status: "absent" }), p({ status: "leave_paid" }), p({ state: "not_in_yet" })]);
+    assert.deepEqual(c, { total: 4, present: 1, half_day: 0, absent: 1, not_in_yet: 1, week_off: 0, on_leave: 1, incomplete: 0, late: 1, inside_now: 0 });
+  });
+});

@@ -7,6 +7,7 @@ import type { AttendanceApi, Board, BoardPerson } from "../../lib/api/attendance
 import { useAuth } from "../../context/AuthContext";
 import { useAction } from "../../lib/useAction";
 import { markableIds } from "../../lib/attendanceMark";
+import { boardCounts } from "../../lib/attendanceRank";
 import { listAllUsers } from "../../lib/attendanceUsers";
 import { flagText, minutesText, STATUS_TEXT, timeText } from "../../lib/attendanceText";
 import Button from "../ui/Button";
@@ -35,11 +36,13 @@ const matches = (p: BoardPerson, f: Filter): boolean => {
 };
 
 /** Who is in, who is late, who did not come: the screen a manager keeps open during the day. */
-export default function TodayTab({ api, outletId, refreshKey, canMark, canManage, today, punching = true, onChanged, onGo }: {
-  api: AttendanceApi; outletId: string; refreshKey: number; canMark: boolean; canManage: boolean; today: string; punching?: boolean; onChanged: () => void; onGo: (tab: "team" | "setup" | "insights") => void;
+export default function TodayTab({ api, outletId, refreshKey, canMark, canManage, today, punching = true, hidden, onChanged, onGo }: {
+  api: AttendanceApi; outletId: string; refreshKey: number; canMark: boolean; canManage: boolean; today: string; punching?: boolean; hidden: ReadonlySet<string>; onChanged: () => void; onGo: (tab: "team" | "setup" | "insights") => void;
 }) {
   const [date, setDate] = useState(today);
-  const [board, setBoard] = useState<Board | null>(null);
+  const [raw, setBoard] = useState<Board | null>(null);
+  // People above this person are left out, and the counts are worked out again from who is left.
+  const board = useMemo<Board | null>(() => { if (!raw || hidden.size === 0) return raw; const people = raw.people.filter((p) => !hidden.has(p.employee_id)); return { ...raw, people, counts: boardCounts(people) }; }, [raw, hidden]);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");

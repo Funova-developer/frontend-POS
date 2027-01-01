@@ -20,7 +20,7 @@ const PAGE = 20;
 type Part = "leave" | "corrections";
 
 /** Leave and correction requests: what staff asked for and what the manager answered. Waiting ones come first. */
-export default function RequestsTab({ api, refreshKey, canMark, today, waiting, onChanged }: { api: AttendanceApi; refreshKey: number; canMark: boolean; today: string; waiting: { leave: number; corrections: number }; onChanged: () => void }) {
+export default function RequestsTab({ api, refreshKey, canMark, today, waiting, hidden, onChanged }: { api: AttendanceApi; refreshKey: number; canMark: boolean; today: string; hidden: ReadonlySet<string>; waiting: { leave: number; corrections: number }; onChanged: () => void }) {
   const { busy, run } = useAction();
   const [part, setPart] = useState<Part>(waiting.corrections > 0 && waiting.leave === 0 ? "corrections" : "leave");
   const [status, setStatus] = useState<RequestStatus | "all">("pending");
@@ -53,7 +53,7 @@ export default function RequestsTab({ api, refreshKey, canMark, today, waiting, 
   };
 
   const data = part === "leave" ? leave : corr;
-  const items = (data?.data ?? []) as (LeaveRequest | CorrectionRequest)[];
+  const items = ((data?.data ?? []) as (LeaveRequest | CorrectionRequest)[]).filter((r) => !hidden.has(r.employee.id));
 
   return (
     <div className="d-flex flex-column gap-3">

@@ -8,6 +8,7 @@ import { useAuth } from "../context/AuthContext";
 import { makeAttendanceApi, type Settings, type Shift } from "../lib/api/attendanceApi";
 import { todayYmd } from "../lib/cashText";
 import { useOutletChoice } from "../lib/useOutletChoice";
+import { useRankView } from "./attendance/useRankView";
 import LoginSync from "./attendance/LoginSync";
 import KioskPanel from "./attendance/KioskPanel";
 import MyPanel from "./attendance/MyPanel";
@@ -73,6 +74,8 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
   const changed = useCallback(() => setRefresh((n) => n + 1), []);
   const punching = settings ? settings.allow_kiosk || settings.allow_qr || settings.allow_self || settings.allow_device : true;
   const on = (k: "feat_requests" | "feat_punches" | "feat_overview" | "feat_reports" | "feat_payroll" | "allow_kiosk") => (settings ? settings[k] : false);
+  const rank = useRankView(api, refresh);
+  const hidden = rank.state === "ready" ? rank.hidden : null;
   const [linked, setLinked] = useState<boolean | null>(null);
   useEffect(() => { let live = true; void api.me().then((m) => { if (live) setLinked(m.linked); }).catch(() => { if (live) setLinked(false); }); return () => { live = false; }; }, [api]);
   // Each tab shows only to people whose role allows it, and only if the owner switched the feature on.
@@ -120,11 +123,13 @@ function Inner({ outletId, outletName }: { outletId: string; outletName: string 
 
       {caps.manage && <LoginSync api={api} outletId={outletId} onChanged={changed} />}
       {INTRO[tab] && <p className="at-intro">{INTRO[tab]}</p>}
-      {tab === "today" && <TodayTab api={api} outletId={outletId} refreshKey={refresh} canMark={caps.mark} canManage={caps.manage} today={today} punching={punching} onChanged={changed} onGo={go} />}
-      {tab === "month" && <RegisterTab api={api} refreshKey={refresh} canMark={caps.mark} canLock={caps.lock} today={today} onChanged={changed} />}
-      {tab === "team" && <StaffTab api={api} refreshKey={refresh} outletId={outletId} shifts={shifts} defaultWeeklyOff={settings?.weekly_off ?? [0]} canManage={caps.manage} canErase={caps.erase} payrollOn={on("feat_payroll") && caps.payView} ways={{ counter: !!settings?.allow_kiosk, device: !!settings?.allow_device, app: !!settings?.allow_self }} canPayManage={caps.payManage} onChanged={changed} />}
-      {tab === "requests" && <RequestsTab api={api} refreshKey={refresh} canMark={caps.mark} today={today} waiting={waiting} onChanged={changed} />}
-      {tab === "insights" && <InsightsTab api={api} refreshKey={refresh} today={today} outletName={outletName} parts={insightParts} first={legacy?.part && insightParts.includes(legacy.part) ? legacy.part : insightParts[0]} canMark={caps.mark} canManage={caps.manage} punching={punching} onChanged={changed} />}
+      {["today", "month", "team", "requests", "insights"].includes(tab) && rank.state === "loading" && <LoadingState label="Opening..." />}
+      {["today", "month", "team", "requests", "insights"].includes(tab) && rank.state === "error" && <ErrorState message={rank.message} onRetry={rank.retry} />}
+      {hidden && tab === "today" && <TodayTab api={api} outletId={outletId} refreshKey={refresh} canMark={caps.mark} canManage={caps.manage} today={today} punching={punching} hidden={hidden} onChanged={changed} onGo={go} />}
+      {hidden && tab === "month" && <RegisterTab hidden={hidden} api={api} refreshKey={refresh} canMark={caps.mark} canLock={caps.lock} today={today} onChanged={changed} />}
+      {hidden && tab === "team" && <StaffTab hidden={hidden} api={api} refreshKey={refresh} outletId={outletId} shifts={shifts} defaultWeeklyOff={settings?.weekly_off ?? [0]} canManage={caps.manage} canErase={caps.erase} payrollOn={on("feat_payroll") && caps.payView} ways={{ counter: !!settings?.allow_kiosk, device: !!settings?.allow_device, app: !!settings?.allow_self }} canPayManage={caps.payManage} people={rank.state === "ready" ? rank.people : []} onChanged={changed} />}
+      {hidden && tab === "requests" && <RequestsTab hidden={hidden} api={api} refreshKey={refresh} canMark={caps.mark} today={today} waiting={waiting} onChanged={changed} />}
+      {hidden && tab === "insights" && <InsightsTab hidden={hidden} api={api} refreshKey={refresh} today={today} outletName={outletName} parts={insightParts} first={legacy?.part && insightParts.includes(legacy.part) ? legacy.part : insightParts[0]} canMark={caps.mark} canManage={caps.manage} punching={punching} onChanged={changed} />}
       {tab === "payroll" && <PayrollTab api={api} refreshKey={refresh} today={today} outletName={outletName} canManage={caps.payManage} canPay={caps.payPay} onChanged={changed} />}
       {tab === "setup" && (settings ? <SetupTab api={api} settings={settings} outletName={outletName} canManage={caps.manage} canBusiness={caps.business} canPayroll={caps.payEnable} onSettings={setSettings} onChanged={changed} /> : problem ? null : <LoadingState label="Opening setup..." />)}
       {tab === "counter" && <KioskPanel api={api} enabled={settings ? settings.allow_kiosk : true} />}

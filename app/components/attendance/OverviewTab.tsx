@@ -12,7 +12,7 @@ import { errText, PersonCell } from "./shared";
 const short = (d: string) => `${Number(d.slice(8))} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(d.slice(5, 7)) - 1]}`;
 
 /** How the team is doing over a stretch of days: the rate, a line for each day, who is regular, who is late, which weekdays people miss. */
-export default function OverviewTab({ api, refreshKey, today, punching = true }: { api: AttendanceApi; refreshKey: number; today: string; punching?: boolean }) {
+export default function OverviewTab({ api, refreshKey, today, punching = true, hidden }: { api: AttendanceApi; refreshKey: number; today: string; punching?: boolean; hidden: ReadonlySet<string> }) {
   const [range, setRange] = useState<Range>({ from: `${today.slice(0, 7)}-01`, to: today });
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +29,7 @@ export default function OverviewTab({ api, refreshKey, today, punching = true }:
   if (k.people_count === 0) return <div className="d-flex flex-column gap-3">{picker}<EmptyState title="No staff in this period" description="Add people in the Staff tab. Their days are counted here." /></div>;
   const diff = k.rate !== null && k.previous_rate !== null ? Math.round((k.rate - k.previous_rate) * 10) / 10 : null;
   const sp = data.split; const counted = sp.came + sp.half_day + sp.absent + sp.leave + sp.off;
-  const best = [...data.people].filter((p) => p.rate !== null).sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0) || a.name.localeCompare(b.name)).slice(0, 6);
+  const best = [...data.people].filter((p) => p.rate !== null && !hidden.has(p.employee_id)).sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0) || a.name.localeCompare(b.name)).slice(0, 6);
   const span = `${short(range.from)} to ${short(range.to)}`;
 
   return (
@@ -77,9 +77,9 @@ export default function OverviewTab({ api, refreshKey, today, punching = true }:
 
       {punching && (
       <Card title="Late most often" sub="Times someone came after the grace time">
-        {data.late_leaders.length === 0 ? <div className="text-secondary">Nobody was late in this period.</div> : (
+        {data.late_leaders.filter((p) => !hidden.has(p.employee_id)).length === 0 ? <div className="text-secondary">Nobody was late in this period.</div> : (
           <div className="d-flex flex-column gap-2">
-            {data.late_leaders.map((p) => <div key={p.employee_id} className="d-flex align-items-center justify-content-between gap-3"><PersonCell name={p.name} tone="warning" /><strong className="at-num">{p.late_count} time{p.late_count === 1 ? "" : "s"}</strong></div>)}
+            {data.late_leaders.filter((p) => !hidden.has(p.employee_id)).map((p) => <div key={p.employee_id} className="d-flex align-items-center justify-content-between gap-3"><PersonCell name={p.name} tone="warning" /><strong className="at-num">{p.late_count} time{p.late_count === 1 ? "" : "s"}</strong></div>)}
           </div>
         )}
       </Card>
