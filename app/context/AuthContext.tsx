@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { authApi } from "../lib/api/authApi";
 import { IdentityUser, LoginResponse } from "../lib/api/types";
 import { ApiError, tokenStorage } from "../lib/apiClient";
@@ -39,6 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<IdentityUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [backendReachable, setBackendReachable] = useState(true);
+  const lastGateRefresh = useRef(0);
   const [sessionRevokedMessage, setSessionRevokedMessage] = useState<string | null>(null);
 
   const clearSessionRevokedMessage = useCallback(() => {
@@ -58,7 +59,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(me);
       setBackendReachable(true);
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
+      if (err instanceof ApiError && err.status === 429) {
+        // Too many requests for a moment: the tokens are still valid, so do not sign the person out. The next call works again.
+      } else if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
         // Server down or failing: keep the person signed in, the tokens are still valid.
         setBackendReachable(false);
       } else {
@@ -87,7 +90,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           "Your session was signed out from another device or by an administrator. Please sign in again."
       );
     };
+    // A screen that is blocked until two-step sign-in (or a new password or PIN) is done gets a 403 on every call, and each 403 asks for
+    // a refresh. Without a pause that is a loop: refresh, screens reload, 403, refresh... until the gateway answers 429. One refresh
+    // every few seconds is enough to learn that the gate is open again.
     const handleForcedGate = () => {
+      const now = Date.now();
+      if (now - lastGateRefresh.current < 5000) return;
+      lastGateRefresh.current = now;
       void refreshUser();
     };
     window.addEventListener("auth:session-revoked", handleRevoked);
